@@ -54,7 +54,7 @@ When `find` or `add` prints "Import due":
 python3 "$J" claim
 ```
 
-Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet; `claim --force` imports what waits now. When the keeper ends with `CONSOLIDATE:` and a domain, launch `journal-curator` in the background with that domain. If your runtime cannot launch agents, follow `{{CLAUDE_AGENTS}}/journal-keeper.md` yourself.
+Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet; `claim --force` imports what waits now. When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background for each one, with the domain and the text in parentheses beside it. A domain can be there because it has enough entries or because a new entry contradicts one of its rules. Do not settle a contradiction yourself and do not leave it for later: the curator corrects the rule. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply. If your runtime cannot launch agents, follow `{{CLAUDE_AGENTS}}/journal-keeper.md` yourself.
 
 ## A project is renamed or deleted
 

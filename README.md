@@ -48,7 +48,7 @@ Finish with the report of step 7.
 2. It opens only what applies with `read`.
 3. When the work teaches something, it records a short brief with `add`. The brief waits in an inbox.
 4. When enough briefs wait, the keeper turns them into notes with evidence, confidence and links.
-5. When enough notes apply everywhere, the curator writes a Draft of the rules. The search shows them marked as Draft until you approve them.
+5. When enough notes apply everywhere, or a new note contradicts a rule, the curator writes a Draft of the rules. The search shows them marked as Draft until you approve them.
 
 Notes of other projects stay hidden unless the agent asks for them. Deleting a project removes its notes after a dry run that lists them. The instructions tell the agent to ask you first; the tool cannot check that it did.
 
