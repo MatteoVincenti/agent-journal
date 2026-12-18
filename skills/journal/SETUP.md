@@ -40,7 +40,7 @@ First look for a line `## Development journal` in `~/.claude/CLAUDE.md` and `~/.
 
 ## Step 2. Get the files
 
-Use the folder of the skill if it was installed with `npx skills add` (`~/.agents/skills/journal`). Otherwise clone `https://github.com/MatteoVincenti/agent-journal` into a new temporary folder and use its `skills/journal`. Set two variables: `SRC` is the folder that holds this guide, `VAULT` is the answer to question 1. Write both paths in full, because `~` does not expand inside quotes. An agent's shell may forget variables between two calls, so put these lines before every block below. A block stops at once if one is missing.
+Use the folder of the skill if it was installed with `npx skills add` (`~/.agents/skills/journal`). Otherwise clone the release into a new temporary folder with `git clone --depth 1 --branch v1.0.0 https://github.com/MatteoVincenti/agent-journal` and use its `skills/journal`. Do not install from `main`: it can hold changes that are not released. Set two variables: `SRC` is the folder that holds this guide, `VAULT` is the answer to question 1. Write both paths in full, because `~` does not expand inside quotes. An agent's shell may forget variables between two calls, so put these lines before every block below. A block stops at once if one is missing.
 
 ```bash
 SRC="/absolute/path/of/the/folder/with/this/guide"
@@ -230,7 +230,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 ## Update it
 
-1. Get the new files: `npx skills update journal -g`, or a new clone.
+1. Find the newest version on the [releases page](https://github.com/MatteoVincenti/agent-journal/releases) and read what changed. `python3 "$VAULT/tools/journal.py" --version` prints the one in use. Get the new files with the install command and the new tag, for example `npx skills add MatteoVincenti/agent-journal@vX.Y.Z -g -a claude-code -a codex`, or with a new clone of that tag.
 2. Compare `journal.py` with `$VAULT/tools/journal.py`, and copy it after the user has seen what changed.
 3. Repeat steps 4 and 5, but not step 6. They put the paths back into `SKILL.md` and print `EXISTS` for each file that differs from the new version. Keep the working folder until the next point is done.
 4. For each of those files show the difference and ask. Keep the user's own changes, such as the table "Domains and topics" in `SCHEMA.md`. Then remove the working folder with the last block of step 5.

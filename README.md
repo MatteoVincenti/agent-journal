@@ -1,8 +1,10 @@
+<img src=".github/assets/icon.svg" alt="" width="96" height="96">
+
 # Agent journal
 
 A shared memory for coding agents, kept in plain Markdown. Agents search it before they work and record what they learn, so that the next session does not repeat a mistake or rebuild what exists.
 
-- One folder of notes outside your repositories. You can open it with Obsidian or any editor.
+- One folder of notes outside your repositories. You can open it with Obsidian or any editor; [Obsidian or Notion?](docs/obsidian-or-notion.md) explains when each is worth it.
 - One Python script, standard library only. No server, no database file, no embeddings.
 - One skill that Claude Code and Codex both read, and two agents: the keeper imports notes, the curator proposes rules.
 
@@ -11,8 +13,10 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 Install the skill:
 
 ```bash
-npx skills add MatteoVincenti/agent-journal -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.0.0 -g -a claude-code -a codex
 ```
+
+The tag after `@` is a [release](https://github.com/MatteoVincenti/agent-journal/releases). Always install a release: `main` can hold changes that are not published yet.
 
 Then give your agent this prompt:
 
@@ -46,6 +50,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | `skills/journal/SCHEMA.md` | The shape of the notes |
 | `skills/journal/journal-keeper.md`, `journal-curator.md` | The two agents |
 | `skills/journal/instructions.md` | The lines for your global instruction file |
+| `docs/obsidian-or-notion.md` | When to open the journal with Obsidian, when to use Notion, and the limits of its Free plan |
 | `tests/` | Tests on an invented journal |
 
 ## Tests
@@ -56,9 +61,13 @@ python3 -m unittest discover -s tests
 
 They cover search, refused credentials, parallel writers, links, and a deletion that is interrupted at each write and then run again.
 
+## Versions
+
+Releases follow [Semantic Versioning](https://semver.org/), and [CHANGELOG.md](CHANGELOG.md) lists what changed. A new major version means that a command changed meaning or that existing notes need a migration. `python3 journal.py --version` prints the version of your copy. The guide has the steps to [update](skills/journal/SETUP.md#update-it) and to [remove](skills/journal/SETUP.md#remove-it) everything.
+
 ## Contributing
 
-Open a pull request against `main`. Write each commit subject as `type(scope): subject`, for example `fix(purge): keep the briefs of other projects`. The checks run on Linux and macOS with the oldest and the newest supported Python.
+Contributions arrive through a pull request; only the maintainer can write to `main`. [CONTRIBUTING.md](CONTRIBUTING.md) explains the issue forms, the commit style and the checks. Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report a vulnerability in private, as [SECURITY.md](SECURITY.md) says.
 
 ## Limits
 
