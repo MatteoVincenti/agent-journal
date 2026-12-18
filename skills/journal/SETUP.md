@@ -1,0 +1,258 @@
+# Set up a development journal for coding agents
+
+This guide is written for a coding agent that sets the journal up for its user. A person can follow it too.
+
+The journal is a folder of Markdown notes outside every repository. Agents search it before they work and record what they learn. One Python script does the mechanical work: search, numbering, links, checks, deletion. There is no server, no database file and no embedding. Obsidian can open the folder, and it is optional.
+
+| File | What it is |
+| --- | --- |
+| `journal.py` | The tool. Python standard library only. |
+| `SCHEMA.md` | The shape of the notes and the rules that keep them consistent. |
+| `SKILL.md` | The skill that tells an agent how to search, record and delete. |
+| `instructions.md` | The few lines for the global instruction file. |
+| `journal-keeper.md` | The agent that turns waiting briefs into notes. |
+| `journal-curator.md` | The agent that proposes rules from many notes. |
+
+## Rules for the agent that runs this
+
+1. Read every file listed above before you run or install anything, `journal.py` included. Tell the user if something in it is not what this guide says.
+2. Ask the user the three questions of step 1 in one message. Do not choose for them.
+3. Never overwrite a file of the user. If a target exists, show the difference and ask. The only file that step 5 fills in is a `SKILL.md` that still holds the placeholder.
+4. Show the exact text before you change a global instruction file, and wait for a yes.
+5. If a check fails, stop and report the command with its output. Do not go on and do not repair it silently.
+
+## Requirements
+
+- macOS or Linux. The lock uses `fcntl`, which Windows does not have; WSL is untested.
+- Python 3.9 or later, with FTS5 in its SQLite. This command must print `ok`:
+
+```bash
+python3 -c "import sqlite3; sqlite3.connect(':memory:').execute('create virtual table t using fts5(x)'); print('ok')"
+```
+
+## Step 1. Ask three questions
+
+First look for a line `## Development journal` in `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`. If there is one, this setup was already done: show the user the path that the section names and go to "Update it".
+
+1. **Where does the journal live?** An absolute path outside every Git repository, for example `~/Journal`. Avoid a folder that a service synchronises, such as iCloud Drive: two machines must not write to it at the same time. It will hold private notes about the user's work.
+2. **Which agents use it?** Claude Code, Codex, or both.
+3. **Is there already a journal, a memory folder or a notes section in the instruction files?** If so, agree with the user on what happens to it before you continue.
+
+## Step 2. Get the files
+
+Use the folder of the skill if it was installed with `npx skills add` (`~/.agents/skills/journal`). Otherwise clone `https://github.com/MatteoVincenti/agent-journal` into a new temporary folder and use its `skills/journal`. Set two variables: `SRC` is the folder that holds this guide, `VAULT` is the answer to question 1. Write both paths in full, because `~` does not expand inside quotes. An agent's shell may forget variables between two calls, so put these lines before every block below. A block stops at once if one is missing.
+
+```bash
+SRC="/absolute/path/of/the/folder/with/this/guide"
+VAULT="/absolute/path/of/the/journal"
+```
+
+## Step 3. Create the journal
+
+```bash
+(
+set -eu
+case "$VAULT" in /*) ;; *) echo "STOP: VAULT must be an absolute path"; exit 1 ;; esac
+[ ! -e "$VAULT" ] || { echo "STOP: $VAULT exists. If it is this journal, go to 'Update it'. Otherwise choose another path."; exit 1; }
+mkdir -p "$VAULT/tools" "$VAULT/inbox" "$VAULT/raw/entries"
+for d in entries guidelines domains topics projects; do mkdir -p "$VAULT/wiki/$d"; done
+chmod 700 "$VAULT"
+cp "$SRC/journal.py" "$VAULT/tools/journal.py"
+printf '# Inbox\n\nBriefs that wait for an import. Add one with `journal.py add`.\n' > "$VAULT/inbox/inbox.md"
+printf '# Log\n\nOne line for each import, consolidation and check.\n' > "$VAULT/wiki/log.md"
+cat > "$VAULT/wiki/index.md" <<'INDEX'
+# Development journal
+
+[[inbox/inbox|Waiting briefs]] · [[SCHEMA|Schema]] · [[wiki/log|Log]]
+
+Agents use `tools/journal.py find` and do not read this catalog.
+
+## Guidelines
+
+## Entries
+
+## Domains
+
+## Topics
+
+## Projects
+INDEX
+python3 "$VAULT/tools/journal.py" check
+)
+```
+
+The last line must print `0 entries, 0 rules: all checks passed.`
+
+## Step 4. Fill in the paths
+
+The other files hold the placeholders `{{VAULT}}` and `{{CLAUDE_AGENTS}}`. This block writes the finished files to `$VAULT/setup`, with the two agent files for Codex.
+
+```bash
+(
+set -eu
+: "${VAULT:?}" "${SRC:?}"
+[ ! -e "$VAULT/setup" ] || { echo "STOP: $VAULT/setup is left from an earlier run. Remove it with the last block of step 5, then repeat."; exit 1; }
+mkdir "$VAULT/setup"
+python3 - "$SRC" "$VAULT" <<'FILL'
+import json, re, sys
+from pathlib import Path
+source, vault = map(Path, sys.argv[1:])
+agents = Path.home() / ".claude" / "agents"
+for name in ("SCHEMA.md", "SKILL.md", "instructions.md", "journal-keeper.md", "journal-curator.md"):
+    text = (source / name).read_text(encoding="utf-8")
+    text = re.sub(r"If this file still holds .*\n\n", "", text)
+    text = re.sub(r'(?m)^J="/.*/tools/journal\.py"$', 'J="{{VAULT}}/tools/journal.py"', text)  # A skill filled in for another journal.
+    text = text.replace("{{VAULT}}", str(vault)).replace("{{CLAUDE_AGENTS}}", str(agents))
+    (vault / "setup" / name).write_text(text, encoding="utf-8")
+    if name.startswith("journal-"):
+        description = re.search(r"^description: (.*)$", text, re.M)[1]
+        (vault / "setup" / name.replace(".md", ".toml")).write_text(
+            f'name = "{name[:-3]}"\ndescription = {json.dumps(description)}\nmodel_reasoning_effort = "medium"\n'
+            f'developer_instructions = """\nRead {agents / name} and follow it exactly. Ignore its frontmatter.\n'
+            'Use only the shell and file editing. Do not search the web or call MCP tools.\n"""\n', encoding="utf-8")
+FILL
+if [ ! -e "$VAULT/SCHEMA.md" ]; then cp "$VAULT/setup/SCHEMA.md" "$VAULT/SCHEMA.md"
+else cmp -s "$VAULT/setup/SCHEMA.md" "$VAULT/SCHEMA.md" || echo "EXISTS, not changed: $VAULT/SCHEMA.md"; fi
+if grep -rn '{{' "$VAULT/setup"; then echo "STOP: a placeholder is left"; exit 1; fi
+ls "$VAULT/setup"
+)
+```
+
+Then show the user the table "Domains and topics" in `$VAULT/SCHEMA.md` and change it to the subjects they work on.
+
+## Step 5. Connect the agents
+
+Set `CLAUDE` and `CODEX` to `yes` or `no` from the answer to question 2. The block creates missing files only, and fills in the `SKILL.md` that `npx skills add` leaves with its placeholder. It prints `EXISTS` for a file that differs and that it did not touch: show the user the difference and ask. Codex reads the two procedures from `~/.claude/agents`, so they go there even without Claude Code.
+
+```bash
+(
+set -eu
+CLAUDE=yes
+CODEX=yes
+S="${VAULT:?}/setup"
+put() {
+  if [ -f "$2" ] && grep -q '^name: journal$' "$2" && grep -q '{{VAULT}}/tools/journal.py' "$2"; then cp "$1" "$2"; echo "filled in: $2"
+  elif [ -e "$2" ] || [ -L "$2" ]; then cmp -s "$1" "$2" && echo "already right: $2" || echo "EXISTS, not changed: $2"
+  else mkdir -p "$(dirname "$2")"; cp "$1" "$2"; echo "created: $2"; fi
+}
+put "$S/SKILL.md" "$HOME/.agents/skills/journal/SKILL.md"
+for name in keeper curator; do
+  put "$S/journal-$name.md" "$HOME/.claude/agents/journal-$name.md"
+  [ "$CODEX" != yes ] || put "$S/journal-$name.toml" "$HOME/.codex/agents/journal-$name.toml"
+done
+if [ "$CLAUDE" = yes ]; then
+  if [ -e "$HOME/.claude/skills/journal" ]; then put "$S/SKILL.md" "$HOME/.claude/skills/journal/SKILL.md"
+  else mkdir -p "$HOME/.claude/skills"; ln -s ../../.agents/skills/journal "$HOME/.claude/skills/journal"; echo "linked: $HOME/.claude/skills/journal"; fi
+fi
+)
+```
+
+Show the user `$VAULT/setup/instructions.md`. After a yes, this block adds it at the end of the global instruction files. It prints `EXISTS` for a file that already has the section, also when the text is the same: compare the two and ask only if they differ.
+
+```bash
+(
+set -eu
+CLAUDE=yes
+CODEX=yes
+section() {
+  if [ -f "$1" ] && grep -q '^## Development journal' "$1"; then echo "EXISTS, not changed: $1"; return; fi
+  mkdir -p "$(dirname "$1")"
+  [ ! -s "$1" ] || { [ -z "$(tail -c 1 "$1")" ] || echo; echo; } >> "$1"
+  cat "$VAULT/setup/instructions.md" >> "$1"; echo "added to: $1"
+}
+[ "$CLAUDE" != yes ] || section "$HOME/.claude/CLAUDE.md"
+[ "$CODEX" != yes ] || section "$HOME/.codex/AGENTS.md"
+)
+```
+
+When nothing is left to compare, remove the working folder:
+
+```bash
+rm -r "${VAULT:?}/setup"
+```
+
+## Step 6. Prove that it works
+
+Do this on a new journal only: on one in use, `claim --force` would also start the import of the briefs that wait. Run the block as it is. It works in a temporary folder named like an invented project, so that the last step can delete everything it records.
+
+```bash
+(
+set -u
+J="${VAULT:?}/tools/journal.py"
+DEMO="$(mktemp -d)/journal-demo"; mkdir "$DEMO"; cd "$DEMO"
+brief() { printf 'What happened: %s\nWhat to do next time: Run the quokka linter before the build.\nEvidence: quokka 1.2.3 printed E42.\n' "$1"; }
+fails() { if out="$("$@" 2>&1)"; then echo "WRONG: accepted"; else echo "$out" | head -1; fi; }
+
+echo "1. a complete brief is added";      brief "The quokka linter failed after the build." | python3 "$J" add --author Owner --project journal-demo --type Lesson
+echo "2. a brief without evidence";       printf 'What happened: x\nWhat to do next time: y\n' | fails python3 "$J" add --author Owner --project journal-demo
+echo "3. a brief with a fake credential"; brief "The password=Example12345678 was rejected." | fails python3 "$J" add --author Owner --project journal-demo
+echo "4. this folder finds its brief";    python3 "$J" find quokka linter | grep -c 'Waiting in'
+echo "5. other projects do not see it";   python3 "$J" find quokka linter --project another-project | head -1
+echo "6. the import is claimed";          python3 "$J" claim --force
+cd / && rmdir "$DEMO" "$(dirname "$DEMO")"
+)
+```
+
+Expected:
+
+1. `Added. 1 briefs waiting, oldest 0 h.`
+2. `Brief refused: missing 'Evidence:'.`
+3. `Brief refused: it holds text that looks like a credential. Describe it without the value.`
+4. `1`
+5. `No recorded note matches.`
+6. `claimed` and a path.
+
+Now test the import with the real agent: launch `journal-keeper` with that path. In Claude Code a new agent file can need a new session. If no agent can be launched, follow `~/.claude/agents/journal-keeper.md` yourself. When the import ends, run:
+
+```bash
+(
+set -u
+J="${VAULT:?}/tools/journal.py"
+python3 "$J" find quokka linter --project journal-demo
+python3 "$J" read JRN-1
+python3 "$J" check
+python3 "$J" purge --project journal-demo
+)
+```
+
+`find` must show `JRN-1`, `read` must show what to do, and `check` must end with `all checks passed`. A `no-domain` line is a notice. The last command is a dry run: it deletes nothing and ends with a code. Show the list to the user. After a yes, run it again with `--confirm` and the code. It must print `Verified: no file in the vault names it`. If the keeper also marked the note for all projects, the dry run asks to choose: add `--drop JRN-1`. If the dry run prints `BLOCKED`, a line still names the project: remove the name there and run it again. Never edit `journal.py`, `SCHEMA.md` or a note of another project to clear such a line: when the name is also a common word, stop and ask the owner. The topic and domain pages of the demo stay, empty, and the next note is `JRN-2`, because a number is never given twice.
+
+## Step 7. Report
+
+Tell the user, in a few lines: the path of the journal, every file you created or changed outside it, the result of each check of step 6, and what you did not test.
+
+## Daily use
+
+- Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
+- After something worth keeping it runs `add`.
+- When the tool prints "Import due", it runs `claim` and launches the keeper.
+- When the keeper prints `CONSOLIDATE:` with a domain, it launches the curator, which writes a Draft. `find` already shows its rules, marked Draft. The owner reads the Draft and sets `status: Approved`.
+
+## Update it
+
+1. Get the new files: `npx skills update journal -g`, or a new clone.
+2. Compare `journal.py` with `$VAULT/tools/journal.py`, and copy it after the user has seen what changed.
+3. Repeat steps 4 and 5, but not step 6. They put the paths back into `SKILL.md` and print `EXISTS` for each file that differs from the new version. Keep the working folder until the next point is done.
+4. For each of those files show the difference and ask. Keep the user's own changes, such as the table "Domains and topics" in `SCHEMA.md`. Then remove the working folder with the last block of step 5.
+5. Run `python3 "$VAULT/tools/journal.py" check`.
+
+## What the tool touches
+
+`journal.py` reads and writes only the journal folder. It runs `git` in the current folder to recognise the project. `projects --refresh` also runs `gh`, which asks GitHub for the current name of a repository. Nothing else uses the network. The variable `JOURNAL_VAULT` points the tool to another journal.
+
+## Remove it
+
+1. In `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, delete the section from the line `## Development journal` to the line before the next `## ` heading, or to the end of the file.
+2. Remove the skill with `npx skills remove journal -g`. If it was installed from a clone, delete `~/.agents/skills/journal` and the link `~/.claude/skills/journal`.
+3. Delete `journal-keeper.md` and `journal-curator.md` in `~/.claude/agents`, and the two `.toml` files with the same names in `~/.codex/agents`.
+4. Delete the journal folder, after the user has said that its notes can go.
+
+Folders that the setup created, such as `~/.codex/agents`, and a `~/.codex/AGENTS.md` that held nothing else can be left empty. Nothing else was written.
+
+## Limits
+
+- The notes are only as good as what the agents record. A rule needs a reader before it becomes Approved.
+- Search matches words, not meanings. Record notes in one language and use the exact names of tools and errors.
+- The credential filter catches common shapes. It does not replace care.
+- `purge` cannot reach backups, synchronised copies or the session histories of the agents.
+- Nobody has measured how many errors the journal prevents.

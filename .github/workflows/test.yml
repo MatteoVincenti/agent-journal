@@ -1,0 +1,50 @@
+name: Tests
+
+# main changes only through a pull request that is up to date, so its commits are already tested.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One job for each system runs both Python versions, because GitHub rounds every job up to a minute.
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+          - name: macOS
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the commit messages
+        if: github.event_name == 'pull_request' && matrix.name == 'Linux'
+        run: |
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|test)(\([a-z0-9./-]+\))?!?: [^ ].{0,90}$'
+          # The checked out commit merges the pull request (second parent) into main (first parent).
+          if git log --format=%s HEAD^1..HEAD^2 | grep -vE "$pattern"; then
+            echo "::error::Write each commit subject as 'type(scope): subject'. The lines above do not match."
+            exit 1
+          fi
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: |
+            3.9
+            3.15
+      - run: python3.9 -m unittest discover -s tests
+      - run: python3.15 -m unittest discover -s tests

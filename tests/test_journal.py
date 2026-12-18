@@ -1,0 +1,576 @@
+"""Tests for journal.py on an invented journal. Run: python3 -m unittest discover -s tests"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import unittest.mock
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parents[1] / "skills" / "journal"
+TOOL = SKILL / "journal.py"
+BODY = "What happened: a\nWhat to do next time: b\nEvidence: c"
+KILL = """
+import os, sys
+sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
+import journal as j
+stop, done = int(sys.argv[2]), [0]
+def counted(call):
+    def wrapper(*args, **kwargs):
+        done[0] += 1
+        if done[0] > stop:
+            os._exit(9)
+        return call(*args, **kwargs)
+    return wrapper
+j.write, j.append, os.rename = counted(j.write), counted(j.append), counted(os.rename)
+j.Path.unlink = counted(j.Path.unlink)
+sys.argv = ["journal.py", "purge", "--project", "zebra-tool", "--confirm", sys.argv[3]]
+j.main()
+"""
+
+
+def guide(part):
+    """The shell block of SETUP.md that holds this text, so that the guide itself is under test."""
+    blocks = re.findall(r"(?ms)^```bash\n(.*?)^```", (SKILL / "SETUP.md").read_text(encoding="utf-8"))
+    return next(block for block in blocks if part in block)
+
+
+class JournalTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.home = Path(tempfile.mkdtemp(prefix="journal-test-")).resolve()
+        cls.seed = cls.home / "seed"
+        cls.follow("mkdir -p \"$VAULT/tools\"", cls.seed)
+        cls.follow("<<'FILL'", cls.seed)
+        shutil.rmtree(cls.seed / "setup")
+        cls.vault = cls.seed
+        for title, project, keywords in (("Pin the quokka linter", "my-app", "quokka, linter, E42"),
+                                         ("Quote the walrus path", "other-app", "walrus, path, spaces"),
+                                         ("Match a whole word with the wombat filter", "All projects", "wombat, filter, boundary")):
+            result = cls.create(title=title, projects=[project], keywords=keywords)
+            assert result.returncode == 0, result.stderr
+        (cls.seed / "wiki/guidelines/Guideline — Testing.md").write_text(
+            "---\ntype: guideline\ntitle: \"Guideline — Testing\"\nstatus: Approved\nversion: 1\nscope: All projects\n"
+            "summary: \"Rules about tests.\"\n---\n# Guideline — Testing\n\n## Rules\n\n### TST-1 Prefer the anchored pattern\n"
+            "- Do: Anchor the pattern on both sides.\n- Why: A bare pattern matches longer words.\n- Check: Run it on a longer word.\n"
+            "- Applies to: Text search\n- Sources: [[JRN-3 Match a whole word with the wombat filter]]\n\n## Evidence\n\n"
+            "**JRN-3** The wombat filter matched a longer word.\n\n## Links\n\n## Diagram\n", encoding="utf-8")
+        assert cls.run_tool("consolidate", "JRN-3", "--into", "Guideline — Testing").returncode == 0
+
+    @classmethod
+    def follow(cls, part, vault, **more):
+        """Run one block of the guide with a private home folder."""
+        env = {**os.environ, "HOME": str(cls.home), "SRC": str(SKILL), "VAULT": str(vault), "PYTHONDONTWRITEBYTECODE": "1", **more}
+        env.pop("JOURNAL_VAULT", None)
+        result = subprocess.run(["bash", "-c", guide(part)], env=env, capture_output=True, text=True, cwd=cls.home)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.home)
+
+    def setUp(self):
+        type(self).vault = self.home / "case"
+        shutil.rmtree(self.vault, ignore_errors=True)
+        shutil.copytree(self.seed, self.vault)
+        self.inbox = self.vault / "inbox/inbox.md"
+
+    @classmethod
+    def run_tool(cls, *args, text=None, cwd=None):
+        env = {**os.environ, "JOURNAL_VAULT": str(cls.vault), "PYTHONDONTWRITEBYTECODE": "1"}
+        return subprocess.run([sys.executable, str(TOOL), *args], input=text, capture_output=True, text=True, env=env, cwd=cwd or cls.home)
+
+    @classmethod
+    def create(cls, **fields):
+        title, owner = str(fields.get("title", "Zebra lesson")), "".join(fields.get("projects", ["zebra-tool"])[:1])
+        entry = dict(title="Zebra lesson", summary="Do it.", keywords="alpha, beta", applies_when="Testing.", entry_type="Lesson",
+                     author="Codex", date="2026-12-18", confidence="Verified", domain="Testing", topics=["testing"], projects=["zebra-tool"],
+                     what_to_do="Do it.", what_happened="It failed.", context="A test.", evidence=f"A run of {title}.", history="- 2026-12-18 Codex recorded it.",
+                     briefs=[f"## Brief 2026-12-18T08:00Z Codex {owner}\nBody"])
+        return cls.run_tool("new", "--create-hubs", text=json.dumps({**entry, **fields}))
+
+    def tree(self):
+        return {str(p.relative_to(self.vault)): p.read_bytes().rstrip() for p in self.vault.rglob("*")
+                if p.is_file() and p.name not in ("usage.tsv", ".journal.lock")}
+
+    def code(self, *args):
+        result = self.run_tool("purge", "--project", "zebra-tool", *args)
+        match = re.search(r"code: (\w+)", result.stdout)
+        self.assertTrue(match, result.stdout + result.stderr)
+        return match[1]
+
+    def purge(self):
+        return self.run_tool("purge", "--project", "zebra-tool", "--confirm", self.code())
+
+    # ---------- the setup guide ----------
+
+    def test_the_guide_works_from_an_empty_folder_to_the_deletion_of_the_demo(self):
+        vault = type(self).vault = self.home / "from zero"
+        self.assertIn("all checks passed", self.follow("mkdir -p \"$VAULT/tools\"", vault))
+        self.follow("<<'FILL'", vault)
+        # What `npx skills add` leaves: the skill with its placeholders.
+        skill = self.home / ".agents/skills/journal/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        shutil.copy(SKILL / "SKILL.md", skill)
+        first = self.follow("put() {", vault)
+        self.assertIn("filled in: " + str(skill), first)
+        self.assertNotIn("{{", skill.read_text(encoding="utf-8"))
+        self.assertIn(str(vault), (self.home / ".claude/skills/journal/SKILL.md").read_text(encoding="utf-8"))
+        for name in ("journal-keeper", "journal-curator"):
+            self.assertIn(f'name = "{name}"', (self.home / f".codex/agents/{name}.toml").read_text(encoding="utf-8"))
+        (self.home / ".claude/agents/journal-keeper.md").write_text("mine", encoding="utf-8")
+        self.assertIn("EXISTS, not changed: ", self.follow("put() {", vault))
+        self.assertEqual("mine", (self.home / ".claude/agents/journal-keeper.md").read_text(encoding="utf-8"))
+        own = self.home / ".claude/CLAUDE.md"
+        own.write_text("# My rules\n\nNo line break at the end.", encoding="utf-8")
+        self.assertEqual(2, self.follow("section() {", vault).count("added to: "))
+        section = (vault / "setup/instructions.md").read_text(encoding="utf-8")
+        self.assertEqual("# My rules\n\nNo line break at the end.\n\n" + section, own.read_text(encoding="utf-8"))
+        self.assertEqual(section, (self.home / ".codex/AGENTS.md").read_text(encoding="utf-8"))
+        self.assertEqual(2, self.follow("section() {", vault).count("EXISTS, not changed: "))
+        self.assertEqual(1, own.read_text(encoding="utf-8").count("## Development journal"))
+        self.follow('rm -r "${VAULT:?}/setup"', vault)
+        # An update repeats step 4: the user's own table of domains stays.
+        schema = (vault / "SCHEMA.md").read_text(encoding="utf-8") + "\nMy own line.\n"
+        (vault / "SCHEMA.md").write_text(schema, encoding="utf-8")
+        self.assertIn("EXISTS, not changed: " + str(vault / "SCHEMA.md"), self.follow("<<'FILL'", vault))
+        self.assertEqual(schema, (vault / "SCHEMA.md").read_text(encoding="utf-8"))
+        self.follow('rm -r "${VAULT:?}/setup"', vault)
+        shown = self.follow("brief() {", vault)
+        for line in ("Brief refused: missing 'Evidence:'.", "Brief refused: it holds text that looks like a credential.", "No recorded note matches."):
+            self.assertIn("\n" + line, shown)
+        self.assertRegex(shown, r"(?m)^4\. .*\n1$")
+        self.assertNotIn("WRONG", shown)
+        claimed = shown.split("claimed ", 1)[1].strip()
+        self.assertTrue((vault / "inbox/inbox.md").exists())
+        made = self.create(title="Run the quokka linter before the build", projects=["journal-demo"], domain="Testing")
+        self.assertEqual(0, made.returncode, made.stderr)
+        link = re.search(r"\[\[.+?\]\]", self.run_tool("archive", claimed).stdout)[0]
+        for line in (f"ingest | the linter, JRN-1 to JRN-1, {link}", "lint | JRN-1 was checked"):
+            with open(vault / "wiki/log.md", "a", encoding="utf-8") as stream:
+                stream.write(f"\n## [2026-12-18] {line}\n")
+        dry = self.run_tool("purge", "--project", "journal-demo")
+        self.assertEqual(0, dry.returncode, dry.stdout)
+        done = self.run_tool("purge", "--project", "journal-demo", "--confirm", re.search(r"code: (\w+)", dry.stdout)[1])
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("Verified: no file in the vault names it", done.stdout)
+        self.assertIn("(deleted) was checked", (vault / "wiki/log.md").read_text(encoding="utf-8"))
+        self.assertIn("0 entries, 0 rules: all checks passed", self.run_tool("check").stdout)
+
+    def test_the_dry_run_sees_every_file_that_the_final_check_reads(self):
+        self.create()
+        for name in ("notes.txt", "wiki/zebra-tool.png", ".obsidian/workspace"):
+            path = self.vault / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("about zebra-tool" if "png" not in name else "x", encoding="utf-8")
+            self.assertIn(f"still named in {name}", self.run_tool("purge", "--project", "zebra-tool").stdout)
+            path.unlink()
+        self.assertEqual(0, self.purge().returncode)
+
+    # ---------- search ----------
+
+    def test_find_hides_other_projects_and_counts_them(self):
+        self.assertIn("JRN-1 Pin the quokka linter", self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout)
+        other = self.run_tool("find", "quokka", "linter", "--project", "other-app").stdout
+        self.assertNotIn("JRN-1", other)
+        self.assertIn("1 more in other projects", other)
+
+    def test_a_rule_is_found_through_the_entry_it_absorbed(self):
+        self.assertIn("TST-1 Prefer the anchored pattern", self.run_tool("find", "wombat", "boundary").stdout)
+        self.assertIn("Anchor the pattern on both sides", self.run_tool("read", "TST-1").stdout)
+        self.assertIn("follow TST-1 instead", self.run_tool("read", "JRN-3").stdout)
+
+    def test_no_match_is_an_answer_and_odd_queries_do_not_crash(self):
+        self.assertIn("No recorded note matches", self.run_tool("find", "terraform", "lock").stdout)
+        before = self.tree()
+        for query in ('"open', "a*b OR NEAR(", "'; drop table d; --", "C++", "è"):
+            self.assertNotIn("Traceback", self.run_tool("find", query).stderr)
+        self.assertEqual(before, self.tree())
+
+    # ---------- record ----------
+
+    def test_add_refuses_credentials_forged_headers_and_empty_fields(self):
+        before = self.tree()
+        value = "Sup3rS3cret" + "Value99"
+        for text in (f"DB_PASSWORD={value}", f"client_secret: {value}", '{"password": "' + value + '"}', f"Authorization: Bearer {value}{value}",
+                     f"postgres://admin:{value}@host/app", "AKIA" + "ABCDEFGHIJKLMNOP"):
+            result = self.run_tool("add", "--author", "Claude", "--project", "x", text=f"{BODY} {text}")
+            self.assertEqual(3, result.returncode, text)
+            self.assertNotIn(value, result.stdout + result.stderr)
+        for text in ("What happened: x", "What happened:\nWhat to do next time:\nEvidence: c", BODY + "\n## Brief 2026-12-18T08:00Z Owner x"):
+            self.assertEqual(2, self.run_tool("add", "--author", "Claude", "--project", "x", text=text).returncode)
+        self.assertEqual(before, self.tree())
+        plain = BODY + " Set GITHUB_TOKEN=$TOKEN and password: <yours>"
+        self.assertEqual(0, self.run_tool("add", "--author", "Claude", "--project", "x", text=plain).returncode)
+
+    def test_find_never_prints_a_credential_that_a_shell_appended(self):
+        with open(self.inbox, "a", encoding="utf-8") as stream:
+            stream.write("\n## Brief 2026-12-18T08:00Z Claude my-app\nnarwhal ghp_" + "a1" * 15 + " tusk\n")
+        output = self.run_tool("find", "narwhal", "tusk", "--project", "my-app").stdout
+        self.assertIn("[hidden", output)
+        self.assertNotIn("ghp_", output)
+
+    def test_new_refuses_bad_input_without_writing(self):
+        before = self.tree()
+        for fields in (dict(topics="testing"), dict(date="2026-12-18\nstatus: Consolidated"), dict(author="Nobody"),
+                       dict(projects=["owner/repo"]), dict(title=3), dict(related=["JRN-99"]), dict(projects=["MY-APP"])):
+            result = self.create(**fields)
+            self.assertEqual(2, result.returncode, fields)
+            self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(before, self.tree())
+
+    def test_a_long_title_gives_a_file_name_that_editors_can_save(self):
+        self.assertEqual(0, self.create(title="Perché " + "lunghissimo titolo " * 20).returncode)
+        path = next((self.vault / "wiki/entries").glob("JRN-4 *"))
+        self.assertLessEqual(len(path.name.encode()), 200)
+        path.with_name(path.name + ".tmp.12345.1234567890123.abcdef").write_text("", encoding="utf-8")
+        self.assertEqual(0, self.run_tool("check").returncode, self.run_tool("check").stdout)
+
+    def test_links_are_complete_and_stable(self):
+        self.create(related=["JRN-1"])
+        self.assertIn("[[JRN-4 Zebra lesson]]", (self.vault / "wiki/entries/JRN-1 Pin the quokka linter.md").read_text(encoding="utf-8"))
+        self.assertEqual(0, self.run_tool("check").returncode, self.run_tool("check").stdout)
+        before = self.tree()
+        self.run_tool("links", "--write")
+        self.assertEqual(before, self.tree())
+
+    # ---------- several writers ----------
+
+    def test_parallel_writers_lose_nothing(self):
+        def tool(i):
+            self.run_tool("add", "--author", "Claude", "--project", "x", text=f"{BODY} tool-{i}.")
+
+        def shell(i):
+            subprocess.run(["sh", "-c", 'printf "\\n## Brief 2026-12-18T08:00Z Codex x\\nshell-%s.\\n" "$1" >> "$0"', str(self.inbox), str(i)], check=True)
+
+        threads = [threading.Thread(target=call, args=(i,)) for i in range(15) for call in (tool, shell)]
+        threads += [threading.Thread(target=lambda: self.run_tool("claim", "--force")) for _ in range(3)]
+        created = []
+        threads += [threading.Thread(target=lambda n=n: created.append(self.create(title=f"Parallel {n}").stdout.split()[1])) for n in range(5)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        text = "".join(path.read_text(encoding="utf-8") for path in (self.vault / "inbox").glob("*.md"))
+        for kind in ("tool", "shell"):
+            self.assertEqual(list(range(15)), sorted(int(n) for n in re.findall(kind + r"-(\d+)\.", text)))
+        self.assertEqual(5, len(set(created)))
+
+    def test_claim_takes_over_an_old_import_only(self):
+        self.assertIn("Nothing to claim", self.run_tool("claim").stdout)
+        (self.vault / "inbox/importing-20200101T0000Z-000001.md").write_text("\n## Brief 2020-01-01T00:00Z Claude x\ny\n", encoding="utf-8")
+        self.assertIn("claimed", self.run_tool("claim").stdout)
+
+    def claimed(self):
+        return self.run_tool("claim", "--force").stdout.split("claimed ", 1)[1].strip()
+
+    def test_archive_keeps_the_briefs_of_an_import_word_for_word(self):
+        self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY + " only-an-update")
+        path = self.claimed()
+        text = Path(path).read_bytes()
+        result = self.run_tool("archive", path)
+        self.assertEqual(0, result.returncode, result.stderr)
+        kept = list((self.vault / "raw/briefs").glob("briefs-*.md"))
+        self.assertEqual([text], [item.read_bytes() for item in kept])
+        self.assertIn(f"[[{kept[0].stem}]]", result.stdout)
+        self.assertFalse(Path(path).exists())
+        self.assertEqual(0, self.run_tool("check").returncode, self.run_tool("check").stdout)
+
+    def test_archive_refuses_credentials_and_other_files(self):
+        with open(self.inbox, "a", encoding="utf-8") as stream:
+            stream.write("\n## Brief 2026-12-18T08:00Z Claude my-app\nghp_" + "a1" * 15 + "\n")
+        path, before = self.claimed(), self.tree()
+        self.assertEqual(3, self.run_tool("archive", path).returncode)
+        for other in ("inbox.md", "../SCHEMA.md", "importing-none.md"):
+            self.assertEqual(2, self.run_tool("archive", other).returncode)
+        self.assertEqual(before, self.tree())
+
+    def test_purge_removes_only_its_own_archived_briefs(self):
+        def import_of(*projects):
+            for project in projects:
+                self.run_tool("add", "--author", "Codex", "--project", project, text=f"{BODY} archived-{project[:5]}")
+            name = re.search(r"\[\[(.+?)\]\]", self.run_tool("archive", self.claimed()).stdout)[1]
+            with open(self.vault / "wiki/log.md", "a", encoding="utf-8") as stream:
+                stream.write(f"\n## [2026-12-18] ingest | a test, [[{name}]]\n")
+            return self.vault / "raw/briefs" / f"{name}.md"
+
+        self.create()
+        mixed, own = import_of("zebra-tool", "my-app"), import_of("zebra-tool")
+        self.assertEqual(0, self.purge().returncode)
+        text = mixed.read_text(encoding="utf-8")
+        self.assertTrue("archived-my-ap" in text and "zebra" not in text)
+        self.assertFalse(own.exists())
+        log = (self.vault / "wiki/log.md").read_text(encoding="utf-8")
+        self.assertTrue(mixed.stem in log and own.stem not in log)
+
+    # ---------- deletion ----------
+
+    def test_purge_removes_every_trace_and_nothing_else(self):
+        before = self.tree()
+        self.create(related=["JRN-1"])
+        self.run_tool("add", "--author", "Codex", "--project", "zebra-tool", text=BODY)
+        result = self.purge()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(before, self.tree())
+
+    def test_purge_keeps_neighbours_with_a_malformed_header(self):
+        self.create()
+        with open(self.inbox, "a", encoding="utf-8") as stream:
+            stream.write("\n## Brief 2026-12-18T08:00Z Claude zebra-tool\ngone\n\n## Brief 2026-12-18T08:03Z claude my-app\nkeep-1\n\n## Brief broken\nkeep-2\n")
+        self.assertEqual(0, self.purge().returncode)
+        text = self.inbox.read_text(encoding="utf-8")
+        self.assertTrue("keep-1" in text and "keep-2" in text and "gone" not in text)
+
+    def test_purge_needs_the_code_of_the_same_state(self):
+        self.create()
+        code, before = self.code(), self.tree()
+        self.assertEqual(2, self.run_tool("purge", "--project", "zebra-tool", "--confirm", "wrong").returncode)
+        self.assertEqual(before, self.tree())
+        page = next((self.vault / "wiki/entries").glob("* Zebra lesson.md"))
+        page.write_text(page.read_text(encoding="utf-8").replace("It failed.", "It failed twice."), encoding="utf-8")
+        before = self.tree()
+        self.assertEqual(2, self.run_tool("purge", "--project", "zebra-tool", "--confirm", code).returncode)
+        self.assertEqual(before, self.tree())
+        code = self.code()
+        self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY + " unrelated-brief")
+        self.assertEqual(0, self.run_tool("purge", "--project", "zebra-tool", "--confirm", code).returncode)
+        self.assertIn("unrelated-brief", self.inbox.read_text(encoding="utf-8"))
+
+    def test_purge_stops_at_shared_notes_and_other_spellings(self):
+        self.create(projects=["zebra-tool", "my-app"], briefs=["## Brief 2026-12-18T08:00Z Codex my-app\nBody"])
+        self.assertIn("choose --keep or --drop", self.run_tool("purge", "--project", "zebra-tool").stdout)
+        page = self.vault / "wiki/entries/JRN-1 Pin the quokka linter.md"
+        text = page.read_text(encoding="utf-8")
+        for spelling in ("ZebraTool", "zebra.tool", "zebra\u2011tool", "zebra\ntool"):
+            page.write_text(text.replace("## Context\n", f"## Context\n{spelling} "), encoding="utf-8")
+            self.assertIn("still named in", self.run_tool("purge", "--project", "zebra-tool", "--drop", "JRN-4").stdout, spelling)
+
+    def test_purge_refuses_a_link_out_of_the_journal(self):
+        self.create()
+        outside = self.home / "outside.md"
+        raw = self.vault / "raw/entries/JRN-4.md"
+        outside.write_text(raw.read_text(encoding="utf-8"), encoding="utf-8")
+        raw.unlink()
+        raw.symlink_to(outside)
+        result = self.run_tool("purge", "--project", "zebra-tool")
+        self.assertEqual(2, result.returncode)
+        self.assertTrue(outside.exists() and (self.vault / "wiki/projects/Project — zebra-tool.md").exists())
+
+    def test_a_number_is_never_given_twice(self):
+        first = self.create().stdout.split()[1]
+        self.purge()
+        self.assertEqual(int(first[4:]) + 1, int(self.create().stdout.split()[1][4:]))
+
+    def test_an_interrupted_purge_is_completed_by_the_next_one(self):
+        before = self.tree()
+        self.create(title="Zebra one")
+        self.create(title="Zebra two", related=["JRN-1"])
+        self.run_tool("add", "--author", "Codex", "--project", "zebra-tool", text=BODY)
+        self.run_tool("archive", self.claimed())
+        (self.vault / "inbox/inbox.md").write_bytes((self.seed / "inbox/inbox.md").read_bytes())
+        self.run_tool("add", "--author", "Codex", "--project", "zebra-tool", text=BODY)
+        full = self.home / "full"
+        shutil.rmtree(full, ignore_errors=True)
+        shutil.copytree(self.vault, full)
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault)}
+        for stop in range(60):
+            shutil.rmtree(self.vault)
+            shutil.copytree(full, self.vault)
+            killed = subprocess.run([sys.executable, "-c", KILL, str(SKILL), str(stop), self.code()], env=env, capture_output=True, text=True)
+            if killed.returncode != 9:
+                break
+            again = self.run_tool("purge", "--project", "zebra-tool")
+            if "code:" in again.stdout:
+                self.assertEqual(0, self.purge().returncode, stop)
+            self.assertEqual(before, self.tree(), f"stopped before write {stop + 1}: {again.stdout}{again.stderr}")
+        self.assertGreater(stop, 8)
+        self.assertEqual(0, killed.returncode, killed.stderr)
+
+    # ---------- two processes, a crash, a name that stays ----------
+
+    def test_a_crash_while_a_number_is_written_never_frees_it(self):
+        last = int(re.search(r"JRN-(\d+)", self.create().stdout)[1])
+        self.assertEqual(0, self.purge().returncode)
+        lock = self.vault / "tools/.journal.lock"
+        self.assertEqual(str(last), lock.read_text().strip())
+        crash = ("import os, sys; sys.path.insert(0, sys.argv[1]); import journal as j\nj.os.fsync = lambda number: os._exit(9)\n"
+                 "with j.locked() as handle: j.remember(handle, j.highest(handle) + 1)")
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "PYTHONDONTWRITEBYTECODE": "1"}
+        self.assertEqual(9, subprocess.run([sys.executable, "-c", crash, str(SKILL)], env=env).returncode)
+        self.assertGreater(int(re.search(r"JRN-(\d+)", self.create(title="Another").stdout)[1]), last)
+
+    def test_a_brief_is_never_glued_to_an_unfinished_line(self):
+        (self.vault / "inbox/purging-1-inbox.md").write_text("# Inbox\n\n## Brief 2026-12-18T08:00Z Codex my-app\nkeep me\n", encoding="utf-8")
+        self.inbox.write_text("## Brief 2026-12-18T08:01Z Codex zebra-tool\nno line break", encoding="utf-8")
+        self.assertEqual(0, self.run_tool("add", "--author", "Codex", "--project", "other-app", text=BODY).returncode)
+        self.create()
+        self.assertEqual(0, self.purge().returncode)
+        text = self.inbox.read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^## Brief 2026-12-18T08:00Z Codex my-app\nkeep me$")
+        self.assertNotIn("zebra-tool", text)
+
+    def test_a_new_line_to_read_changes_the_confirmation_code(self):
+        self.create()
+        code = self.code()
+        page = self.vault / "wiki/topics/Topic — testing.md"
+        page.write_text(page.read_text(encoding="utf-8") + "\nsee zebra-tools\n", encoding="utf-8")
+        self.assertEqual(2, self.run_tool("purge", "--project", "zebra-tool", "--confirm", code).returncode)
+
+    def test_a_new_project_finds_its_own_waiting_brief(self):
+        folder = self.home / "work/shop-app"
+        folder.mkdir(parents=True, exist_ok=True)
+        for project, word in (("shop-app", "narwhal"), ("All projects", "axolotl")):
+            self.run_tool("add", "--author", "Codex", "--project", project, text=f"What happened: {word} tusk\nWhat to do next time: b\nEvidence: c")
+        self.assertIn("Waiting in", self.run_tool("find", "narwhal", "tusk", cwd=folder).stdout)
+        self.assertNotIn("Waiting in", self.run_tool("find", "narwhal", "tusk", cwd=folder.parent).stdout)
+        self.assertIn("Waiting in", self.run_tool("find", "axolotl", "tusk", cwd=folder.parent).stdout)
+        self.assertEqual(2, self.run_tool("add", "--author", "Claude", "--project", "Code Review", text=BODY).returncode)
+
+    def test_an_entry_moves_with_its_rule_when_a_page_is_split(self):
+        old = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        text = old.read_text(encoding="utf-8")
+        rule = text[text.index("### TST-1"):text.index("## Evidence")]
+        split = old.with_name("Guideline — Testing - Search.md")
+        split.write_text(text.replace("Guideline — Testing", "Guideline — Testing - Search").split("## Links")[0] + "## Links\n\n## Diagram\n", encoding="utf-8")
+        old.write_text(text.replace(rule, ""), encoding="utf-8")
+        self.assertIn("moved-rule: 1 (JRN-3", self.run_tool("check").stdout)
+        moved = self.run_tool("consolidate", "JRN-3", "--into", "Guideline — Testing - Search")
+        self.assertIn("Consolidated 1 entries", moved.stdout, moved.stderr)
+        entry = next((self.vault / "wiki/entries").glob("JRN-3 *")).read_text(encoding="utf-8")
+        self.assertIn('consolidated_into: "[[Guideline — Testing - Search]]"', entry)
+        self.assertNotIn("[[Guideline — Testing]]", entry)
+        self.assertEqual(0, self.run_tool("links", "--write").returncode)
+        self.assertIn("all checks passed", self.run_tool("check").stdout)
+
+    def test_purge_stops_at_a_link_on_disk(self):
+        self.assertEqual(0, self.create().returncode)
+        self.code()
+        (self.vault / "wiki/outside.md").symlink_to(self.vault.parent)
+        result = self.run_tool("purge", "--project", "zebra-tool")
+        self.assertIn("is a link", result.stderr)
+        self.assertNotIn("confirmation code", result.stdout)
+
+    def test_a_project_name_that_no_page_can_have_is_refused(self):
+        body = "What happened: a\nWhat to do next time: b\nEvidence: c\n"
+        for name in ("demo\rother", "owner/demo", " ", ".", "_-"):
+            result = self.run_tool("add", "--author", "Owner", "--project", name, text=body)
+            self.assertIn("bad project name", result.stderr)
+
+    def test_purge_reaches_a_project_that_only_has_briefs(self):
+        body = "What happened: a\nWhat to do next time: b\nEvidence: c\n"
+        for dropped in (False, True):
+            for name in ("ghost-app", "stays-app"):
+                self.assertEqual(0, self.run_tool("add", "--author", "Owner", "--project", name, text=body).returncode)
+            if dropped:
+                claimed = self.run_tool("claim", "--force").stdout.split(" ", 1)[1].strip()
+                self.assertIn("may be open in an import", self.run_tool("purge", "--project", "ghost-app").stdout)
+                self.assertEqual(0, self.run_tool("archive", claimed).returncode)
+            code = re.search(r"code: (\w+)", self.run_tool("purge", "--project", "ghost-app").stdout)
+            self.assertIn("Verified", self.run_tool("purge", "--project", "ghost-app", "--confirm", code[1]).stdout)
+            text = "".join(p.read_text(encoding="utf-8") for p in self.vault.rglob("*.md"))
+            self.assertNotIn("ghost-app", text)
+            self.assertEqual(1 + dropped, text.count("stays-app"))
+        self.assertIn("No project page or brief named", self.run_tool("purge", "--project", "ghost-app").stderr)
+
+    def test_a_setup_for_another_path_does_not_keep_the_first_one_in_silence(self):
+        self.follow("<<'FILL'", self.vault)
+        filled = self.home / "filled"
+        shutil.copytree(SKILL, filled, dirs_exist_ok=True)
+        shutil.copy(self.vault / "setup/SKILL.md", filled / "SKILL.md")
+        other = self.home / "second journal"
+        (other / "wiki").mkdir(parents=True)
+        self.follow("<<'FILL'", other, SRC=str(filled))
+        self.assertIn(f'J="{other}/tools/journal.py"', (other / "setup/SKILL.md").read_text(encoding="utf-8"))
+        shutil.rmtree(other)
+
+    def test_a_guideline_gets_the_link_to_its_domain(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        text = page.read_text(encoding="utf-8")
+        page.write_text(text.replace("status: Approved", "domain: Testing\nstatus: Approved", 1), encoding="utf-8")
+        self.assertIn("links-out-of-date", self.run_tool("check").stdout)
+        self.run_tool("links", "--write")
+        self.assertIn("- Domain: [[Domain — Testing]]", page.read_text(encoding="utf-8"))
+
+    def test_the_guide_run_twice_says_where_to_go(self):
+        env = {**os.environ, "HOME": str(self.home), "VAULT": str(self.vault), "SRC": str(SKILL)}
+        blocks = re.findall(r"(?ms)^```bash\n(.*?)^```", (SKILL / "SETUP.md").read_text(encoding="utf-8"))
+        create = next(block for block in blocks if 'mkdir -p "$VAULT/tools"' in block)
+        result = subprocess.run(["bash", "-c", create], capture_output=True, text=True, env=env)
+        self.assertEqual(1, result.returncode)
+        self.assertIn("go to 'Update it'", result.stdout)
+        (self.vault / "setup").mkdir(exist_ok=True)
+        fill = next(block for block in blocks if "<<'FILL'" in block)
+        self.assertIn("left from an earlier run", subprocess.run(["bash", "-c", fill], capture_output=True, text=True, env=env).stdout)
+
+    def test_an_entry_that_cannot_be_written_leaves_nothing_behind(self):
+        refused = self.create(title="bad\x00title")
+        self.assertIn("control character", refused.stderr)
+        folder = self.vault / "wiki/entries"
+        folder.chmod(0o500)
+        try:
+            failed = self.create()
+        finally:
+            folder.chmod(0o700)
+        self.assertIn("Stopped: ", failed.stderr)
+        self.assertNotIn("Traceback", failed.stderr)
+        self.assertIn("all checks passed", self.run_tool("check").stdout)
+
+    def test_no_command_prints_a_stored_credential(self):
+        token = "ghp_" + "a1B2" * 9
+        self.create()
+        entry = next((self.vault / "wiki/entries").glob("JRN-4 *"))
+        entry.write_text(entry.read_text(encoding="utf-8").replace("status: Current", f"status: {token}"), encoding="utf-8")
+        page = self.vault / "wiki/projects/Project — zebra-tool.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("summary:", f"repos:\n  - {token}\nsummary:", 1), encoding="utf-8")
+        for command in (("check",), ("check", "--json"), ("projects",), ("find", "zebra"), ("read", "JRN-4")):
+            result = self.run_tool(*command)
+            self.assertNotIn(token, result.stdout + result.stderr, command)
+
+    def test_refresh_records_the_new_name_of_a_repository(self):
+        self.create()
+        page = self.vault / "wiki/projects/Project — zebra-tool.md"
+        text = page.read_text(encoding="utf-8")
+        stub = self.home / "bin/gh"
+        stub.parent.mkdir(exist_ok=True)
+        stub.write_text("#!/bin/sh\necho owner/new-name\n", encoding="utf-8")
+        stub.chmod(0o700)
+        for repos in ("", "repos: [owner/old-name]\n", "repos:\n  - owner/old-name\n"):
+            page.write_text(text.replace("summary:", f"{repos}repo_ids:\n  - 12345\nsummary:", 1), encoding="utf-8")
+            with unittest.mock.patch.dict(os.environ, {"PATH": f"{stub.parent}:{os.environ['PATH']}"}):
+                self.assertIn("now owner/new-name, name added", self.run_tool("projects", "--refresh").stdout)
+            listed = self.run_tool("projects").stdout
+            self.assertIn("owner/new-name", listed)
+            self.assertEqual(bool(repos), "owner/old-name" in listed)
+
+    def test_purge_does_not_stop_at_the_words_of_the_tool(self):
+        self.create(title="Keep the docs short", projects=["docs"])
+        self.assertNotIn("tools/journal.py", self.run_tool("purge", "--project", "docs").stdout)
+
+    def test_check_names_a_note_that_is_not_utf_8(self):
+        note = next((self.vault / "wiki/entries").glob("JRN-1 *"))
+        note.write_bytes(note.read_bytes().replace(b"## Context", b"## Context\n\xff\xfe"))
+        self.assertIn("not-utf-8: 1", self.run_tool("check").stdout)
+
+    def test_the_guide_refuses_a_missing_path_and_keeps_a_foreign_skill(self):
+        blocks = re.findall(r"(?ms)^```bash\n(.*?)^```", (SKILL / "SETUP.md").read_text(encoding="utf-8"))
+        env = {**os.environ, "HOME": str(self.home / "other"), "SRC": str(SKILL)}
+        for block in (b for b in blocks if "VAULT" in b and "/absolute/path" not in b):
+            for value in ("", "relative/journal") if 'mkdir -p "$VAULT/tools"' in block else ("",):
+                result = subprocess.run(["bash", "-c", block], capture_output=True, text=True, env={**env, "VAULT": value}, cwd=self.home)
+                self.assertNotEqual(0, result.returncode, block[:80])
+        self.assertFalse((self.home / "relative").exists())
+        own = self.home / "other/.agents/skills/journal/SKILL.md"
+        own.parent.mkdir(parents=True)
+        own.write_text("---\nname: my-own\n---\nUse {{VAULT}} here.\n", encoding="utf-8")
+        self.follow("<<'FILL'", self.vault)
+        self.follow("put() {", self.vault, HOME=str(self.home / "other"))
+        self.assertIn("my-own", own.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
