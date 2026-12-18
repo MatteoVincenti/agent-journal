@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/MatteoVincenti/agent-journal/security/advisories/new
+    about: Report it in private. Do not open a public issue for it.
+  - name: Setup guide
+    url: https://github.com/MatteoVincenti/agent-journal/blob/main/skills/journal/SETUP.md
+    about: Read the setup, update and removal steps before you open an issue.

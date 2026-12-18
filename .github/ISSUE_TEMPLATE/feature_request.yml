@@ -1,0 +1,42 @@
+name: Feature request
+description: Propose a new command, option, check or change of behaviour.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were doing, and what stopped you or cost you time. A real case helps more than a general one.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried instead
+  - type: dropdown
+    id: format
+    attributes:
+      label: Does it change the shape of existing notes?
+      description: A change that existing journals must migrate to needs a new major version.
+      options:
+        - "No"
+        - "Yes"
+        - I do not know
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues.
+          required: true
+        - label: The proposal keeps the tool on the Python standard library, without a server or a database file. If it does not, the text says why.
+          required: true

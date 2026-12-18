@@ -1,0 +1,18 @@
+name: Question
+description: Ask about the setup or the use of the journal.
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Do not paste notes from your own journal.
+    validations:
+      required: true
+  - type: textarea
+    id: read
+    attributes:
+      label: What you already read or tried
+      description: For example a step of SETUP.md, or a command with its output.
+    validations:
+      required: true
