@@ -1,4 +1,9 @@
-<img src=".github/assets/icon.svg" alt="" width="96" height="96">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="art/logo.svg">
+    <img src="art/logo-light.svg" alt="Agent Journal" width="360">
+  </picture>
+</p>
 
 # Agent journal
 
