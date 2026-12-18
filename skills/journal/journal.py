@@ -23,6 +23,7 @@ import sys
 import tempfile
 import zipfile
 
+VERSION = "1.0.0"  # The release that this file belongs to: each journal keeps its own copy.
 VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents[1]).resolve()
 WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
@@ -1192,6 +1193,7 @@ def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(prog="journal.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--version", action="version", version=f"journal.py {VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     def command(name, run, text):
