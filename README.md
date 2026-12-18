@@ -37,6 +37,13 @@ Finish with the report of step 7.
 
 ## How it works
 
+<p>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="art/how-it-works.png">
+    <img src="art/how-it-works.gif" alt="A session adds a brief, the keeper files it as a note, the curator drafts a rule, you approve it, and the next session finds it." width="830">
+  </picture>
+</p>
+
 1. The agent runs `find` with the tools, the error and the subject. It gets single rules and notes, not whole files.
 2. It opens only what applies with `read`.
 3. When the work teaches something, it records a short brief with `add`. The brief waits in an inbox.
