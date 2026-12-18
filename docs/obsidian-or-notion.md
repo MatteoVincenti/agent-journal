@@ -26,7 +26,7 @@ Open the folder with Obsidian if you read the notes yourself. It shows the links
 
 Take care with three things:
 
-- Obsidian adds a hidden `.obsidian` folder with its settings. The tool ignores it.
+- Obsidian adds a hidden `.obsidian` folder with its settings. Search and checks ignore it. The deletion of a project reads it, and stops if the list of recent files in `.obsidian/workspace.json` names the project: close Obsidian, remove the name there and run the command again.
 - Do not let two computers write to the journal through a sync service. The lock of the tool works on one computer only. [Obsidian Sync](https://obsidian.md/pricing) is a paid add-on and has the same limit for this use.
 - Obsidian keeps its own copies of edited notes for recovery. After you delete a project from the journal, clear them in Settings, under File recovery.
 
