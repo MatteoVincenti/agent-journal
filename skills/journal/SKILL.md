@@ -1,5 +1,6 @@
 ---
 name: journal
+license: MIT
 description: Search, record and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, when a finding should be recorded as a brief, when the tool prints "Import due", and when the owner says a project was renamed or deleted.
 ---
 
