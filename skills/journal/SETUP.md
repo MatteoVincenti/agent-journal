@@ -226,7 +226,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 - Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
 - After something worth keeping it runs `add`.
 - When the tool prints "Import due", it runs `claim` and launches the keeper.
-- When the keeper prints `CONSOLIDATE:` with a domain, it launches the curator, which writes a Draft. `find` already shows its rules, marked Draft. The owner reads the Draft and sets `status: Approved`.
+- When the keeper prints `CONSOLIDATE:` with a domain, it launches the curator, which writes a Draft. A domain is listed when enough notes wait there, or when a new note contradicts one of its rules. `find` already shows its rules, marked Draft. The owner reads the Draft and sets `status: Approved`.
 
 ## Update it
 
