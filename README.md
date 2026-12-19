@@ -23,6 +23,8 @@ Install the skill:
 npx skills add MatteoVincenti/agent-journal@v1.1.0 -g -a claude-code -a codex
 ```
 
+A release candidate, `v1.2.0-rc.1`, is open for testing: it adds the hooks, the grounding of briefs and the better search described below. Install it with the same command and `@v1.2.0-rc.1`, and tell us what you find in an [issue](https://github.com/MatteoVincenti/agent-journal/issues/new/choose) or a pull request. Use 1.1.0 for daily work until 1.2.0 is out.
+
 GitHub Copilot CLI reads the same folder, `~/.agents/skills`, so it needs no option of its own. The tag after `@` is a [release](https://github.com/MatteoVincenti/agent-journal/releases). Always install a release: `main` can hold changes that are not published yet.
 
 Then give your agent this prompt:

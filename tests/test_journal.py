@@ -745,12 +745,15 @@ class JournalTest(unittest.TestCase):
     def test_every_file_names_the_same_release(self):
         version = subprocess.run([sys.executable, str(TOOL), "--version"], capture_output=True, text=True).stdout.split()[1]
         root = SKILL.parents[1]
-        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        self.assertRegex(version, r"^\d+\.\d+\.\d+(-rc\.\d+)?$")
         changes = (root / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertEqual(version, re.search(r"(?m)^## \[(\d[^\]]*)\] - \d{4}-\d\d-\d\d$", changes)[1])
+        # A release candidate keeps the install commands on the last stable release, and may name itself beside it.
+        stable = version if "-" not in version else re.search(r"(?m)^## \[(\d+\.\d+\.\d+)\] - ", changes)[1]
         for name in ("README.md", "skills/journal/SETUP.md"):
-            found = set(re.findall(r"(?:agent-journal@|--branch )v(\d\S*)", (root / name).read_text(encoding="utf-8")))
-            self.assertEqual({version}, found, name)
+            found = {tag.rstrip("`.,") for tag in re.findall(r"(?:agent-journal@|--branch |`)v(\d[^\s`]*)", (root / name).read_text(encoding="utf-8"))}
+            self.assertIn(stable, found, name)
+            self.assertLessEqual(found, {stable, version}, name)
 
 
 if __name__ == "__main__":
