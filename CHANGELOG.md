@@ -10,6 +10,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - The curator no longer lets the newer claim win a contradiction by date. It first finds why two notes disagree and settles it by the cause: different conditions (both hold, each narrowed), the same finding in other words (merged), one of them wrong (corrected, kept as outdated), or unclear (asked to the owner).
 - Rules are for knowledge that holds across projects; the curator now says so, and why.
+- The lines for the global instruction files are a short core of about 150 tokens instead of 400: where the journal is, `find` before a task, the skill for recording, and notes as evidence. The hooks, the tool's own messages and the skill say the rest.
 
 ### Added
 
