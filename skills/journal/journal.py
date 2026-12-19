@@ -1170,6 +1170,55 @@ def purge(args):
     raise SystemExit(1 if left else 0)
 
 
+def context(args):
+    """A short briefing for the start of a session: the strongest rules, then the newest verified notes of this project."""
+    notes = load_wiki()
+    project, _ = current_project(notes, args.project)
+    by_id = {short(note.name): note for note in notes.values() if note.kind == "entries"}
+    ranked = []
+    for note in notes.values():
+        if note.kind == "guidelines" and note.props.get("status") in ("Approved", "Draft"):
+            for rule, title, body in rules(note):
+                if "(Retired" in title:
+                    continue
+                lines = dict(re.findall(r"^- ([A-Z][a-z ]+): (.*)$", body, re.M))
+                proof = len({key for key in re.findall(r"\[\[(JRN-\d+)", body) if key in by_id})
+                draft = note.props.get("status") == "Draft"
+                ranked.append((draft, -proof, rule, f"{rule}{' (Draft)' if draft else ''} {cut(title, 80)}: {cut(lines.get('Do', ''), 170)}"))
+    ranked.sort()
+    recent = sorted((note.props for note in by_id.values()
+                     if note.props.get("status") == "Current" and note.props.get("confidence") == "Verified"
+                     and project.casefold() in {p.casefold() for p in as_list(note.props.get("projects"))}),
+                    key=lambda p: str(p.get("checked") or p.get("date", "")), reverse=True)
+    lines = [row[3] for row in ranked[:args.rules]]
+    lines += [f"{p.get('entry_id', '')} {cut(p.get('title', ''), 80)}: {cut(p.get('summary', ''), 150)}" for p in recent[:3]]
+    count, oldest, due = inbox_state()
+    if not lines and not due:
+        return
+    out = [f"Development journal, project {project}. Rules marked Draft wait for the owner. Look up the rest before a non-trivial task: "
+           f"python3 {Path(__file__).resolve()} find WORDS"]
+    for line in lines:
+        if len("\n".join(out)) + len(line) > args.chars:
+            break
+        out.append("- " + line)
+    if due:
+        out.append(f"Import due: {count} briefs, oldest {oldest:.0f} h. Run: journal.py claim")
+    out.append("Before you end a session that taught something: record it with the journal-retro skill, or journal.py add.")
+    text = hide("\n".join(out))
+    print(text)
+    record_usage("context", len(lines), len(text))
+
+
+def hook(args):
+    """Entry point for client hooks. It never fails and never blocks a session. JOURNAL_HOOK=off turns it off."""
+    if os.environ.get("JOURNAL_HOOK", "on").strip().casefold() in ("off", "0", "no", "false"):
+        return
+    try:
+        context(argparse.Namespace(project="", rules=args.rules, chars=args.chars))
+    except Exception:  # a hook must not break the session that starts it
+        return
+
+
 def stats(args):
     notes = load_wiki()
     count = {}
@@ -1249,8 +1298,18 @@ def main():
     sub.add_argument("--keep", default="", help="shared notes to keep without the project name")
     sub.add_argument("--drop", default="", help="shared notes to delete")
     sub.add_argument("--confirm", default="", help="code of the dry run the owner approved")
+    sub = command("context", context, "print a short briefing of the best rules and recent notes for this project")
+    sub.add_argument("--project", default="")
+    sub.add_argument("--rules", type=int, default=8)
+    sub.add_argument("--chars", type=int, default=1800)
+    sub = command("hook", hook, "briefing for a client hook at session start; silent on any problem; JOURNAL_HOOK=off disables it")
+    sub.add_argument("event", choices=("session-start",))
+    sub.add_argument("--rules", type=int, default=8)
+    sub.add_argument("--chars", type=int, default=1800)
     command("stats", stats, "counts of notes and of tool use")
     args = parser.parse_args()
+    if not WIKI.is_dir() and args.command == "hook":
+        return
     if not WIKI.is_dir():
         die(f"No journal at {VAULT}. Create it with SETUP.md, or name it in JOURNAL_VAULT.")
     try:

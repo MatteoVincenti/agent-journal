@@ -53,12 +53,25 @@ Finish with the report of step 7.
 
 Notes of other projects stay hidden unless the agent asks for them. Deleting a project removes its notes after a dry run that lists them. The instructions tell the agent to ask you first; the tool cannot check that it did.
 
+## What do you want to do?
+
+| You want to | Use |
+| --- | --- |
+| Look something up before a task | `journal.py find WORDS`, then `read ID` |
+| Have every session start with the best rules | the session hook (optional step of [SETUP.md](skills/journal/SETUP.md)), or `journal.py context` |
+| Record what a session taught | the `journal-retro` skill: at most three briefs, recorded after your yes |
+| Record one finding now | `journal.py add` |
+| Check the journal | `journal.py check`, `stats` |
+
+Only the rules that matter reach the start of a session, under a fixed size: a journal that floods the context costs more than the mistakes it prevents.
+
 ## Files
 
 | Path | What it is |
 | --- | --- |
 | `skills/journal/SETUP.md` | The guide for the setup, written for an agent |
 | `skills/journal/SKILL.md` | The skill |
+| `skills/journal-retro/SKILL.md` | The skill that records briefs at the end of a session, after your yes |
 | `skills/journal/journal.py` | The tool |
 | `skills/journal/SCHEMA.md` | The shape of the notes |
 | `skills/journal/references/keeper.md`, `curator.md` | The procedures of the two agents |

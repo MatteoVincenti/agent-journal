@@ -181,6 +181,21 @@ class JournalTest(unittest.TestCase):
 
     # ---------- search ----------
 
+    def test_context_is_short_and_the_hook_never_fails(self):
+        result = self.run_tool("context", "--project", "my-app")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("TST-1", result.stdout)
+        self.assertNotIn("walrus", result.stdout.casefold())
+        self.assertIn("project my-app", result.stdout)
+        self.assertLessEqual(len(self.run_tool("context", "--chars", "300").stdout), 600)
+        self.assertEqual(self.run_tool("hook", "session-start").returncode, 0)
+        off = subprocess.run([sys.executable, str(TOOL), "hook", "session-start"], capture_output=True, text=True,
+                             env={**os.environ, "JOURNAL_VAULT": str(self.vault), "JOURNAL_HOOK": "off"})
+        self.assertEqual((off.returncode, off.stdout), (0, ""))
+        missing = subprocess.run([sys.executable, str(TOOL), "hook", "session-start"], capture_output=True, text=True,
+                                 env={**os.environ, "JOURNAL_VAULT": str(self.home / "nothing")})
+        self.assertEqual((missing.returncode, missing.stdout), (0, ""))
+
     def test_find_hides_other_projects_and_counts_them(self):
         self.assertIn("JRN-1 Pin the quokka linter", self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout)
         other = self.run_tool("find", "quokka", "linter", "--project", "other-app").stdout
