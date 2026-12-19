@@ -50,6 +50,7 @@ Finish with the report of step 7.
 3. When the work teaches something, it records a short brief with `add`. The brief waits in an inbox.
 4. When enough briefs wait, the keeper turns them into notes with evidence, confidence and links.
 5. When enough notes apply everywhere, or a new note contradicts a rule, the curator writes a Draft of the rules. The search shows them marked as Draft until you approve them.
+6. Briefs say whether a rule held when it was applied. What holds is confirmed; what fails goes back to the curator. Approved rules with the most evidence open the next session, through a hook.
 
 Notes of other projects stay hidden unless the agent asks for them. Deleting a project removes its notes after a dry run that lists them. The instructions tell the agent to ask you first; the tool cannot check that it did.
 
@@ -58,8 +59,9 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | You want to | Use |
 | --- | --- |
 | Look something up before a task | `journal.py find WORDS`, then `read ID` |
-| Have every session start with the best rules | the session hook (optional step of [SETUP.md](skills/journal/SETUP.md)), or `journal.py context` |
-| Record what a session taught | the `journal-retro` skill: at most three briefs, recorded after your yes |
+| Have every session start with the best rules | the hooks for Claude Code, Codex and Copilot CLI (step 5 of [SETUP.md](skills/journal/SETUP.md)), or `journal.py context` |
+| Record what a session taught | "Close a session" in the skill: at most three briefs, recorded after your yes; the stop hook asks for it once per long session |
+| Tell the journal a rule worked or failed | an `Applied: TST-12 held` line in the next brief |
 | Record one finding now | `journal.py add` |
 | Check the journal | `journal.py check`, `stats` |
 
@@ -71,7 +73,6 @@ Only the rules that matter reach the start of a session, under a fixed size: a j
 | --- | --- |
 | `skills/journal/SETUP.md` | The guide for the setup, written for an agent |
 | `skills/journal/SKILL.md` | The skill |
-| `skills/journal-retro/SKILL.md` | The skill that records briefs at the end of a session, after your yes |
 | `skills/journal/journal.py` | The tool |
 | `skills/journal/SCHEMA.md` | The shape of the notes |
 | `skills/journal/references/keeper.md`, `curator.md` | The procedures of the two agents |

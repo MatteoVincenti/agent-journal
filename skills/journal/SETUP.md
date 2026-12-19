@@ -85,7 +85,7 @@ The last line must print `0 entries, 0 rules: all checks passed.`
 
 ## Step 4. Fill in the paths
 
-The other files hold the placeholder `{{VAULT}}`. This block writes the finished files to `$VAULT/setup`. It also writes the two agents for each client. Skills and `AGENTS.md` have a shared format, but each client defines agents in its own way, so these files are short and only point to the procedures. They name no model: Claude Code and Codex then use the one of the session, and Copilot its default.
+The other files hold the placeholder `{{VAULT}}`. This block writes the finished files to `$VAULT/setup`. It also writes the two agents and the hooks for each client. Skills and `AGENTS.md` have a shared format, but each client defines agents in its own way, so these files are short and only point to the procedures. They name no model: Claude Code and Codex then use the one of the session, and Copilot its default.
 
 ```bash
 (
@@ -111,6 +111,20 @@ AGENTS = {
     "curator": ("Consolidates the entries of one development journal domain into rules of its guideline, or reviews that guideline. Launch it in the background for each domain that journal-keeper reports, "
                 "with the domain name and the contradictions named beside it, or with the domain name and 'review'. It corrects a rule that a newer entry contradicts.", "Read, Edit, Write, Bash", "read, edit, shell"),
 }
+tool = str(vault / "tools" / "journal.py")
+run = lambda event, client: f'python3 "{tool}" hook {event} --client {client}'
+start = "startup|resume|clear|compact"
+HOOKS = {
+    "claude": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "claude"), "timeout": 10}]}],
+                         "Stop": [{"hooks": [{"type": "command", "command": run("stop", "claude"), "timeout": 10}]}]}},
+    "codex": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "codex"), "timeout": 10}]}],
+                        "Stop": [{"hooks": [{"type": "command", "command": run("stop", "codex"), "timeout": 10}]}]}},
+    "copilot": {"version": 1, "hooks": {"sessionStart": [{"type": "command", "bash": run("session-start", "copilot"), "timeoutSec": 10}],
+                                        "agentStop": [{"type": "command", "bash": run("stop", "copilot"), "timeoutSec": 10}]}},
+}
+(vault / "setup" / "hooks").mkdir()
+for client, content in HOOKS.items():
+    (vault / "setup" / "hooks" / f"{client}.json").write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
 for role, (description, claude, copilot) in AGENTS.items():
     name, text = f"journal-{role}", f"Read {skill / 'references' / role}.md and follow it exactly.\n"
     head = f"---\nname: {name}\ndescription: {json.dumps(description)}\n"
@@ -182,26 +196,34 @@ section() {
 )
 ```
 
-### Optional: read the journal at the start of every session (Claude Code)
+### Hooks: the loop without relying on memory
 
-Without this, the journal is read only when the agent remembers to. A hook makes it automatic. Ask the user first; it adds about 400 tokens to each session. Show them this block and merge it into the `hooks` of `~/.claude/settings.json` only after a yes, without removing a hook they already have. Replace `{{VAULT}}` with the path of the vault.
+Without hooks, an agent reads the journal and closes a session only when it remembers to. Two hooks make it automatic in Claude Code, Codex and GitHub Copilot CLI:
 
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          { "type": "command", "command": "python3 \"{{VAULT}}/tools/journal.py\" hook session-start", "timeout": 10 }
-        ]
-      }
-    ]
-  }
+- At session start, `journal.py hook session-start` prints the best rules for the project and the newest verified notes, at most 1,800 characters (about 400 tokens). It prints nothing when there is nothing to say.
+- At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
+
+Both are silent on any error and never fail a session. `JOURNAL_HOOK=off` in the environment turns them off. Ask the user whether they want them, and for which clients; try the briefing first with `python3 "$VAULT/tools/journal.py" context`. After a yes, run this block with the same three answers. It creates missing files only, like the block above.
+
+```bash
+(
+set -eu
+CLAUDE=yes
+CODEX=yes
+COPILOT=yes
+H="${VAULT:?}/setup/hooks"
+add_hooks() {
+  if [ ! -e "$2" ]; then mkdir -p "$(dirname "$2")"; cp "$1" "$2"; echo "created: $2"
+  elif cmp -s "$1" "$2"; then echo "already right: $2"
+  else echo "MERGE by hand, not changed: $1 into $2"; fi
 }
+[ "$CLAUDE" != yes ] || add_hooks "$H/claude.json" "$HOME/.claude/settings.json"
+[ "$CODEX" != yes ] || add_hooks "$H/codex.json" "$HOME/.codex/hooks.json"
+[ "$COPILOT" != yes ] || add_hooks "$H/copilot.json" "$HOME/.copilot/hooks/journal.json"
+)
 ```
 
-The hook prints at most 1,800 characters: the best rules, the newest verified notes of the project, and a reminder to record what the session taught. It prints nothing when there is nothing to say and never fails a session. `JOURNAL_HOOK=off` in the environment turns it off. Try it with `python3 "$VAULT/tools/journal.py" context`.
+For each `MERGE` line, show the user both files, add the entries of `hooks` to theirs after a yes, and keep every hook they already have. Codex runs a new hook only after the user approves it with `/hooks`. Claude Code and Copilot read the change in a new session.
 
 ### Another client
 
@@ -269,7 +291,8 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 - Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
 - After something worth keeping it runs `add`.
-- At the end of a session that taught something, the `journal-retro` skill proposes briefs and records them after the owner says yes.
+- When a session ends, or the stop hook asks, the agent follows "Close a session" of the skill: at most three briefs, recorded after the owner says yes.
+- In a brief, an `Applied:` line says whether a rule or note held. The keeper confirms what holds and sends what fails to the curator.
 - When the tool prints "Import due", it runs `claim` and launches the keeper.
 - When the keeper prints `CONSOLIDATE:` with a domain, it launches the curator, which writes a Draft. A domain is listed when enough notes wait there, or when a new note contradicts one of its rules. `find` already shows its rules, marked Draft. The owner reads the Draft and sets `status: Approved`.
 

@@ -12,6 +12,7 @@ import contextlib
 import datetime as dt
 import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -29,6 +30,7 @@ WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
 USAGE = VAULT / "tools" / "usage.tsv"
 ALL = "All projects"
+NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro
 CLAIM_COUNT, CLAIM_HOURS, STALE_IMPORT_HOURS, CONSOLIDATE_COUNT = 40, 72, 1, 20
 # A header that does not follow the format still starts a brief: its groups are None and nothing is lost with its neighbour.
 AUTHOR = r"(?!All\b)[A-Z][A-Za-z0-9-]{0,29}"  # One capitalised word: the product that wrote the brief, or Owner.
@@ -1203,19 +1205,56 @@ def context(args):
         out.append("- " + line)
     if due:
         out.append(f"Import due: {count} briefs, oldest {oldest:.0f} h. Run: journal.py claim")
-    out.append("Before you end a session that taught something: record it with the journal-retro skill, or journal.py add.")
+    out.append("Before you end a session that taught something, follow \"Close a session\" in the journal skill.")
     text = hide("\n".join(out))
     print(text)
     record_usage("context", len(lines), len(text))
 
 
+NUDGE = ("Before you stop: if this session found something a later session would need (the cause of a failure, a command that works, "
+         "a decision, a dead end), follow \"Close a session\" in the journal skill: propose at most three briefs and wait for the owner's yes. "
+         "If it found nothing, stop without comment.")
+
+
+def nudge(event):
+    """Ask once per session for a retro, only after a long session that recorded no brief. Needs a readable transcript."""
+    if event.get("stop_hook_active") or event.get("stopHookActive"):
+        return None
+    session = str(event.get("session_id") or event.get("sessionId") or "")
+    transcript = Path(str(event.get("transcript_path") or event.get("transcriptPath") or ""))
+    if not session or not transcript.is_file():
+        return None
+    marker = Path(tempfile.gettempdir()) / f"journal-retro-{hashlib.sha256(session.encode()).hexdigest()[:16]}"
+    if marker.exists():
+        return None
+    with open(transcript, encoding="utf-8", errors="replace") as stream:
+        lines = stream.readlines()
+    if len(lines) < NUDGE_LINES or any("briefs waiting, oldest" in line or "Nothing worth recording" in line for line in lines):
+        return None
+    marker.touch()
+    return {"decision": "block", "reason": NUDGE}
+
+
 def hook(args):
-    """Entry point for client hooks. It never fails and never blocks a session. JOURNAL_HOOK=off turns it off."""
+    """Entry point for client hooks. It never fails and never blocks a session on an error. JOURNAL_HOOK=off turns it off."""
     if os.environ.get("JOURNAL_HOOK", "on").strip().casefold() in ("off", "0", "no", "false"):
         return
     try:
-        context(argparse.Namespace(project="", rules=args.rules, chars=args.chars))
-    except Exception:  # a hook must not break the session that starts it
+        if args.event == "stop":
+            event = json.loads(sys.stdin.read() or "{}")
+            answer = nudge(event) if isinstance(event, dict) else None
+            if answer:
+                print(json.dumps(answer))
+            return
+        if args.client != "copilot":
+            context(argparse.Namespace(project="", rules=args.rules, chars=args.chars))
+            return
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            context(argparse.Namespace(project="", rules=args.rules, chars=args.chars))
+        if buffer.getvalue().strip():
+            print(json.dumps({"additionalContext": buffer.getvalue().strip()}))
+    except Exception:  # a hook must not break the session that runs it
         return
 
 
@@ -1302,8 +1341,9 @@ def main():
     sub.add_argument("--project", default="")
     sub.add_argument("--rules", type=int, default=8)
     sub.add_argument("--chars", type=int, default=1800)
-    sub = command("hook", hook, "briefing for a client hook at session start; silent on any problem; JOURNAL_HOOK=off disables it")
-    sub.add_argument("event", choices=("session-start",))
+    sub = command("hook", hook, "for client hooks: a briefing at session start, one retro request at stop; silent on any problem; JOURNAL_HOOK=off disables it")
+    sub.add_argument("event", choices=("session-start", "stop"))
+    sub.add_argument("--client", choices=("claude", "codex", "copilot"), default="claude", help="copilot reads JSON; the others plain text")
     sub.add_argument("--rules", type=int, default=8)
     sub.add_argument("--chars", type=int, default=1800)
     command("stats", stats, "counts of notes and of tool use")

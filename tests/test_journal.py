@@ -133,6 +133,16 @@ class JournalTest(unittest.TestCase):
         (self.home / ".claude/agents/journal-keeper.md").write_text("mine", encoding="utf-8")
         self.assertIn("EXISTS, not changed: ", self.follow("put() {", vault))
         self.assertEqual("mine", (self.home / ".claude/agents/journal-keeper.md").read_text(encoding="utf-8"))
+        hooks = self.follow("add_hooks() {", vault)
+        self.assertEqual(3, hooks.count("created: "), hooks)
+        for path, event in ((".claude/settings.json", "Stop"), (".codex/hooks.json", "Stop"), (".copilot/hooks/journal.json", "agentStop")):
+            text = (self.home / path).read_text(encoding="utf-8")
+            self.assertIn(event, json.loads(text)["hooks"])
+            self.assertIn(f'python3 \\"{vault}/tools/journal.py\\" hook stop', text)
+        self.assertEqual(3, self.follow("add_hooks() {", vault).count("already right: "))
+        (self.home / ".codex/hooks.json").write_text("{}", encoding="utf-8")
+        self.assertIn("MERGE by hand, not changed: ", self.follow("add_hooks() {", vault))
+        self.assertEqual("{}", (self.home / ".codex/hooks.json").read_text(encoding="utf-8"))
         own = self.home / ".claude/CLAUDE.md"
         own.write_text("# My rules\n\nNo line break at the end.", encoding="utf-8")
         self.assertEqual(3, self.follow("section() {", vault).count("added to: "))
@@ -195,6 +205,33 @@ class JournalTest(unittest.TestCase):
         missing = subprocess.run([sys.executable, str(TOOL), "hook", "session-start"], capture_output=True, text=True,
                                  env={**os.environ, "JOURNAL_VAULT": str(self.home / "nothing")})
         self.assertEqual((missing.returncode, missing.stdout), (0, ""))
+
+    def hook(self, *args, text="", **env):
+        return subprocess.run([sys.executable, str(TOOL), "hook", *args], input=text, capture_output=True, text=True,
+                              env={**os.environ, "JOURNAL_VAULT": str(self.vault), **env}, cwd=self.home)
+
+    def test_copilot_reads_the_briefing_as_json(self):
+        result = self.hook("session-start", "--client", "copilot")
+        self.assertIn("TST-1", json.loads(result.stdout)["additionalContext"])
+
+    def test_the_stop_hook_asks_once_after_a_long_session_only(self):
+        transcript = self.vault / "transcript.jsonl"
+        event = lambda **more: json.dumps({"session_id": f"s-{self.id()}-{os.getpid()}", "transcript_path": str(transcript), **more})
+        transcript.write_text('{"x": 1}\n' * 5, encoding="utf-8")
+        self.assertEqual("", self.hook("stop", text=event()).stdout)
+        transcript.write_text('{"x": 1}\n' * 60, encoding="utf-8")
+        self.assertEqual("", self.hook("stop", text=event(stop_hook_active=True)).stdout)
+        answer = json.loads(self.hook("stop", text=event()).stdout)
+        self.assertEqual("block", answer["decision"])
+        self.assertIn("Close a session", answer["reason"])
+        self.assertEqual("", self.hook("stop", text=event()).stdout)
+        other = json.dumps({"session_id": f"t-{self.id()}-{os.getpid()}", "transcript_path": str(transcript)})
+        with open(transcript, "a", encoding="utf-8") as stream:
+            stream.write('{"out": "Added. 1 briefs waiting, oldest 0 h."}\n')
+        self.assertEqual("", self.hook("stop", text=other).stdout)
+        for bad in ("", "not json", "[1]", json.dumps({"session_id": "u"})):
+            result = self.hook("stop", text=bad)
+            self.assertEqual((result.returncode, result.stdout), (0, ""))
 
     def test_find_hides_other_projects_and_counts_them(self):
         self.assertIn("JRN-1 Pin the quokka linter", self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout)
