@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.2.0-rc.1] - 2026-12-19
+
+A release candidate, for testing and feedback. Install it with `npx skills add MatteoVincenti/agent-journal@v1.2.0-rc.1 -g -a claude-code -a codex`; the stable release is still 1.1.0.
+
 ### Changed
 
 - The keeper and the curator may use web search and MCP tools, but only to check whether a claim is outdated or has a better known solution: at most 3 lookups per import and 5 per curator run, with generic technical words and no private detail in a query. A lookup never creates a note, and a better way found on the web stays Unverified until a session proves it. The agent files no longer restrict the tools, so each client gives its own.
@@ -66,7 +70,8 @@ All notable changes to this project are documented in this file. The format is b
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.2.0-rc.1...HEAD
+[1.2.0-rc.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.1.0...v1.2.0-rc.1
 [1.1.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/MatteoVincenti/agent-journal/releases/tag/v1.0.0
