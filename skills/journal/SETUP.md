@@ -182,6 +182,27 @@ section() {
 )
 ```
 
+### Optional: read the journal at the start of every session (Claude Code)
+
+Without this, the journal is read only when the agent remembers to. A hook makes it automatic. Ask the user first; it adds about 400 tokens to each session. Show them this block and merge it into the `hooks` of `~/.claude/settings.json` only after a yes, without removing a hook they already have. Replace `{{VAULT}}` with the path of the vault.
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          { "type": "command", "command": "python3 \"{{VAULT}}/tools/journal.py\" hook session-start", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The hook prints at most 1,800 characters: the best rules, the newest verified notes of the project, and a reminder to record what the session taught. It prints nothing when there is nothing to say and never fails a session. `JOURNAL_HOOK=off` in the environment turns it off. Try it with `python3 "$VAULT/tools/journal.py" context`.
+
 ### Another client
 
 A client that reads `~/.agents/skills` finds the skill without more work. For one that does not, link `~/.agents/skills/journal` into its own skill folder. Add the section of `instructions.md` to its global instruction file, if it has one. It needs no agent files: the skill tells a session to give the procedure to a general agent or to follow it itself.
@@ -248,6 +269,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 - Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
 - After something worth keeping it runs `add`.
+- At the end of a session that taught something, the `journal-retro` skill proposes briefs and records them after the owner says yes.
 - When the tool prints "Import due", it runs `claim` and launches the keeper.
 - When the keeper prints `CONSOLIDATE:` with a domain, it launches the curator, which writes a Draft. A domain is listed when enough notes wait there, or when a new note contradicts one of its rules. `find` already shows its rules, marked Draft. The owner reads the Draft and sets `status: Approved`.
 

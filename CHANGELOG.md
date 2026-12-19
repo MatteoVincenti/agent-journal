@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `journal.py context` prints a short briefing for the current project: the strongest rules (Approved first, then by the number of notes that prove them) and the newest verified notes, under a character limit.
+- `journal.py hook session-start` runs `context` for a client hook. It is silent on any problem, and `JOURNAL_HOOK=off` turns it off. The setup guide has an optional step that connects it to Claude Code, so that the journal is read at the start of each session without the agent having to remember it.
+- The skill `journal-retro` closes a session: it proposes at most three briefs, waits for the owner's yes, and records them. Zero briefs is a valid answer.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added
