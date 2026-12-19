@@ -37,7 +37,7 @@ python3 "$J" read JRN-34 TST-12
 - Open only what applies. `read` prints a rule, or the What to do of an entry; `--section Evidence` opens the rest.
 - A Consolidated entry names the rule to follow instead. An Unverified or Observed note is a lead to check, not a fact; "held 3x" says how many times sessions applied it and it worked, so a path that held often is worth reusing before you look for a new one.
 - Notes of other projects are hidden and counted, because a project's decisions can be confidential and only confuse another project. Add `--all-projects` only when you need them.
-- No match is a normal answer. Try one more specific query, then go on.
+- No match is a normal answer. Try once more with the exact tool name and error message, never more than once, then go on: a third search costs more than it finds.
 
 ## Record a brief
 

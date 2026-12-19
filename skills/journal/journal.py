@@ -29,6 +29,7 @@ VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents
 WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
 USAGE = VAULT / "tools" / "usage.tsv"
+SYNONYMS = VAULT / "synonyms.md"  # optional: "- package manager: npm, pnpm, yarn", one group per line
 ALL = "All projects"
 NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
 def setting(name, default):
@@ -316,22 +317,48 @@ def documents(notes, project, every_project, every_status, kind, domain):
     return result, hidden
 
 
+def synonym_groups():
+    """Groups of words that mean the same in a search, from synonyms.md. A missing file means no groups."""
+    groups = []
+    with contextlib.suppress(OSError):
+        for line in load(SYNONYMS).splitlines():
+            match = re.match(r"^- ([^:\n]+):(.+)$", line.strip())
+            if match:
+                group = [" ".join(word.replace('"', "").casefold().split()) for word in [match[1], *match[2].split(",")]]
+                groups.append([word for word in dict.fromkeys(group) if word])
+    return groups
+
+
+def expand(terms, groups):
+    """Each query term, or pair of terms, becomes a slot of alternatives: a slot matches when any of its words does."""
+    lookup = {word: group for group in groups for word in group}
+    slots, i = [], 0
+    while i < len(terms):
+        pair = f"{terms[i]} {terms[i + 1]}" if i + 1 < len(terms) else ""
+        if pair in lookup:
+            slots.append(lookup[pair]); i += 2
+        else:
+            slots.append(lookup.get(terms[i], [terms[i]])); i += 1
+    return slots
+
+
 def rank(docs, terms, limit):
     if not docs or not terms:
         return []
+    slots = expand(terms, synonym_groups())
     base = sqlite3.connect(":memory:")
     base.execute("create virtual table d using fts5(title, keys, claim, text, tokenize='porter unicode61')")
     base.executemany("insert into d(rowid, title, keys, claim, text) values (?,?,?,?,?)",
                      [(i, *(d[k].encode("utf-8", "replace").decode() for k in ("title", "keys", "claim", "text"))) for i, d in enumerate(docs)])
     coverage, usable = {}, []
-    for term in terms:
-        phrase = '"' + term.replace('"', "") + '"'
+    for slot in slots:
+        phrase = " OR ".join('"' + word.replace('"', "") + '"' for word in slot)
         rows = base.execute("select rowid from d where d match ?", (phrase,)).fetchall()
         if rows:
-            usable.append(phrase)
+            usable.append(f"({phrase})")
         for (row,) in rows:
             coverage[row] = coverage.get(row, 0) + 1
-    needed = min(2, len(terms))
+    needed = min(2, len(slots))
     if not usable:
         return []
     order = base.execute("select rowid from d where d match ? order by bm25(d, 8, 5, 4, 2), rowid", (" OR ".join(usable),))

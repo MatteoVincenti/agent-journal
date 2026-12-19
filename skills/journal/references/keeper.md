@@ -50,7 +50,7 @@ What enters the journal always comes from work done in a session: a brief. You m
    - `entry_type` is Lesson (also for a pitfall or a project issue), Reusable solution (also for a pattern or technique), Research, Experiment, Decision or Milestone. `author` is the one in the brief's header: when an agent reports a decision of the owner, say in What to do that the owner decided it.
    - `date` is the date of the finding. Add "All projects" only when What to do holds without knowing the project; names and run numbers belong in Evidence.
    - Add `--create-hubs` only for a project, topic or domain that is really new: `new` refuses a name without a page. A new domain must be a row of the table in `SCHEMA.md`.
-5. After the edits run `python3 "$J" links --write`, then `python3 "$J" check`. The tool may also add missing back-links to older notes: that is expected. Fix what `check` reports about the entries you wrote; `no-domain` on older ones is not an error.
+5. When a brief names something with other words than the note that covers it, and both mean the same in a search, add or extend one line in `synonyms.md` in the vault: `- package manager: npm, pnpm, yarn`. Keep a group to words that mean the same thing, never related subjects, or the search returns noise. Then run `python3 "$J" links --write`, then `python3 "$J" check`. The tool may also add missing back-links to older notes: that is expected. Fix what `check` reports about the entries you wrote; `no-domain` on older ones is not an error.
 6. A brief can carry a `Grounding:` line, written by a hook, never by an agent: `add` refuses it. It counts the commands and output that the brief's Evidence quotes and that the session transcript really showed.
    - `n of n`: the quoted evidence happened in the session. It still proves only what the run showed.
    - Fewer than all: start each claim that rests on a missing item with "Unverified:", and set confidence at most Observed. With none found, set Unverified.
@@ -70,7 +70,7 @@ What enters the journal always comes from work done in a session: a brief. You m
 ## Rules
 
 - Write plain English. Keep the brief's meaning and add no claim it does not support.
-- `summary` says what to do in one sentence. `keywords` are the words someone would search: tools, versions, commands, exact errors, synonyms. `applies_when` is a concrete situation, never "use this when checking X".
+- `summary` says what to do in one sentence. `keywords` are the words someone would search: tools, versions, commands, exact errors, and also the general category and the common synonyms, such as "package manager" beside pnpm, because a later session may describe the problem in other words. `applies_when` is a concrete situation, never "use this when checking X".
 - Confidence is Verified when a source was read or a run proved it, Observed when it was seen once, Unverified otherwise. Start each unchecked sentence in the body with "Unverified:".
 - Never write a secret, a password, a token, a private key or the content of a `.env` file.
 - Keep the private details of one project out of entries that apply to all.

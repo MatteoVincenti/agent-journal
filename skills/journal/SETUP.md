@@ -60,6 +60,7 @@ chmod 700 "$VAULT"
 cp "$SRC/journal.py" "$VAULT/tools/journal.py"
 printf '# Inbox\n\nBriefs that wait for an import. Add one with `journal.py add`.\n' > "$VAULT/inbox/inbox.md"
 printf '# Log\n\nOne line for each import, consolidation and check.\n' > "$VAULT/wiki/log.md"
+printf '# Synonyms\n\nWords that mean the same in a search, one group per line, such as:\n\n- package manager: npm, pnpm, yarn\n' > "$VAULT/synonyms.md"
 cat > "$VAULT/wiki/index.md" <<'INDEX'
 # Development journal
 
