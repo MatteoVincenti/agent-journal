@@ -31,6 +31,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Fixed
 
 - `check` and `links` grew with the square of the number of notes: each note searched the whole index, and each link scanned a hub's full list. They now read the index once and keep links in sets. On a test journal of 10,000 entries `check` went from about 50 s to 9 s, and `links --write` on 2,000 entries from 2.8 s to 0.5 s, with output identical byte for byte.
+- Reading notes is faster: compiled patterns, a plain search for the end of the frontmatter, quoted values without escapes read without a JSON parse, and "What to do" taken without a parse of the whole body when the note has no code fence. On 10,000 test entries `find` went from about 1.2–1.4 s to 1.0 s, with the same results on 21,000 test notes.
 
 ## [1.1.0] - 2026-12-19
 
