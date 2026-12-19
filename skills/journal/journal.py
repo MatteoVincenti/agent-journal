@@ -952,6 +952,11 @@ def inspect(args):
                 missing = [part for part in ("Do", "Why", "Check", "Source") if not re.search(rf"^- {part}s?:", body, re.M)]
                 if missing and "(Retired" not in title:
                     found.append(("incomplete-rule", f"{rule}: {', '.join(missing)}"))
+                cited = re.findall(r"\[\[(JRN-[^\]|#]+)", "\n".join(re.findall(r"^- Sources?:.*$", body, re.M)))
+                for target in cited:
+                    if target not in notes and target.split(" ", 1)[0] not in known:
+                        # A rule must rest on entries that exist: a source that nobody can open may have been invented.
+                        found.append(("missing-source", f"{rule} cites {cut(target, 80)}, which does not exist"))
     for path in [*VAULT.glob("wiki/**/*.md"), *VAULT.glob("raw/**/*.md"), *INBOX.glob("*.md")]:
         text = load(path)
         if SECRETS.search(text):

@@ -237,6 +237,16 @@ class JournalTest(unittest.TestCase):
         claimed = subprocess.run([sys.executable, str(TOOL), "claim"], capture_output=True, text=True, env=env, cwd=self.home)
         self.assertIn("claimed ", claimed.stdout)
 
+    def test_check_refuses_a_rule_that_cites_a_missing_entry(self):
+        self.assertNotIn("missing-source", self.run_tool("check").stdout)
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text(encoding="utf-8").replace(
+            "- Sources: [[JRN-3 Match", "- Sources: [[JRN-99 Invented source]], [[JRN-3 Match"), encoding="utf-8")
+        result = self.run_tool("check", "--show", "50")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("missing-source", result.stdout)
+        self.assertIn("JRN-99", result.stdout)
+
     def test_full_matches_push_out_partial_ones(self):
         self.assertEqual(0, self.create(title="Owl quokka note", projects=["my-app"], keywords="quokka, owl").returncode)
         both = self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout
