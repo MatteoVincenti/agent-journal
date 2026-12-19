@@ -237,6 +237,13 @@ class JournalTest(unittest.TestCase):
         claimed = subprocess.run([sys.executable, str(TOOL), "claim"], capture_output=True, text=True, env=env, cwd=self.home)
         self.assertIn("claimed ", claimed.stdout)
 
+    def test_synonyms_let_other_words_find_a_note(self):
+        query = ("find", "marsupial", "code checker", "--project", "my-app")
+        self.assertIn("No recorded note matches", self.run_tool(*query).stdout)
+        (self.vault / "synonyms.md").write_text("# Synonyms\n\n- quokka: marsupial\n- linter: code checker, \"lint\"\nnot a group\n", encoding="utf-8")
+        self.assertIn("Pin the quokka linter", self.run_tool("find", "marsupial", "code", "checker", "--project", "my-app").stdout)
+        self.assertIn("No recorded note matches", self.run_tool("find", "marsupial", "walrus", "--project", "my-app").stdout)
+
     def test_the_consolidation_threshold_can_be_set(self):
         self.assertEqual(0, self.create(title="Owl testing lesson", projects=["All projects"], domain="Testing").returncode)
         env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "JOURNAL_CONSOLIDATE_ENTRIES": "1"}
