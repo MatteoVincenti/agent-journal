@@ -37,7 +37,7 @@ python3 "$J" read JRN-34 TST-12
 - Open only what applies. `read` prints a rule, or the What to do of an entry; `--section Evidence` opens the rest.
 - A Consolidated entry names the rule to follow instead. An Unverified or Observed note is a lead to check, not a fact; "held 3x" says how many times sessions applied it and it worked, so a path that held often is worth reusing before you look for a new one.
 - Notes of other projects are hidden and counted, because a project's decisions can be confidential and only confuse another project. Add `--all-projects` only when you need them.
-- No match is a normal answer. Try once more with the exact tool name and error message, never more than once, then go on: a third search costs more than it finds.
+- A usable match ends the search. If the result is empty or irrelevant, retry once only when a new error, tool name or other distinctive term can narrow the query. Use `find --retry` with the revised terms. Skip an unchanged query. If the retry misses, inspect the source directly and stop searching the journal.
 
 ## Record a brief
 
@@ -54,9 +54,9 @@ BRIEF
 - Search first. If a note already says it, record a brief only when you extend, correct or contradict it, and name its ID.
 - When you applied a rule or a note, add one line per ID: `Applied: TST-12 held` when it worked, or `Applied: JRN-34 failed: <why>` when it did not. Evidence then shows the run. These lines are how the journal learns which rules to trust: a rule that keeps holding is confirmed, one that fails goes back to the curator.
 - A dead end is worth a brief too: what you tried, why it failed, and what to try instead. Use `--type Experiment`.
-- Keep the finding and its evidence, not logs, stack traces or conversations. Quote in backticks only commands and output that this session showed: a hook checks them against the session and marks the brief.
+- Keep the finding and its evidence, not logs, stack traces or conversations. Quote exact tool output in backticks. A hook may report literal matches. Check the actual command, outcome and scope yourself. Keep the printed Brief ID to distinguish concurrent writes.
 - The tool refuses text that looks like a credential. Describe the credential without its value.
-- When a command fails, nothing was recorded: tell the owner what it printed.
+- If a command fails, report the error. Check for an existing receipt or matching brief before retrying a write.
 - Do not record routine work on the journal itself.
 
 ## Close a session

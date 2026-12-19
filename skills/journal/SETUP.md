@@ -32,11 +32,27 @@ python3 -c "import sqlite3; sqlite3.connect(':memory:').execute('create virtual 
 
 ## Step 1. Ask three questions
 
-First look for a line `## Development journal` in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`. If there is one, this setup was already done: show the user the path that the section names and go to "Update it".
+Check the existing client instructions and the folder they name before suggesting a new path. Look for an existing journal in any language, including earlier headings such as `# Dev journal`. Keep the current path unless the owner requests a move. Classify the folder first.
+
+- A folder with `tools/journal.py` and `wiki/index.md` is installed. Go to "Update it".
+- A folder with `Index.md`, `Schema.md`, `entries/` and individual files in `inbox/` is a legacy journal. Follow "Upgrade a legacy journal".
+- For any other existing folder, inspect the contents with the owner before changing anything. Use step 3 only for a new folder.
+
+Also look for a line `## Development journal` in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`. If present, show the user the path, check its layout as above and reuse the answers already given.
 
 1. **Where does the journal live?** Any absolute path the user chooses outside every project repository, for example `~/Journal` or a folder that Obsidian opens. Avoid a folder that a service synchronises, such as iCloud Drive: two machines must not write to it at the same time. It will hold private notes about the user's work.
 2. **Which agents use it?** Claude Code, Codex, GitHub Copilot CLI, or another one (see "Another client").
 3. **Is there already a journal, a memory folder or a notes section in the instruction files?** If so, agree with the user on what happens to it before you continue.
+
+## Upgrade a legacy journal
+
+This is a supervised conversion. There is no automatic conversion for arbitrary Markdown formats. Never run the demo or claim the existing inbox. Agree on the client list, project aliases and the status of each type of note. Keep the existing path and the user's import and approval rules.
+
+1. Pause journal writers. Back up the entire folder, including hidden files, and the affected client files outside the vault. Compare the copy against the source. Record counts of pending and imported briefs, entries by status, rules and directed links. Stop if a source is missing or a status has no mapping.
+2. Follow steps 2 and 3 in a **new temporary sibling** with no clients attached. Use the original folder only for reading. For each existing entry, use `new` with its original source, author, finding date, evidence, scope and confidence. Keep a map of old filenames to new IDs. Recreate related links and hubs. Keep step 4 templates outside the copy until the final path is ready. Keep approval history, superseded entries and the original log. Never promote a project-specific note during conversion. Mark expired states Unverified until retested.
+3. Convert only pending sources with `add --date` using their original finding date. Preserve the old filename and any additional project names in the body. The header records the conversion time and one primary project. Reconcile one source at a time. Stop on refused input or an ambiguous mapping.
+4. Run `links --write`, `check`, `stats`, and sample `find` and `read` from matching and unrelated projects in the copy. Reconcile every source and link against the original. Check the original again for concurrent edits. Show the differences to the owner.
+5. After approval, move the previous journal files into the backup and put the converted files at the original path. Preserve the editor settings. Regenerate step 4 with the final path, including the schema path, before connecting clients. Follow step 5 and repeat the checks. On failure, restore the previous files and client settings from the backup. Retain the backup and filename map. A second setup should now detect an installed journal.
 
 ## Step 2. Get the files
 
@@ -47,13 +63,24 @@ SRC="/absolute/path/of/the/folder/with/this/guide"
 VAULT="/absolute/path/of/the/journal"
 ```
 
+Use a shell without a `JOURNAL_VAULT` override for setup and testing. An override can direct commands to another journal. Keep the two paths local to this setup.
+
 ## Step 3. Create the journal
 
 ```bash
 (
 set -eu
 case "$VAULT" in /*) ;; *) echo "STOP: VAULT must be an absolute path"; exit 1 ;; esac
-[ ! -e "$VAULT" ] || { echo "STOP: $VAULT exists. If it is this journal, go to 'Update it'. Otherwise choose another path."; exit 1; }
+if [ -e "$VAULT" ] || [ -L "$VAULT" ]; then
+  if [ -f "$VAULT/tools/journal.py" ] && [ -f "$VAULT/wiki/index.md" ]; then
+    echo "STOP: installed journal, go to 'Update it'."
+  elif [ -f "$VAULT/Index.md" ] && [ -f "$VAULT/Schema.md" ] && [ -d "$VAULT/entries" ] && [ -d "$VAULT/inbox" ]; then
+    echo "STOP: legacy journal, go to 'Upgrade a legacy journal'."
+  else
+    echo "STOP: existing folder or link. Inspect it with the owner."
+  fi
+  exit 1
+fi
 mkdir -p "$VAULT/tools" "$VAULT/inbox" "$VAULT/raw/entries"
 for d in entries guidelines domains topics projects; do mkdir -p "$VAULT/wiki/$d"; done
 chmod 700 "$VAULT"
@@ -78,7 +105,7 @@ Agents use `tools/journal.py find` and do not read this catalog.
 
 ## Projects
 INDEX
-python3 "$VAULT/tools/journal.py" check
+JOURNAL_VAULT="$VAULT" python3 "$VAULT/tools/journal.py" check
 )
 ```
 
@@ -205,10 +232,10 @@ section() {
 Without hooks, an agent reads the journal and closes a session only when it remembers to. Three hooks make it automatic in Claude Code, Codex and GitHub Copilot CLI:
 
 - At session start, `journal.py hook session-start` prints the Approved rules with the most evidence and the newest verified notes of the project, never a Draft, at most 1,800 characters (about 400 tokens). It prints nothing when there is nothing to say.
-- After a tool call, `journal.py hook post-tool` does nothing unless the call was `journal.py add`. Then it looks for each command or output that the brief's Evidence quotes, in backticks or double quotes, in the rest of the session transcript, and writes `Grounding: 2 of 3 quoted items found in the session` into the brief. It is a text search, with no model and no tokens: an agent that invented a command or an output is caught because the session never showed it. In Claude Code it also tells the agent which items it did not find. Codex and Copilot start it after every tool call, which costs a short Python start each time; it needs the client to pass a transcript, and without one it does nothing.
+- After a successful `add`, the post-tool hook needs the command, one Brief ID in the tool result and a readable transcript. It checks quotes against recognized tool results, skips missing or ambiguous receipts and leaves claimed batches untouched. A match can come from echoed text. Review the source before trusting it. In Claude Code the hook reports the number of unmatched quotes. Codex and Copilot may start Python on every tool call.
 - At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief: 40 lines of transcript, or the number in `JOURNAL_RETRO_LINES`. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
 
-Both are silent on any error and never fail a session. `JOURNAL_HOOK=off` in the environment turns them off. Ask the user whether they want them, and for which clients; try the briefing first with `python3 "$VAULT/tools/journal.py" context`. After a yes, run this block with the same three answers. It creates missing files only, like the block above.
+Hook errors are silent. Stop can request one follow-up. `JOURNAL_HOOK=off` in the environment turns them off. Ask the user whether they want them, and for which clients; try the briefing first with `python3 "$VAULT/tools/journal.py" context`. After a yes, run this block with the same three answers. It creates missing files only, like the block above.
 
 ```bash
 (
@@ -250,6 +277,8 @@ Do this on a new journal only: on one in use, `claim --force` would also start t
 (
 set -u
 J="${VAULT:?}/tools/journal.py"
+export JOURNAL_VAULT="$VAULT"
+[ ! -d "$VAULT/setup" ] || { echo "STOP: finish step 5 before testing"; exit 1; }
 DEMO="$(mktemp -d)/journal-demo"; mkdir "$DEMO"; cd "$DEMO"
 brief() { printf 'What happened: %s\nWhat to do next time: Run the quokka linter before the build.\nEvidence: quokka 1.2.3 printed E42.\n' "$1"; }
 fails() { if out="$("$@" 2>&1)"; then echo "WRONG: accepted"; else echo "$out" | head -1; fi; }
@@ -318,6 +347,8 @@ From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and th
 `journal.py` reads and writes only the journal folder. It runs `git` in the current folder to recognise the project. `projects --refresh` also runs `gh`, which asks GitHub for the current name of a repository. Nothing else uses the network. The variable `JOURNAL_VAULT` points the tool to another journal.
 
 ## Remove it
+
+Remove the journal commands from the three hook configurations first. Keep other hooks and settings. Check for local adapters and remove only the entries that the owner chose to uninstall. Restart the affected clients.
 
 1. In `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, delete the section from the line `## Development journal` to the line before the next `## ` heading, or to the end of the file.
 2. Remove the skill with `npx skills remove journal -g`. If it was installed from a clone, delete `~/.agents/skills/journal` and the link `~/.claude/skills/journal`.

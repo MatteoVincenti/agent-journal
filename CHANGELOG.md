@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- A delayed post-tool event could mark a different brief and count assistant text as evidence. New briefs have unique receipts. The hook checks recognized tool output only. Quote counts alone no longer qualify a rule.
+- The stop hook now distinguishes tool results from examples in instructions. Session start uses the event folder, keeps rule conditions and respects the character budget. Text limits include the truncation notice.
+- Known remote conflicts no longer expose a project with the same folder name. Consolidation checks the full source link on the Sources line and requires cross-project eligibility. Invalid sources stay out of automatic results.
+- Waiting briefs now use synonyms, coverage ranking and the requested limit. Rule-only and domain filters skip unclassified briefs. Setup distinguishes legacy, installed and new journals and isolates the demo from vault overrides.
+
+### Added
+
+- `find --retry` marks a reformulated search. Local `stats` separates retries, counts pending hits and reports p95 processing time and estimated output tokens. Existing usage logs remain readable.
+
 ## [1.2.0-rc.1] - 2026-12-19
 
 A release candidate, for testing and feedback. Install it with `npx skills add MatteoVincenti/agent-journal@v1.2.0-rc.1 -g -a claude-code -a codex`; the stable release is still 1.1.0.
