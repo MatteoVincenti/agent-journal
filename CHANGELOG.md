@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The keeper and the curator may use web search and MCP tools, but only to check whether a claim is outdated or has a better known solution: at most 3 lookups per import and 5 per curator run, with generic technical words and no private detail in a query. A lookup never creates a note, and a better way found on the web stays Unverified until a session proves it. The agent files no longer restrict the tools, so each client gives its own.
+
 ### Added
 
 - `journal.py context` prints a short briefing for the current project: the Approved rules with the most evidence (Draft rules stay out) and the newest verified notes, under a character limit.
@@ -11,6 +15,9 @@ All notable changes to this project are documented in this file. The format is b
 - Hook files for Claude Code, Codex and GitHub Copilot CLI. Step 4 of the setup guide writes them and step 5 installs them after the user agrees, without changing a file that exists.
 - "The loop" and "Close a session" in the skill: a session proposes at most three briefs and records them after the owner's yes. Zero briefs is a valid answer.
 - "Evolve a skill": when Approved rules describe a recurring procedure, the curator proposes a skill with an `EVOLVE:` line. The session explains the skill to the owner and generates it only after a yes, never over an existing one.
+- `add --model` (optional) records the model that wrote a brief, as the client names it, and the keeper copies it to the entry as `models`. The author stays the product.
+- Knowledge that holds in two or more projects is found and offered for promotion. The keeper adds a second project to an existing entry instead of copying it, and keeps different choices in different projects apart. `stats` prints a `PROMOTE:` line, and the session asks the owner whether each note holds for all projects, for one technology, or only for those projects.
+- `confirmed` counts the dates on which an entry was applied and held; `find` shows it as "held Nx". At the second confirmation of an Observed entry the keeper spends one web lookup: a reliable source makes it Verified, an outdated one corrects it, nothing found leaves it Observed with its count. A correction of What to do resets the count.
 - `Applied: <ID> held` or `Applied: <ID> failed: <why>` lines in a brief. The keeper confirms an entry that holds and raises it to Verified when the evidence shows a run. It corrects an entry that fails, and sends a rule that fails to the curator.
 
 ## [1.1.0] - 2026-12-19

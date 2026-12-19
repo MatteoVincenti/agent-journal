@@ -107,9 +107,9 @@ for name in ("SCHEMA.md", "SKILL.md", "instructions.md", "references/keeper.md",
     (vault / "setup" / name).write_text(text, encoding="utf-8")
 AGENTS = {
     "keeper": ("Imports a claimed batch of development journal briefs into the journal as entries. Launch it in the background with the path that `journal.py claim` printed. "
-               "It warns when an entry contradicts a rule and reports the domains that need the curator.", "Read, Edit, Bash", "read, edit, shell"),
+               "It warns when an entry contradicts a rule and reports the domains that need the curator."),
     "curator": ("Consolidates the entries of one development journal domain into rules of its guideline, or reviews that guideline. Launch it in the background for each domain that journal-keeper reports, "
-                "with the domain name and the contradictions named beside it, or with the domain name and 'review'. It corrects a rule that a newer entry contradicts.", "Read, Edit, Write, Bash", "read, edit, shell"),
+                "with the domain name and the contradictions named beside it, or with the domain name and 'review'. It corrects a rule that a newer entry contradicts."),
 }
 tool = str(vault / "tools" / "journal.py")
 run = lambda event, client: f'python3 "{tool}" hook {event} --client {client}'
@@ -125,13 +125,13 @@ HOOKS = {
 (vault / "setup" / "hooks").mkdir()
 for client, content in HOOKS.items():
     (vault / "setup" / "hooks" / f"{client}.json").write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
-for role, (description, claude, copilot) in AGENTS.items():
+for role, description in AGENTS.items():
     name, text = f"journal-{role}", f"Read {skill / 'references' / role}.md and follow it exactly.\n"
     head = f"---\nname: {name}\ndescription: {json.dumps(description)}\n"
     files = {
-        f"claude/{name}.md": f"{head}tools: {claude}\nmodel: inherit\nomitClaudeMd: true\n---\n\n{text}",
+        f"claude/{name}.md": f"{head}model: inherit\nomitClaudeMd: true\n---\n\n{text}",
         f"codex/{name}.toml": f'name = "{name}"\ndescription = {json.dumps(description)}\ndeveloper_instructions = """\n{text}"""\n',
-        f"copilot/{name}.agent.md": f"{head}tools: [{copilot}]\n---\n\n{text}",
+        f"copilot/{name}.agent.md": f"{head}---\n\n{text}",
     }
     for path, content in files.items():
         (vault / "setup" / path).parent.mkdir(exist_ok=True)

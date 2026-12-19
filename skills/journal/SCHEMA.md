@@ -51,6 +51,8 @@ status: Current
 confidence: Verified
 entry_type: Lesson
 author: Claude
+models:
+  - "model name as the client gives it"
 date: 2026-10-30
 domain: Git and branches
 topics:
@@ -65,10 +67,11 @@ consolidated_into: "[[Guideline — Git and branches]]"
 tools:
   - "bash 3.2"
 checked: 2026-12-18
+confirmed: 3
 ---
 ```
 
-`status` is `Current`, `Superseded`, or `Consolidated`. `confidence` is `Verified`, `Observed`, or `Unverified`. `entry_type` is `Lesson`, `Reusable solution`, `Research`, `Experiment`, `Decision`, or `Milestone`. `consolidated_into` is the wikilink of the guideline when the status is Consolidated, and is omitted otherwise. `tools` lists the tools and versions the finding was proved on, and `checked` is the date of the latest evidence. Both are optional: set them on new and updated entries, and do not fill them in from memory on old ones. `raw` is the wikilink of the immutable source.
+`status` is `Current`, `Superseded`, or `Consolidated`. `confidence` is `Verified`, `Observed`, or `Unverified`. `entry_type` is `Lesson`, `Reusable solution`, `Research`, `Experiment`, `Decision`, or `Milestone`. `consolidated_into` is the wikilink of the guideline when the status is Consolidated, and is omitted otherwise. `tools` lists the tools and versions the finding was proved on, and `checked` is the date of the latest evidence. Both are optional: set them on new and updated entries, and do not fill them in from memory on old ones. `models` lists the models that wrote the briefs, as their clients name them, when the briefs say so; it is optional and never inferred from `author`. `confirmed` counts the dates on which a session applied the entry and it held (`Applied: JRN-34 held` in a brief); it is absent until the first one, and removed when What to do changes, because it counts confirmations of the claim as it is. `find` shows it as "held 3x". `raw` is the wikilink of the immutable source.
 
 A guideline:
 
@@ -208,7 +211,8 @@ A domain can have several guideline pages. Continue its rule numbering across th
 - **topics**: the existing topic names that fit, lowercase. Add a topic hub only when none fits.
 - **confidence**: Verified when the claim was read in its source or proved by a run; Observed when it was seen once without a full proof; Unverified otherwise.
 - **status**: Current, or Superseded. Only the curator sets Consolidated.
-- **author**: the product that wrote the brief, as one capitalised word (Claude, Codex, Copilot), or Owner, as the brief header says.
+- **author**: the product that wrote the brief, as one capitalised word (Claude, Codex, Copilot), or Owner, as the brief header says. The product names the author because a model name changes every few months; the model, when known, goes in **models**.
+- **models**: the `Model:` lines of the grouped briefs, without repeats. Omit it when no brief has one.
 - **date**: the date of the finding.
 
 A guideline's properties are the ones in its frontmatter above. The curator writes `Draft`; only the owner sets `Approved`.
@@ -219,9 +223,11 @@ Every command runs as `python3 tools/journal.py <command>` and has `--help`. The
 
 **Query.** `find <words>` ranks single rules and Current entries with BM25 over title, keywords, claim and What to do. A rule is also found through the words of the entries it absorbed. With two or more words, a result must match at least two. Entries of other projects are hidden and counted; the current project comes from the Git remote or the folder name. `read <ID>` opens a rule or the What to do of an entry. `find` also shows waiting briefs that match, and says when an import is due.
 
-**Record.** `add` appends one brief to `inbox/inbox.md`. A brief starts with `## Brief <UTC timestamp YYYY-MM-DDTHH:MMZ> <author> <project>` and has the lines `What happened:`, `What to do next time:`, `Evidence:`, `Suggested type:` and `Date:`. The tool writes the header and refuses text that looks like a credential.
+**Record.** `add` appends one brief to `inbox/inbox.md`. A brief starts with `## Brief <UTC timestamp YYYY-MM-DDTHH:MMZ> <author> <project>` and has the lines `What happened:`, `What to do next time:`, `Evidence:`, `Suggested type:` and `Date:`, plus `Model:` when the agent gave `--model`. The tool writes the header and refuses text that looks like a credential.
 
 **Ingest.** `claim` renames the inbox to `inbox/importing-<timestamp>-<random>.md` when it holds at least 40 briefs or the oldest is at least 72 hours old, and takes over an import that stopped more than one hour ago. The keeper imports the claimed file: `new` creates an entry with its number, raw note, links, hubs and index row. `archive` then moves the claimed file to `raw/briefs/`, which keeps the original of every brief, also of one that only updated a note. The keeper does not edit a guideline or the body of a Consolidated entry.
+
+**Promote.** An entry that holds in two or more projects lists them all in `projects`. `stats` prints them on a `PROMOTE:` line, and the owner decides whether each holds for all projects, for projects that use a given technology (`applies_when` names it), or only for the projects listed. Different choices in different projects on the same subject are separate entries, not a contradiction.
 
 **Consolidate.** The curator writes the rules of one domain, then `consolidate <IDs> --into "<guideline>"` marks the entries. `stats` lists the domains with at least 20 entries to consolidate. The keeper adds the domain of every rule that a new entry contradicts, and the curator settles that contradiction at once, without waiting for 20 entries.
 

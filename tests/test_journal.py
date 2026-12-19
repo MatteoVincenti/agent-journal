@@ -210,6 +210,33 @@ class JournalTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(TOOL), "hook", *args], input=text, capture_output=True, text=True,
                               env={**os.environ, "JOURNAL_VAULT": str(self.vault), **env}, cwd=self.home)
 
+    def test_find_shows_how_often_a_note_held(self):
+        note = next((self.vault / "wiki/entries").glob("* Pin the quokka linter.md"))
+        note.write_text(note.read_text(encoding="utf-8").replace("status: Current\n", "status: Current\nconfirmed: 3\n", 1), encoding="utf-8")
+        self.assertIn("held 3x", self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout)
+        found = json.loads(self.run_tool("find", "quokka", "linter", "--project", "my-app", "--json").stdout)
+        self.assertEqual(3, found["results"][0]["confirmed"])
+        self.assertNotIn("bad-confirmed", self.run_tool("check").stdout)
+        note.write_text(note.read_text(encoding="utf-8").replace("confirmed: 3", "confirmed: many"), encoding="utf-8")
+        self.assertIn("bad-confirmed", self.run_tool("check", "--show", "50").stdout)
+
+    def test_stats_offers_knowledge_shared_by_two_projects(self):
+        self.assertIn("PROMOTE: none", self.run_tool("stats").stdout)
+        self.assertEqual(0, self.create(title="Owl shared lesson", projects=["my-app", "other-app"]).returncode)
+        self.assertRegex(self.run_tool("stats").stdout, r"PROMOTE: JRN-\d+ \(my-app, other-app\)")
+
+    def test_the_model_is_optional_and_checked(self):
+        added = self.run_tool("add", "--author", "Codex", "--project", "my-app", "--model", "gpt-9.1 codex", text=BODY)
+        self.assertEqual(0, added.returncode, added.stderr)
+        self.assertIn("\nModel: gpt-9.1 codex\n", self.inbox.read_text(encoding="utf-8"))
+        for bad in ("two\nlines", "x" * 61, "ghp_" + "a" * 30):
+            self.assertNotEqual(0, self.run_tool("add", "--author", "Codex", "--project", "my-app", "--model", bad, text=BODY).returncode)
+        self.assertNotIn("Model:", self.inbox.read_text(encoding="utf-8").split("Model: gpt-9.1 codex", 1)[1])
+        self.assertEqual(0, self.create(title="Owl lesson", models=["sonnet-x 2"]).returncode)
+        note = next((self.vault / "wiki/entries").glob("* Owl lesson.md")).read_text(encoding="utf-8")
+        self.assertIn("models:\n  - sonnet-x 2\n", note)
+        self.assertNotEqual(0, self.create(title="Bad owl", models=["bad\nname"]).returncode)
+
     def test_the_briefing_leaves_out_draft_rules(self):
         page = self.vault / "wiki/guidelines/Guideline — Testing.md"
         page.write_text(page.read_text(encoding="utf-8").replace("status: Approved", "status: Draft"), encoding="utf-8")
@@ -640,9 +667,10 @@ class JournalTest(unittest.TestCase):
         self.assertIn("my-own", own.read_text(encoding="utf-8"))
 
     def test_no_file_of_the_skill_names_a_model(self):
-        names = re.compile(r"(?im)\b(sonnet|opus|haiku|fable|gpt-?\d|gemini-?\d|grok-?\d|claude-\w+-\d)|(?:^|\\n)model\w*\s*[:=](?!\s*inherit)")
-        for planted in ("model: sonnet", 'model = "gpt-5"', "model: other-name"):
+        names = re.compile(r"(?im)\b(sonnet|opus|haiku|fable|gpt-?\d|gemini-?\d|grok-?\d|claude-\w+-\d)|(?:^|\\n)model(?!s:[ \t]*$)\w*\s*[:=](?!\s*inherit)")
+        for planted in ("model: sonnet", 'model = "gpt-5"', "model: other-name", "models: other-name"):
             self.assertTrue(names.search(planted), planted)
+        self.assertIsNone(names.search("models:\n  - \"model name as the client gives it\"\n"))
         for path in (path for path in SKILL.rglob("*") if path.suffix in (".md", ".py")):
             self.assertIsNone(names.search(path.read_text(encoding="utf-8")), path)
 
