@@ -28,6 +28,10 @@ All notable changes to this project are documented in this file. The format is b
 - A defence against hallucinated briefs, with no extra tokens. `journal.py hook post-tool` runs after `add`, looks for the commands and output that the Evidence quotes in the session transcript, and writes `Grounding: k of n` into the brief; in Claude Code it also tells the agent what it did not find. `add` refuses a brief that writes its own Grounding line. The keeper marks claims on missing items Unverified, and the curator builds no rule on one source alone.
 - `Applied: <ID> held` or `Applied: <ID> failed: <why>` lines in a brief. The keeper confirms an entry that holds and raises it to Verified when the evidence shows a run. It corrects an entry that fails, and sends a rule that fails to the curator.
 
+### Fixed
+
+- `check` and `links` grew with the square of the number of notes: each note searched the whole index, and each link scanned a hub's full list. They now read the index once and keep links in sets. On a test journal of 10,000 entries `check` went from about 50 s to 9 s, and `links --write` on 2,000 entries from 2.8 s to 0.5 s, with output identical byte for byte.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added
