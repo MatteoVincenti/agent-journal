@@ -40,7 +40,7 @@ First look for a line `## Development journal` in `~/.claude/CLAUDE.md`, `~/.cod
 
 ## Step 2. Get the files
 
-Use the folder of the skill if it was installed with `npx skills add` (`~/.agents/skills/journal`). Otherwise clone the release into a new temporary folder with `git clone --depth 1 --branch v1.0.1 https://github.com/MatteoVincenti/agent-journal` and use its `skills/journal`. Do not install from `main`: it can hold changes that are not released. Set two variables: `SRC` is the folder that holds this guide, `VAULT` is the answer to question 1. Write both paths in full, because `~` does not expand inside quotes. An agent's shell may forget variables between two calls, so put these lines before every block below. A block stops at once if one is missing.
+Use the folder of the skill if it was installed with `npx skills add` (`~/.agents/skills/journal`). Otherwise clone the release into a new temporary folder with `git clone --depth 1 --branch v1.1.0 https://github.com/MatteoVincenti/agent-journal` and use its `skills/journal`. Do not install from `main`: it can hold changes that are not released. Set two variables: `SRC` is the folder that holds this guide, `VAULT` is the answer to question 1. Write both paths in full, because `~` does not expand inside quotes. An agent's shell may forget variables between two calls, so put these lines before every block below. A block stops at once if one is missing.
 
 ```bash
 SRC="/absolute/path/of/the/folder/with/this/guide"
