@@ -308,6 +308,8 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 4. For each of those files show the difference and ask. Keep the user's own changes, such as the table "Domains and topics" in `SCHEMA.md`. Then remove the working folder with the last block of step 5.
 5. Run `python3 "$VAULT/tools/journal.py" check`.
 
+From 1.1 to the next release: step 5 prints `EXISTS` for the agent files, which no longer list tools so that the keeper and the curator can use web search and MCP tools, and for the section in the global instruction files, which is now a short core. Show the user each difference and replace after a yes. The hooks are new: offer them as step 5 says. Entries and briefs stay valid; `confirmed`, `models` and `Grounding:` lines are optional and appear only on new notes and briefs.
+
 From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and the agent files become short pointers without a model. Step 5 prints `EXISTS` for the old ones: replace them after the user agrees, and first move the user's own changes into the files in `references`. Entries and briefs stay valid.
 
 ## What the tool touches
