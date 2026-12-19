@@ -33,7 +33,7 @@ python3 "$J" read JRN-34 TST-12
 ```
 
 - Use two to six English words: tool names, the exact error, the subject. The journal is in English: the search matches word forms only in English, and tool names and errors are in English already.
-- A result shows the claim, when it applies, status, confidence, date and projects. Compare the versions it names with yours.
+- A result shows the claim, when it applies, status, confidence, date and projects. Compare the versions it names with yours. A result marked "partial: 2 of 4 words" shares only some of your words: open it only when its claim plainly fits; it appears only when no note holds them all.
 - Open only what applies. `read` prints a rule, or the What to do of an entry; `--section Evidence` opens the rest.
 - A Consolidated entry names the rule to follow instead. An Unverified or Observed note is a lead to check, not a fact; "held 3x" says how many times sessions applied it and it worked, so a path that held often is worth reusing before you look for a new one.
 - Notes of other projects are hidden and counted, because a project's decisions can be confidential and only confuse another project. Add `--all-projects` only when you need them.

@@ -361,8 +361,11 @@ def rank(docs, terms, limit):
     needed = min(2, len(slots))
     if not usable:
         return []
-    order = base.execute("select rowid from d where d match ? order by bm25(d, 8, 5, 4, 2), rowid", (" OR ".join(usable),))
-    return [docs[row] for (row,) in order if coverage[row] >= needed][:limit]
+    order = [row for (row,) in base.execute("select rowid from d where d match ? order by bm25(d, 8, 5, 4, 2), rowid", (" OR ".join(usable),))]
+    full = [row for row in order if coverage[row] == len(slots)]
+    # A note that holds every word of the query comes first; partial matches are shown only when none does, and are marked.
+    chosen = full or [row for row in order if coverage[row] >= needed]
+    return [{**docs[row], "matched": coverage[row], "words": len(slots)} for row in chosen][:limit]
 
 
 def cut(value, limit):
@@ -416,14 +419,16 @@ def find(args):
     count, oldest, due = inbox_state()
     if args.json:
         fields = ("id", "kind", "title", "status", "confidence", "date", "projects", "claim", "when")
-        output = json.dumps({"project": project, "results": [{**{k: r[k] for k in fields}, **({"confirmed": int(r["confirmed"])} if r.get("confirmed", "").isdigit() else {})} for r in results],
+        output = json.dumps({"project": project, "results": [{**{k: r[k] for k in fields}, "matched_words": r["matched"], "query_words": r["words"],
+                                                               **({"confirmed": int(r["confirmed"])} if r.get("confirmed", "").isdigit() else {})} for r in results],
                              "hidden_in_other_projects": len(elsewhere), "briefs": briefs[:3],
                              "inbox": {"briefs": count, "oldest_hours": round(oldest), "claim_due": due}}, ensure_ascii=False)
     else:
         lines = []
         for r in results:
             held = f"held {r['confirmed']}x" if r.get("confirmed", "").isdigit() else ""
-            facts = ", ".join(filter(None, (r["status"], r["confidence"], held, r["date"], "; ".join(r["projects"]))))
+            partial = f"partial: {r['matched']} of {r['words']} words" if r["matched"] < r["words"] else ""
+            facts = ", ".join(filter(None, (partial, r["status"], r["confidence"], held, r["date"], "; ".join(r["projects"]))))
             lines += [f"{r['id']} {cut(r['title'], 130)} [{facts}]", f"  {cut(r['claim'], 240)}", f"  When: {cut(r['when'], 150)}"]
         if not results:
             lines.append("No recorded note matches.")

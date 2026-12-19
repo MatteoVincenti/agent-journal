@@ -237,6 +237,16 @@ class JournalTest(unittest.TestCase):
         claimed = subprocess.run([sys.executable, str(TOOL), "claim"], capture_output=True, text=True, env=env, cwd=self.home)
         self.assertIn("claimed ", claimed.stdout)
 
+    def test_full_matches_push_out_partial_ones(self):
+        self.assertEqual(0, self.create(title="Owl quokka note", projects=["my-app"], keywords="quokka, owl").returncode)
+        both = self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout
+        self.assertIn("Pin the quokka linter", both)
+        self.assertNotIn("Owl quokka note", both)
+        partial = self.run_tool("find", "quokka", "owl", "linter", "E42", "--project", "my-app").stdout
+        self.assertIn("partial: ", partial)
+        found = json.loads(self.run_tool("find", "quokka", "linter", "--project", "my-app", "--json").stdout)["results"][0]
+        self.assertEqual((2, 2), (found["matched_words"], found["query_words"]))
+
     def test_synonyms_let_other_words_find_a_note(self):
         query = ("find", "marsupial", "code checker", "--project", "my-app")
         self.assertIn("No recorded note matches", self.run_tool(*query).stdout)
