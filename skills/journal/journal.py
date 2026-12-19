@@ -83,6 +83,8 @@ def load(path):
 # ---------- notes ----------
 
 def scalar(value):
+    if value.startswith('"') and len(value) > 1 and value.endswith('"') and '"' not in value[1:-1] and "\\" not in value:
+        return value[1:-1]  # What json.loads gives for a quoted string without escapes, and what its fallback gives
     if value.startswith('"'):
         try:
             return json.loads(value)
@@ -95,19 +97,26 @@ def scalar(value):
 
 def split_note(text):
     """Return the frontmatter block (with fences) and the body."""
-    match = re.match(r"---\n.*?\n---\n", text, re.S)
-    return (match[0], text[match.end():]) if match else ("", text)
+    end = text.find("\n---\n", 4) if text.startswith("---\n") else -1  # The same as matching ---\n.*?\n---\n, without a regex
+    return (text[:end + 5], text[end + 5:]) if end >= 0 else ("", text)
+
+
+PROPERTY = re.compile(r"^([a-z_]+):[ \t]*(.*?)\s*$")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+HEADING = re.compile(r"^## (.*)$", re.M)
 
 
 def properties(text):
     fields, key = {}, ""
     for line in split_note(text)[0].splitlines()[1:-1]:
-        match = re.match(r"^([a-z_]+):[ \t]*(.*?)\s*$", line)
+        if line.startswith("  - "):  # a list item never matches PROPERTY, which needs a letter first
+            if isinstance(fields.get(key), list):
+                fields[key].append(scalar(line[4:].strip()))
+            continue
+        match = PROPERTY.match(line)
         if match:
             key, value = match.groups()
             fields[key] = scalar(value) if value else []
-        elif line.startswith("  - ") and isinstance(fields.get(key), list):
-            fields[key].append(scalar(line[4:].strip()))
     return fields
 
 
@@ -115,7 +124,7 @@ def blocks(text):
     """Split a body into [heading, text] blocks at H2 headings outside code fences."""
     result, fence = [["", []]], None
     for line in split_note(text)[1].split("\n"):
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        marker = FENCE.match(line) if line[:1] in (" ", "`", "~") else None  # a fence starts with a space, ` or ~
         if marker:
             run, rest = marker.groups()
             if fence is None:
@@ -131,6 +140,19 @@ def blocks(text):
 
 def sections(text):
     return dict(blocks(text))
+
+
+def section(text, heading):
+    """One H2 section, as sections(text).get(heading, ""). Without a code fence in the note, it skips the parse of the whole body."""
+    if "```" in text or "~~~" in text:
+        return sections(text).get(heading, "")
+    body = split_note(text)[1]
+    marks = list(HEADING.finditer(body))
+    found = ""
+    for i, mark in enumerate(marks):
+        if mark[1].strip() == heading:
+            found = body[mark.end() + 1:marks[i + 1].start() if i + 1 < len(marks) else len(body)].strip()
+    return found
 
 
 def replace_section(text, heading, content):
@@ -311,7 +333,7 @@ def documents(notes, project, every_project, every_status, kind, domain):
                 keys=f"{props.get('keywords')} {props.get('applies_when')} {' '.join(as_list(props.get('tools')))}",
                 claim=props.get("summary", ""), when=props.get("applies_when", ""), confidence=props.get("confidence", ""),
                 date=props.get("checked") or props.get("date", ""), projects=as_list(props.get("projects")),
-                confirmed=str(props.get("confirmed", "")), text=sections(note.text).get("What to do", ""))
+                confirmed=str(props.get("confirmed", "")), text=section(note.text, "What to do"))
             visible = every_project or {p.casefold() for p in document["projects"]} & {project.casefold(), ALL.casefold()}
             (result if visible else hidden).append(document)
     return result, hidden
