@@ -191,6 +191,97 @@ class JournalTest(unittest.TestCase):
 
     # ---------- search ----------
 
+    def test_receipt_selects_one_brief_and_never_uses_chat_as_proof(self):
+        path = self.vault / "session.jsonl"
+        path.write_text("\n".join(map(json.dumps, [
+            {"role": "assistant", "content": "invented output"},
+            {"type": "user", "message": {"content": [{"type": "text", "text": "invented output"}]}},
+            {"type": "response_item", "payload": {"type": "function_call_output", "output": "actual result"}},
+        ])), encoding="utf-8")
+        body = BODY + " `invented output` and `actual result`"
+        first, second = [self.run_tool("add", "--author", "Codex", "--project", p, text=body).stdout
+                         for p in ("my-app", "other-app")]
+        command = "python3 journal.py add --project my-app --author Codex <<'END'\n" + body + "\nEND"
+        def post(output, **extra):
+            event = dict(tool_input={"command": command}, tool_response={"stdout": output}, transcript_path=str(path))
+            self.hook("post-tool", text=json.dumps({**event, **extra}))
+        before = self.tree()
+        post("")
+        post(first + second)
+        post(first, tool_response={"stdout": first, "exit_code": 1})
+        post(first, tool_input={"command": "cat inbox.md"})
+        self.assertEqual(before, self.tree())
+        post(first)
+        post(first)
+        a, b = self.inbox.read_text(encoding="utf-8").split("Codex other-app")
+        self.assertIn("Grounding: 1 of 2", a)
+        self.assertNotIn("Grounding:", b)
+        self.assertEqual(1, a.count("Grounding:"))
+        self.assertNotEqual(first.split("Brief ID: ")[-1], second.split("Brief ID: ")[-1])
+        ids = re.findall(r"(?m)^Brief ID: (.+)$", a + b)
+        self.assertEqual(2, len(set(ids)))
+        self.assertEqual(2, self.run_tool("add", "--author", "Codex", "--project", "x",
+                                          text=BODY + "\nBrief ID: " + ids[0]).returncode)
+        self.run_tool("claim", "--force")
+        before = self.tree()
+        post(second)
+        self.assertEqual(before, self.tree())
+
+    def test_retro_distinguishes_instructions_and_nested_tool_results(self):
+        log = self.vault / "shell.jsonl"
+        def stop(name, line):
+            log.write_text(json.dumps(line) + "\n", encoding="utf-8")
+            return self.hook("stop", text=json.dumps({"session_id": str(log) + name, "transcript_path": str(log)}),
+                             JOURNAL_RETRO_LINES="1").stdout
+        self.assertIn("block", stop("skill", {"type": "tool_result", "content": "Write Nothing worth recording if empty."}))
+        self.assertIn("block", stop("chat", {"role": "assistant", "content": "Added. 1 briefs waiting, oldest 0 h."}))
+        out = json.dumps({"exit_code": 0, "output": "Added. 407 briefs waiting, oldest 0 h. Import due: journal.py claim\n"})
+        item = {"type": "custom_tool_call_output", "output": [{"type": "input_text", "text": out}]}
+        self.assertFalse(stop("script", {"type": "response_item", "payload": item}))
+
+    def test_pending_search_uses_synonyms_and_has_a_limit(self):
+        (self.vault / "synonyms.md").write_text("- quokka: marsupial\n", encoding="utf-8")
+        for idx in range(5):
+            self.run_tool("add", "--author", "Codex", "--project", "my-app",
+                          text=BODY + f" quokka linter {idx}" + (" needle" if idx == 4 else ""))
+        def briefs(*args):
+            return json.loads(self.run_tool("find", "--project", "my-app", "--json", "marsupial", "linter", *args).stdout)["briefs"]
+        self.assertEqual(5, len(briefs("--limit", "5")))
+        self.assertEqual(1, len(briefs("--limit", "1")))
+        self.assertEqual(1, len(briefs("needle")))
+        self.assertIn("needle", briefs("needle")[0]["text"])
+        self.assertEqual(5, len({b["id"] for b in briefs("--limit", "5")}))
+
+    def test_context_honors_scope_budget_and_event_folder(self):
+        folder = self.home / "my-app"
+        folder.mkdir(exist_ok=True)
+        s = self.hook("session-start", text=json.dumps({"cwd": str(folder)})).stdout
+        self.assertIn("JRN-1", s)
+        self.assertIn("Text search", s)
+        self.assertIn("Testing.", s)
+        for size in (0, 1, 120, 300, 1800):
+            self.assertLessEqual(len(self.run_tool("context", "--chars", str(size)).stdout), size)
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("scope: All projects", "scope: Quokka builds"),
+                        encoding="utf-8")
+        self.assertIn("Quokka builds", self.run_tool("context").stdout)
+
+    def test_check_requires_exact_rule_source_and_valid_confidence(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("Sources: [[JRN-3 Match", "Sources: [[JRN-3 Missing"),
+                        encoding="utf-8")
+        note = next((self.vault / "wiki/entries").glob("JRN-1 *"))
+        note.write_text(note.read_text(encoding="utf-8").replace("confidence: Verified", "confidence: Typo"), encoding="utf-8")
+        output = self.run_tool("check").stdout
+        self.assertIn("missing-source", output)
+        self.assertIn("bad-confidence", output)
+
+    def test_brief_rejects_empty_sections_and_disguised_metadata(self):
+        for body in ("What happened:   \nWhat to do next time: b\nEvidence: c",
+                     BODY + "\n Grounding: 1 of 1", BODY + "\rGrounding: 1 of 1", BODY + "\nEvidence: two"):
+            with self.subTest(body=body):
+                self.assertEqual(2, self.run_tool("add", "--author", "Codex", "--project", "app", text=body).returncode)
+
     def test_context_is_short_and_the_hook_never_fails(self):
         result = self.run_tool("context", "--project", "my-app")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -216,12 +307,14 @@ class JournalTest(unittest.TestCase):
         brief = ("What happened: the quokka linter failed.\nWhat to do next time: pin it.\n"
                  "Evidence: `quokka 1.2.3 printed E42` and `walrus --fix removed it`.\n")
         command = f'python3 "$J" add --author Claude --project my-app <<\'BRIEF\'\n{brief}BRIEF'
-        self.assertEqual(0, self.run_tool("add", "--author", "Claude", "--project", "my-app", text=brief).returncode)
+        added = self.run_tool("add", "--author", "Claude", "--project", "my-app", text=brief)
+        self.assertEqual(0, added.returncode)
         with open(transcript, "a", encoding="utf-8") as stream:
             stream.write(json.dumps({"type": "tool_use", "input": {"command": command}}) + "\n")
-        event = json.dumps({"session_id": "g", "transcript_path": str(transcript), "tool_input": {"command": command}})
+        event = json.dumps({"session_id": "g", "transcript_path": str(transcript), "tool_input": {"command": command},
+                            "tool_response": {"stdout": added.stdout}})
         result = self.hook("post-tool", "--client", "claude", text=event)
-        self.assertIn("walrus --fix removed it", json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("Unmatched quotes", json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"])
         inbox = self.inbox.read_text(encoding="utf-8")
         self.assertIn("\nGrounding: 1 of 2 quoted items found in the session\n", inbox)
         self.hook("post-tool", "--client", "claude", text=event)
@@ -323,7 +416,7 @@ class JournalTest(unittest.TestCase):
         self.assertIn("block", self.hook("stop", text=short, JOURNAL_RETRO_LINES="50").stdout)
         other = json.dumps({"session_id": f"t-{self.id()}-{os.getpid()}", "transcript_path": str(transcript)})
         with open(transcript, "a", encoding="utf-8") as stream:
-            stream.write('{"out": "Added. 1 briefs waiting, oldest 0 h."}\n')
+            stream.write('{"type": "tool_result", "content": "Added. 1 briefs waiting, oldest 0 h."}\n')
         self.assertEqual("", self.hook("stop", text=other).stdout)
         for bad in ("", "not json", "[1]", json.dumps({"session_id": "u"})):
             result = self.hook("stop", text=bad)
@@ -345,6 +438,127 @@ class JournalTest(unittest.TestCase):
         before = self.tree()
         for query in ('"open', "a*b OR NEAR(", "'; drop table d; --", "C++", "è"):
             self.assertNotIn("Traceback", self.run_tool("find", query).stderr)
+        self.assertEqual(before, self.tree())
+
+    def test_remote_owner_conflict_does_not_expose_a_local_namesake(self):
+        page = self.vault / "wiki/projects/Project — my-app.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("type: project", "type: project\nrepos:\n  - one/my-app"), encoding="utf-8")
+        folder = self.home / "fork/my-app"
+        folder.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+        subprocess.run(["git", "remote", "add", "origin", "https://example.test/two/my-app.git"], cwd=folder, check=True)
+        self.run_tool("add", "--author", "Owner", "--project", "my-app", text=BODY + " quokka linter")
+        result = json.loads(self.run_tool("find", "quokka", "linter", "--json", cwd=folder).stdout)
+        self.assertEqual([], result["results"])
+        self.assertEqual([], result["briefs"])
+        self.assertNotIn("JRN-1", self.run_tool("context", cwd=folder).stdout)
+        subprocess.run(["git", "remote", "set-url", "origin", "git@example.test:one/my-app.git"], cwd=folder, check=True)
+        self.assertIn("JRN-1", self.run_tool("context", cwd=folder).stdout)
+
+    def test_project_private_entries_cannot_be_consolidated_as_global_rules(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("- Sources: ", "- Sources: [[JRN-1 Pin the quokka linter]], "),
+                        encoding="utf-8")
+        before = self.tree()
+        result = self.run_tool("consolidate", "JRN-1", "--into", page.stem)
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual(before, self.tree())
+        self.assertIn("private-source", self.run_tool("check").stdout)
+        self.assertNotIn("TST-1", self.run_tool("context", "--project", "other-app").stdout)
+        self.assertNotIn("TST-1", self.run_tool("find", "quokka", "linter", "--project", "other-app").stdout)
+
+    def test_malformed_source_cannot_authorize_consolidation(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        self.create(title="Global test", projects=["All projects"])
+        for bogus in ("[[JRN-4 Wrong title]]", "no link"):
+            text = page.read_text(encoding="utf-8")
+            page.write_text(text.replace("- Why:", "- Why: [[JRN-4 Global test]]").replace("- Sources:", "- Sources: " + bogus + ","),
+                            encoding="utf-8")
+            self.assertNotEqual(0, self.run_tool("consolidate", "JRN-4", "--into", page.stem).returncode)
+            page.write_text(text, encoding="utf-8")
+
+    def test_setup_detects_legacy_vault_without_writing(self):
+        folder = self.home / "legacy"
+        for name in ("inbox", "entries", "hubs"):
+            (folder / name).mkdir(parents=True)
+        for file in ("Index.md", "Schema.md", "inbox/example.md"):
+            (folder / file).write_text("original", encoding="utf-8")
+        env = {**os.environ, "HOME": str(self.home), "VAULT": str(folder), "SRC": str(SKILL)}
+        result = subprocess.run(["bash", "-c", guide('mkdir -p "$VAULT/tools"')], env=env, capture_output=True, text=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Upgrade a legacy journal", result.stdout)
+        self.assertFalse((folder / "tools").exists())
+        self.assertEqual("original", (folder / "inbox/example.md").read_text(encoding="utf-8"))
+
+    def test_briefing_quotes_a_path_with_spaces(self):
+        import shlex
+        tool = self.vault / "a folder/journal.py"
+        tool.parent.mkdir()
+        shutil.copy(TOOL, tool)
+        s = subprocess.check_output([sys.executable, str(tool), "context"], text=True,
+                                    env={**os.environ, "JOURNAL_VAULT": str(self.vault)})
+        self.assertIn(shlex.quote(str(tool)), s)
+
+    def test_find_honors_kind_and_domain_for_briefs(self):
+        self.run_tool("add", "--author", "Owner", "--project", "my-app", text=BODY + " quokka linter")
+        for extra in (("--kind", "rules"), ("--domain", "Unrelated")):
+            result = self.run_tool("find", "--project", "my-app", *extra, "quokka", "linter")
+            self.assertNotIn("Waiting in", result.stdout)
+
+    def test_grounding_handles_client_events_and_never_uses_prompt_text(self):
+        path = self.vault / "tool.jsonl"
+        path.write_text("\n".join(map(json.dumps, [
+            {"type": "user", "message": {"content": [{"type": "tool_result", "content": "actual result"}]}},
+            {"type": "tool.execution_complete", "data": {"success": True, "result": {"content": "another result"}}},
+            {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": "invented result"}},
+        ])), encoding="utf-8")
+        body = BODY + " `invented result` and `actual result` and `another result`"
+        for client in ("claude", "codex", "copilot"):
+            result = self.run_tool("add", "--author", "Codex", "--project", "my-app", text=body)
+            command = 'python3 "$J" add --project my-app --author Codex'
+            event = {"transcript_path": str(path), "tool_input": {"command": command}, "tool_response": {"stdout": result.stdout}}
+            if client == "copilot":
+                event = {"transcriptPath": str(path), "toolArgs": json.dumps({"command": command}),
+                         "toolResult": {"resultType": "success", "textResultForLlm": result.stdout}}
+            if client == "codex":
+                event.update(tool_input={"cmd": command}, tool_response={"output": result.stdout, "exit_code": 0})
+            self.hook("post-tool", "--client", client, text=json.dumps(event))
+        self.assertEqual(3, self.inbox.read_text(encoding="utf-8").count("Grounding: 2 of 3"))
+
+    def test_usage_counts_pending_hits_and_explicit_retries_without_query_text(self):
+        usage = self.vault / "tools/usage.tsv"
+        usage.write_text("2026-01-01\tfind\t0\t17\npartial\tfind\tx\t9\n", encoding="utf-8")
+        self.run_tool("add", "--author", "Owner", "--project", "app", text=BODY + " pangolin")
+        for query in ("pangolin", "absentword"):
+            result = self.run_tool("find", "--retry", "--project", "app", query)
+            self.assertEqual(0, result.returncode, result.stderr)
+        self.run_tool("context", "--project", "my-app")
+        log = usage.read_text(encoding="utf-8")
+        for private in ("pangolin", "absentword", "app", str(self.vault)):
+            self.assertNotIn(private, log)
+        stats = self.run_tool("stats")
+        self.assertEqual(0, stats.returncode, stats.stderr)
+        self.assertIn("find: 1 calls", stats.stdout)
+        self.assertIn("retry: 2 calls", stats.stdout)
+        self.assertIn("1 without results", stats.stdout)
+        self.assertIn("context: 1 calls", stats.stdout)
+        self.assertIn("p95", stats.stdout)
+
+    def test_text_limits_include_a_cut_notice_and_final_newline(self):
+        for command in (("read", "JRN-1"), ("find", "quokka", "--project", "my-app")):
+            for n in (0, 1, 50):
+                result = self.run_tool(*command, "--chars", str(n))
+                self.assertEqual(0, result.returncode)
+                self.assertLessEqual(len(result.stdout), n)
+
+    def test_legacy_and_new_setup_do_not_follow_an_inherited_vault_override(self):
+        env = {**os.environ, "HOME": str(self.home), "VAULT": str(self.home / "demo-override"),
+               "JOURNAL_VAULT": str(self.vault), "SRC": str(SKILL)}
+        demo = subprocess.run(["bash", "-c", guide('mkdir -p "$VAULT/tools"')], env=env, capture_output=True, text=True)
+        self.assertIn("0 entries, 0 rules", demo.stdout)
+        before = self.tree()
+        result = subprocess.run(["bash", "-c", guide("brief() {")], env=env, capture_output=True, text=True)
+        self.assertIn("claimed ", result.stdout)
         self.assertEqual(before, self.tree())
 
     # ---------- record ----------

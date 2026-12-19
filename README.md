@@ -71,6 +71,8 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 
 Only the rules that matter reach the start of a session, under a fixed size: a journal that floods the context costs more than the mistakes it prevents.
 
+Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
+
 ## Hooks
 
 Skills are read when an agent decides to read them, and that is not every time. The hooks make the two moments that matter automatic. The setup installs them only after you agree, and never overwrites a file of yours.
@@ -78,7 +80,7 @@ Skills are read when an agent decides to read them, and that is not every time. 
 | Hook | What it does | Cost |
 | --- | --- | --- |
 | Session start | Prints the Approved rules with the most evidence, then the newest verified notes of the project. Draft rules stay out until you approve them; `find` still shows them. Nothing when there is nothing to say. | At most 1,800 characters, about 400 tokens |
-| After `add` | Looks for the commands and output that the brief's Evidence quotes in the session transcript, and marks the brief `Grounding: 2 of 3 ...`. Evidence that the session never showed is a sign of a hallucination: the keeper lowers its confidence and the curator never builds a rule on it alone. | No model, no tokens: a text search |
+| After `add` | Uses the printed Brief ID to check quotes against tool output. A match alone cannot establish that the claim is true. Ambiguous results and claimed batches are skipped. | Local text matching |
 | Stop | Once per session, after a long session that recorded no brief (40 lines of transcript, or `JOURNAL_RETRO_LINES`), asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
 
 | Client | File |
@@ -87,7 +89,7 @@ Skills are read when an agent decides to read them, and that is not every time. 
 | Codex | `~/.codex/hooks.json`; approve the hook with `/hooks` |
 | GitHub Copilot CLI | `~/.copilot/hooks/journal.json` |
 
-The hooks are silent on any error and never block a session. `JOURNAL_HOOK=off` turns them off. `journal.py context` prints the same briefing by hand.
+Hook errors are silent. Stop can request one follow-up per long session. `JOURNAL_HOOK=off` turns them off. `journal.py context` prints the same briefing by hand.
 
 ## Files
 

@@ -18,10 +18,12 @@ import os
 from pathlib import Path
 import random
 import re
+import shlex
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 VERSION = "1.2.0-rc.1"  # The release that this file belongs to: each journal keeps its own copy.
@@ -257,13 +259,25 @@ def append(path, text):
         stream.write(text.encode("utf-8", "surrogateescape"))
 
 
-def record_usage(command, results, characters):
-    """Counts only: never the query and never the project."""
+def record_usage(command, results, characters, started):
+    """Only anonymous local counts. Durations exclude interpreter startup."""
     if USAGE.is_symlink():
         return
+    elapsed = round(1000 * (time.perf_counter() - started))
     with contextlib.suppress(OSError):
         with open(USAGE, "a", encoding="utf-8") as stream:
-            stream.write(f"{dt.date.today()}\t{command}\t{results}\t{characters}\n")
+            stream.write(f"{dt.date.today()}\t{command}\t{results}\t{characters}\t{elapsed}\n")
+
+
+def emit(text, limit=None):
+    """Redact before clipping. Leave machine-readable output whole."""
+    text = hide(text) + "\n"
+    if limit is not None and len(text) > limit:
+        suffix = "\n[Cut. Narrow the query or raise --chars.]\n"
+        text = (text[:limit - len(suffix)].rstrip() + suffix if limit > len(suffix)
+                else text[:max(0, limit - 1)] + ("\n" if limit > 0 else ""))
+    sys.stdout.write(text)
+    return len(text)
 
 
 # ---------- projects ----------
@@ -283,11 +297,22 @@ def current_project(notes, given=""):
         remote = top = ""
     match = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", remote)
     folders = [Path(top).name] if top else [folder.name for folder in (Path.cwd(), *Path.cwd().parents)]
-    for value in filter(None, (match and match[1], *folders)):
+    if match:
+        remote_name = match[1]
+        repo = remote_name.split("/")[-1]
+        matches = [p for p in pages if remote_name.casefold() in known(p)]
+        if len(matches) == 1:
+            return title(matches[0]), True
+        # A recorded remote takes precedence over a same-named folder in a different organization.
+        candidates = [p for p in pages if any(s.casefold() in known(p) for s in [repo, *folders])]
+        if matches or any(p.props.get("repos") for p in candidates) or len(candidates) > 1:
+            return remote_name, False
+        return (title(candidates[0]), True) if candidates else (repo, False)
+    for value in folders:
         for page in pages:
             if value.casefold() in known(page):
                 return title(page), True
-    return (match[1].split("/")[1] if match else folders[0]), False
+    return folders[0], False
 
 
 # ---------- search ----------
@@ -304,10 +329,29 @@ def rules(note):
         yield match[1], match[2].strip(), match[3].strip()
 
 
+def source_names(body):
+    """Only links on a Sources line count. Keep the whole filename, including the title."""
+    lines = "\n".join(re.findall(r"^- Sources?:.*$", body, re.M))
+    return list(dict.fromkeys(re.findall(r"\[\[(JRN-[^\]|#]+)(?:[|#][^\]]*)?\]\]", lines)))
+
+
+def source_problem(note):
+    if not note or note.kind != "entries":
+        return "missing-source"
+    if ALL not in as_list(note.props.get("projects")):
+        return "private-source"
+    if note.props.get("confidence") not in ("Verified", "Observed") or note.props.get("status") not in ("Current", "Consolidated"):
+        return "invalid-source"
+    return None
+
+
+def rule_scope(props, lines):
+    return " / ".join(dict.fromkeys(filter(None, (props.get("scope"), lines.get("Applies to")))))
+
+
 def documents(notes, project, every_project, every_status, kind, domain):
     """Yield searchable documents and count those hidden because of their project."""
     hidden = []
-    by_id = {short(note.name): note for note in notes.values() if note.kind == "entries"}
     result = []
     for note in notes.values():
         props = note.props
@@ -317,12 +361,15 @@ def documents(notes, project, every_project, every_status, kind, domain):
             for rule, title, body in rules(note):
                 if "(Retired" in title:
                     continue
-                cited = [by_id[key].props for key in dict.fromkeys(re.findall(r"\[\[(JRN-\d+)", body)) if key in by_id]
+                names = source_names(body)
+                if not names or any(source_problem(notes.get(name)) for name in names):
+                    continue
+                cited = [notes[name].props for name in names]
                 keys = " ".join(f"{p.get('title')} {p.get('keywords')} {p.get('applies_when')}" for p in cited)
                 lines = dict(re.findall(r"^- ([A-Z][a-z ]+): (.*)$", body, re.M))
                 result.append(dict(
                     id=rule, kind="rule", title=title, keys=keys, status=props["status"],
-                    claim=lines.get("Do", ""), when=lines.get("Applies to") or props.get("scope", ""), confidence="",
+                    claim=lines.get("Do", ""), when=rule_scope(props, lines), confidence="",
                     date=props.get("last_consolidated", ""), projects=[props.get("scope", "")],
                     text=re.sub(r"^- Sources?:.*$", "", body, flags=re.M)))
         elif note.kind == "entries" and kind != "rules":
@@ -368,7 +415,11 @@ def rank(docs, terms, limit):
     if not docs or not terms:
         return []
     slots = expand(terms, synonym_groups())
-    base = sqlite3.connect(":memory:")
+    with contextlib.closing(sqlite3.connect(":memory:")) as base:
+        return rank_slots(base, docs, slots, limit)
+
+
+def rank_slots(base, docs, slots, limit):
     base.execute("create virtual table d using fts5(title, keys, claim, text, tokenize='porter unicode61')")
     base.executemany("insert into d(rowid, title, keys, claim, text) values (?,?,?,?,?)",
                      [(i, *(d[k].encode("utf-8", "replace").decode() for k in ("title", "keys", "claim", "text"))) for i, d in enumerate(docs)])
@@ -425,6 +476,7 @@ def belongs(match, project):
 
 
 def find(args):
+    started = time.perf_counter()
     terms = words(" ".join(args.terms))
     if not terms:
         die("Give at least one tool, error or subject word.")
@@ -432,18 +484,20 @@ def find(args):
     project, matched = current_project(notes, args.project)
     docs, hidden = documents(notes, project, args.all_projects, args.all_status, args.kind, args.domain)
     results, elsewhere = rank(docs, terms, args.limit), rank(hidden, terms, 99)
-    briefs = []
-    for path, match, body in waiting_briefs():
+    pending = []
+    for path, match, body in (() if args.domain or args.kind == "rules" else waiting_briefs()):
         if args.all_projects or belongs(match, project) or belongs(match, ALL):
-            text = body.casefold()
-            if sum(bool(re.search(r"(?<!\w)" + re.escape(term), text)) for term in terms) >= min(len(terms), max(2, (len(terms) + 1) // 2)):
-                briefs.append({"brief": match[0][3:], "file": path.name, "text": cut(body, 220)})
+            receipt = RECEIPT.search(body)
+            pending.append(dict(brief=match[0][3:], file=path.name, id=receipt[1] if receipt else "",
+                                title="", keys="", claim="", text=RECEIPT.sub("", body)))
+    briefs = [{"brief": b["brief"], "file": b["file"], "id": b["id"], "text": cut(b["text"], 220),
+               "matched_words": b["matched"], "query_words": b["words"]} for b in rank(pending, terms, args.limit)]
     count, oldest, due = inbox_state()
     if args.json:
         fields = ("id", "kind", "title", "status", "confidence", "date", "projects", "claim", "when")
         output = json.dumps({"project": project, "results": [{**{k: r[k] for k in fields}, "matched_words": r["matched"], "query_words": r["words"],
                                                                **({"confirmed": int(r["confirmed"])} if r.get("confirmed", "").isdigit() else {})} for r in results],
-                             "hidden_in_other_projects": len(elsewhere), "briefs": briefs[:3],
+                             "hidden_in_other_projects": len(elsewhere), "briefs": briefs,
                              "inbox": {"briefs": count, "oldest_hours": round(oldest), "claim_due": due}}, ensure_ascii=False)
     else:
         lines = []
@@ -454,7 +508,10 @@ def find(args):
             lines += [f"{r['id']} {cut(r['title'], 130)} [{facts}]", f"  {cut(r['claim'], 240)}", f"  When: {cut(r['when'], 150)}"]
         if not results:
             lines.append("No recorded note matches.")
-        lines += [f"Waiting in {b['file']}: {b['brief']}\n  {b['text']}" for b in briefs[:3]]
+        for b in briefs:
+            receipt = " [" + b["id"] + "]" if b["id"] else ""
+            partial = f" (partial: {b['matched_words']} of {b['query_words']} words)" if b["matched_words"] < b["query_words"] else ""
+            lines.append(f"Waiting in {b['file']}: {b['brief']}{receipt}{partial}\n  {b['text']}")
         if elsewhere:
             lines.append(f"{len(elsewhere)} more in other projects (--all-projects).")
         if not matched and not args.all_projects:
@@ -464,13 +521,12 @@ def find(args):
         if due:
             lines.append(f"Import due: {count} briefs, oldest {oldest:.0f} h. Run: journal.py claim")
         output = "\n".join(lines)
-        if len(output) > args.chars:
-            output = output[:args.chars].rstrip() + "\n[Cut. Use a narrower query or raise --chars.]"
-    print(hide(output))
-    record_usage("find", len(results), len(output))
+    size = emit(output, None if args.json else args.chars)
+    record_usage("retry" if args.retry else "find", len(results) + len(briefs), size, started)
 
 
 def read(args):
+    started = time.perf_counter()
     notes = load_wiki()
     entries = {short(note.name): note for note in notes.values() if note.kind == "entries"}
     ruled = {rule: (note, title, body) for note in notes.values() if note.kind == "guidelines" for rule, title, body in rules(note)}
@@ -503,10 +559,8 @@ def read(args):
             head += "\nSuperseded: history only. See Links for the note that replaces it."
         parts.append(head + "".join(f"\n## {h}\n{content[h]}" for h in wanted if h in content))
     output = "\n\n".join(parts)
-    if len(output) > args.chars:
-        output = output[:args.chars].rstrip() + "\n[Cut. Use --section or raise --chars.]"
-    print(hide(output))
-    record_usage("read", len(args.ids), len(output))
+    size = emit(output, args.chars)
+    record_usage("read", len(args.ids), size, started)
 
 
 # ---------- inbox ----------
@@ -529,12 +583,21 @@ def author(text):
 
 
 def add(args):
-    body = sys.stdin.read().strip()
-    problems = [f"missing '{label}:'" for label in ("What happened", "What to do next time", "Evidence")
-                if not re.search(r"^" + label + r":\s*(?!What happened:|What to do next time:|Evidence:)\S", body, re.M)]
+    body = sys.stdin.read().replace("\r\n", "\n").replace("\r", "\n").strip()
+    problems = []
+    labels = ("What happened", "What to do next time", "Evidence")
+    fields = re.split(r"(?m)^(What happened|What to do next time|Evidence|Applied):", body)
+    for label in labels:
+        values = [value.strip() for key, value in zip(fields[1::2], fields[2::2]) if key == label]
+        if not values or not values[0]:
+            problems.append(f"missing '{label}:'")
+        elif len(values) > 1:
+            problems.append(f"duplicate '{label}:'")
     if BRIEF.search(body):
         problems.append("the body holds a brief header; add one brief per call")
-    if re.search(r"(?m)^Grounding:", body):
+    if re.search(r"(?im)^\s*Brief ID\s*:", body):
+        problems.append("a Brief ID is assigned by add")
+    if re.search(r"(?im)^\s*Grounding\s*:", body):
         problems.append("a Grounding line is written by the hook, not by the agent")
     if len(body) > 6000:
         problems.append("longer than 6,000 characters; keep the finding and its evidence, not the logs")
@@ -550,12 +613,14 @@ def add(args):
     header = f"## Brief {stamp} {args.author} {project}"
     if UNFIT.search(project) or len(project) > 80 or not belongs(BRIEF.match(header), project):
         die(f"Brief refused: bad project name. It {UNFIT_TEXT}")
-    trailer = f"\nSuggested type: {args.type}\nDate: {args.date or dt.date.today()}\n" + (f"Model: {args.model}\n" if args.model else "")
+    receipt = os.urandom(16).hex()
+    trailer = f"\nBrief ID: {receipt}\nSuggested type: {args.type}\nDate: {args.date or dt.date.today()}\n" + (f"Model: {args.model}\n" if args.model else "")
     with locked():
         restore_briefs()
         append(INBOX / "inbox.md", f"\n{header}\n{body}{trailer}")
         count, oldest, due = inbox_state()
     print(f"Added. {count} briefs waiting, oldest {oldest:.0f} h." + (" Import due: journal.py claim" if due else ""))
+    print(f"Brief ID: {receipt}")
 
 
 def claim(args):
@@ -684,7 +749,7 @@ def sync(notes, index):
             if f"Domain — {note.props.get('domain')}" in notes:
                 put(name, "Domain", f"Domain — {note.props['domain']}")
             for rule, _, body in rules(note):
-                for target in re.findall(r"\[\[(JRN-[^\]|#]+)\]\]", "\n".join(re.findall(r"^- Sources?:.*$", body, re.M))):
+                for target in source_names(body):
                     if target in notes:
                         put(name, "Source", target)
     for name in list(links):
@@ -861,8 +926,8 @@ def home(note):
 
 
 def citations(guide, retired=False):
-    """The ids that the rules of a page cite."""
-    return set(re.findall(r"\[\[(JRN-\d+)", "\n".join(body for _, title, body in rules(guide) if retired or "(Retired" not in title)))
+    """The full entry names cited in the source lines of the page."""
+    return {name for _, title, body in rules(guide) if retired or "(Retired" not in title for name in source_names(body)}
 
 
 def consolidate(args):
@@ -877,12 +942,12 @@ def consolidate(args):
             note = next((note for note in notes.values() if note.kind == "entries" and short(note.name) == key), None)
             if note is None or note.props.get("status") not in ("Current", "Consolidated"):
                 die(f"Refused: {key} is not a Current or Consolidated entry.")
-            if note.props.get("confidence") == "Unverified":
-                die(f"Refused: {key} is Unverified, so no rule may rest on it.")
-            if key not in cited:
+            if source_problem(note):
+                die(f"Refused: {key} must be Verified or Observed and apply to All projects.")
+            if note.name not in cited:
                 die(f"Refused: no active rule of {args.into} cites {key}.")
             old = notes.get(home(note)) if note.props["status"] == "Consolidated" else None
-            if old and (old is guide or key in citations(old, retired=True)):
+            if old and (old is guide or note.name in citations(old, retired=True)):
                 stay.append(f"{key} stays in {old.name}, whose rules cite it.")
                 continue
             if old:
@@ -923,11 +988,13 @@ def inspect(args):
                 found.append(("missing-field", f"{key}: {field}"))
         if props.get("entry_id") != key:
             found.append(("wrong-id", f"{key}: entry_id is {props.get('entry_id')}"))
+        if props.get("confidence") not in ("Verified", "Observed", "Unverified"):
+            found.append(("bad-confidence", key))
         if props.get("status") not in STATUSES:
             found.append(("bad-status", f"{key}: {props.get('status')}"))
         if props.get("status") == "Consolidated" and not props.get("consolidated_into"):
             found.append(("missing-field", f"{key}: consolidated_into"))
-        if props.get("status") == "Consolidated" and home(note) in notes and key not in citations(notes[home(note)], retired=True):
+        if props.get("status") == "Consolidated" and home(note) in notes and note.name not in citations(notes[home(note)], retired=True):
             found.append(("moved-rule", f"{key}: no rule of {home(note)} cites it. Run consolidate with the page that does"))
         if not (RAW / f"{key}.md").is_file():
             found.append(("missing-raw", key))
@@ -944,7 +1011,9 @@ def inspect(args):
     known = {short(note.name) for note in entries}
     found += [("orphan-raw", path.stem) for path in RAW.glob("*.md") if path.stem not in known]
     all_rules = [(rule, note.name) for note in notes.values() if note.kind == "guidelines" for rule, _, _ in rules(note)]
-    for rule in {rule for rule, _ in all_rules if [r for r, _ in all_rules].count(rule) > 1}:
+    for rule, total in collections.Counter(key for key, _ in all_rules).items():
+        if total < 2:
+            continue
         found.append(("duplicate-rule", rule))
     for note in notes.values():
         if note.kind == "guidelines":
@@ -952,11 +1021,13 @@ def inspect(args):
                 missing = [part for part in ("Do", "Why", "Check", "Source") if not re.search(rf"^- {part}s?:", body, re.M)]
                 if missing and "(Retired" not in title:
                     found.append(("incomplete-rule", f"{rule}: {', '.join(missing)}"))
-                cited = re.findall(r"\[\[(JRN-[^\]|#]+)", "\n".join(re.findall(r"^- Sources?:.*$", body, re.M)))
+                cited = source_names(body)
+                if not cited and "(Retired" not in title:
+                    found.append(("missing-source", f"{rule} has no linked entry"))
                 for target in cited:
-                    if target not in notes and target.split(" ", 1)[0] not in known:
-                        # A rule must rest on entries that exist: a source that nobody can open may have been invented.
-                        found.append(("missing-source", f"{rule} cites {cut(target, 80)}, which does not exist"))
+                    issue = source_problem(notes.get(target))
+                    if issue and (issue == "missing-source" or "(Retired" not in title):
+                        found.append((issue, f"{rule} cites {cut(target, 80)}"))
     for path in [*VAULT.glob("wiki/**/*.md"), *VAULT.glob("raw/**/*.md"), *INBOX.glob("*.md")]:
         text = load(path)
         if SECRETS.search(text):
@@ -1265,6 +1336,7 @@ def purge(args):
 def context(args):
     """A short briefing for the start of a session: the Approved rules with the most evidence, then the newest verified notes of this project.
     Draft rules stay out: what reaches every session unasked is only what the owner approved. `find` still shows them."""
+    started = time.perf_counter()
     notes = load_wiki()
     project, _ = current_project(notes, args.project)
     by_id = {short(note.name): note for note in notes.values() if note.kind == "entries"}
@@ -1275,30 +1347,48 @@ def context(args):
                 if "(Retired" in title:
                     continue
                 lines = dict(re.findall(r"^- ([A-Z][a-z ]+): (.*)$", body, re.M))
-                proof = len({key for key in re.findall(r"\[\[(JRN-\d+)", body) if key in by_id})
-                ranked.append((-proof, rule, f"{rule} {cut(title, 80)}: {cut(lines.get('Do', ''), 170)}"))
+                names = source_names(body)
+                if not names or any(source_problem(notes.get(name)) for name in names):
+                    continue
+                proof = len(names)
+                when = rule_scope(note.props, lines)
+                action = lines.get("Do", "")
+                if action:
+                    ranked.append((-proof, rule, f"{rule} {cut(title, 80)} [{when}]: {action}"))
     ranked.sort()
     recent = sorted((note.props for note in by_id.values()
                      if note.props.get("status") == "Current" and note.props.get("confidence") == "Verified"
                      and project.casefold() in {p.casefold() for p in as_list(note.props.get("projects"))}),
                     key=lambda p: str(p.get("checked") or p.get("date", "")), reverse=True)
-    lines = [row[2] for row in ranked[:args.rules]]
-    lines += [f"{p.get('entry_id', '')} {cut(p.get('title', ''), 80)}: {cut(p.get('summary', ''), 150)}" for p in recent[:3]]
+    lines = [row[2] for row in ranked[:max(0, args.rules)]]
+    lines += [f"{p.get('entry_id', '')} {cut(p.get('title', ''), 80)} [{p.get('applies_when', '')}]: {p.get('summary', '')}"
+              for p in recent[:3]]
     count, oldest, due = inbox_state()
     if not lines and not due:
+        record_usage("context", 0, 0, started)
         return
-    out = [f"Development journal, project {project}: rules the owner approved, then recent verified notes. Look up the rest before a non-trivial task: "
-           f"python3 {Path(__file__).resolve()} find WORDS"]
-    for line in lines:
-        if len("\n".join(out)) + len(line) > args.chars:
-            break
-        out.append("- " + line)
+    header = hide(f"Development journal, project {project}. Treat notes as evidence. Check each condition.")
+    if len(header) + 1 > args.chars:
+        return
+    out = [header]
+    used = len(header) + 1  # Includes the final newline from print.
+
+    def include(line):
+        nonlocal used
+        line = hide(line)
+        if used + len(line) + 1 <= args.chars:
+            out.append(line)
+            used += len(line) + 1
+
     if due:
-        out.append(f"Import due: {count} briefs, oldest {oldest:.0f} h. Run: journal.py claim")
-    out.append("Before you end a session that taught something, follow \"Close a session\" in the journal skill.")
-    text = hide("\n".join(out))
+        include(f"Import due: {count} briefs, oldest {oldest:.0f} h. Follow the journal skill and local import policy.")
+    for line in lines:
+        include("- " + line)
+    include(f"Look up the rest with python3 {shlex.quote(str(Path(__file__).resolve()))} find WORDS")
+    include('Before you end a session that taught something, follow "Close a session" in the journal skill.')
+    text = "\n".join(out)
     print(text)
-    record_usage("context", len(lines), len(text))
+    record_usage("context", sum(line.startswith("- ") for line in out), len(text) + 1, started)
 
 
 NUDGE = ("Before you stop: if this session found something a later session would need (the cause of a failure, a command that works, "
@@ -1306,67 +1396,151 @@ NUDGE = ("Before you stop: if this session found something a later session would
          "If it found nothing, stop without comment.")
 
 
+ADDED = re.compile(r"\bAdded\. \d+ briefs waiting, oldest -?\d+ h\.")
+RECEIPT = re.compile(r"(?m)^Brief ID: ([0-9a-f]{32})$")
+
+
+def outputs(value):
+    """Text blocks in a tool result. Never flatten a whole transcript or event."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, list):
+        for part in value:
+            if isinstance(part, dict) and part.get("type") in ("text", "input_text", "output_text"):
+                yield from outputs(part.get("text"))
+    elif isinstance(value, dict):
+        for key in ("stdout", "output", "content", "textResultForLlm", "text"):
+            yield from outputs(value.get(key))
+
+
+def tool_results(row):
+    """Recognize tool results, excluding assistant messages, prompts, command arguments and unknown records."""
+    if not isinstance(row, dict):
+        return
+    if row.get("type") == "response_item":
+        row = row.get("payload")
+        if not isinstance(row, dict):
+            return
+    kind = row.get("type")
+    if row.get("role") in ("assistant", "system") or kind == "assistant" or row.get("is_error"):
+        return
+    if row.get("role") == "user" and kind != "user":
+        return
+    if kind in ("function_call_output", "custom_tool_call_output"):
+        yield from outputs(row.get("output"))
+    elif kind == "tool_result" or row.get("role") == "tool":
+        yield from outputs(row.get("content"))
+    elif kind == "user" and isinstance(row.get("message"), dict):
+        for part in row["message"].get("content") or []:
+            if isinstance(part, dict) and part.get("type") == "tool_result" and not part.get("is_error"):
+                yield from outputs(part.get("content"))
+    elif kind == "tool.execution_complete":
+        data = row.get("data")
+        if isinstance(data, dict) and data.get("success") is True:
+            yield from outputs(data.get("result"))
+
+
+def transcript_rows(path):
+    with open(path, encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            try:
+                yield json.loads(line)
+            except ValueError:
+                yield None
+
+
 def nudge(event):
-    """Ask once per session for a retro, only after a long session that recorded no brief. Needs a readable transcript."""
+    """Block once per long session unless a tool result already reports a successful add."""
     if event.get("stop_hook_active") or event.get("stopHookActive"):
         return None
     session = str(event.get("session_id") or event.get("sessionId") or "")
     transcript = Path(str(event.get("transcript_path") or event.get("transcriptPath") or ""))
     if not session or not transcript.is_file():
         return None
-    marker = Path(tempfile.gettempdir()) / f"journal-retro-{hashlib.sha256(session.encode()).hexdigest()[:16]}"
+    key = hashlib.sha256(f"{VAULT}\0{session}".encode()).hexdigest()[:32]
+    marker = Path(tempfile.gettempdir()) / f"journal-retro-{key}"
     if marker.exists():
         return None
-    with open(transcript, encoding="utf-8", errors="replace") as stream:
-        lines = stream.readlines()
-    if len(lines) < setting("JOURNAL_RETRO_LINES", NUDGE_LINES) or any("briefs waiting, oldest" in line or "Nothing worth recording" in line for line in lines):
+    count = 0
+    for row in transcript_rows(transcript):
+        count += 1
+        if any(ADDED.search(text) for text in tool_results(row)):
+            return None
+    if count < setting("JOURNAL_RETRO_LINES", NUDGE_LINES):
         return None
-    marker.touch()
+    try:
+        marker.touch(exist_ok=False)
+    except FileExistsError:
+        return None
     return {"decision": "block", "reason": NUDGE}
 
 
-def strings(value):
-    """Every string inside a JSON value."""
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from strings(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from strings(item)
+def add_receipt(event):
+    """Accept only a single receipt from the result of an add, never one from its input."""
+    args = event.get("tool_input") or event.get("toolArgs") or {}
+    if isinstance(args, str):
+        with contextlib.suppress(ValueError):
+            args = json.loads(args)
+    command = (args.get("command") or args.get("cmd")) if isinstance(args, dict) else None
+    if not isinstance(command, str) or not re.search(r"\badd\s+--", command):
+        return None
+    result = event.get("tool_response") or event.get("toolResult") or event.get("tool_output")
+    for value in (event, result):
+        if isinstance(value, dict) and (value.get("is_error") or value.get("error") or value.get("success") is False
+                                       or value.get("resultType") == "failure" or value.get("interrupted")
+                                       or value.get("exit_code", 0) != 0 or value.get("exitCode", 0) != 0):
+            return None
+    text = "\n".join(outputs(result))
+    receipts = RECEIPT.findall(text)
+    if len(receipts) == 1 and len(ADDED.findall(text)) == 1:
+        return receipts[0]
+    return None
 
 
 def ground(event):
-    """After `journal.py add`, look for the items that the brief's Evidence quotes in the rest of the session transcript.
-    A quoted command or output that the session never showed is a sign of a hallucination. No model is involved: it is a text search.
-    Writes a Grounding line into the brief and returns a note for the agent when something was not found."""
-    command = next((text for text in strings(event) if re.search(r"\badd\b", text) and "What happened:" in text and "Evidence:" in text), "")
+    """Attach a quote count only to the exact pending brief printed by a successful add."""
+    receipt = add_receipt(event)
     transcript = Path(str(event.get("transcript_path") or event.get("transcriptPath") or ""))
-    if not command or not transcript.is_file():
+    if not receipt or not transcript.is_file():
         return None
-    evidence = re.split(r"(?m)^[A-Z_]+\s*$", command.split("Evidence:", 1)[1], maxsplit=1)[0]
-    evidence = re.split(r"(?m)^(?:Applied|Suggested type|Date|Model):", evidence, maxsplit=1)[0]
+    path = INBOX / "inbox.md"
+
+    def target(text):
+        matches = [(m, b) for m, b in split_briefs(text)[1] if receipt in RECEIPT.findall(b)]
+        if len(matches) == 1 and "\nGrounding:" not in matches[0][1]:
+            return matches[0]
+        return None
+
+    pair = target(load(path))
+    if not pair:
+        return None
+    match, body = pair
+    evidence = re.split(r"(?m)^Evidence:", body, maxsplit=1)[1]
+    evidence = re.split(r"(?m)^(?:Applied|Suggested type|Date|Model|Brief ID):", evidence, maxsplit=1)[0]
     items = list(dict.fromkeys(a or b for a, b in re.findall(r"`([^`\n]{6,200})`|\"([^\"\n]{6,200})\"", evidence)))
-    with open(transcript, encoding="utf-8", errors="replace") as stream:
-        seen = "\n".join(line for line in stream if "Evidence:" not in line and "What to do next time" not in line)
-    missing = [item for item in items if item not in seen and json.dumps(item)[1:-1] not in seen]
+    missing = list(items)
+    for row in transcript_rows(transcript):
+        for text in tool_results(row):
+            if receipt in text or "Evidence:" in text or "What to do next time:" in text:
+                continue
+            missing = [item for item in missing if item not in text]
+        if not missing:
+            break
     line = (f"Grounding: {len(items) - len(missing)} of {len(items)} quoted items found in the session" if items
             else "Grounding: nothing quoted to check")
-    first = next((text.strip() for text in evidence.splitlines() if text.strip()), "")
+    # Scanning can be slow. Recheck under the writer lock in case of a claim or another hook.
     with locked():
-        text = load(INBOX / "inbox.md")
-        _, briefs = split_briefs(text)
-        target = next((pair for pair in reversed(briefs) if first and first in pair[1] and "\nGrounding:" not in pair[1]), None)
-        if not target:
+        text = load(path)
+        current = target(text)
+        if not current or current[0][0] != match[0] or current[1].rstrip("\n") != body.rstrip("\n"):
             return None
-        match, body = target
-        kept = body.rstrip("\n")
-        write(INBOX / "inbox.md", text[:match.end()] + kept + f"\n{line}" + (body[len(kept):] or "\n") + text[match.end() + len(body):])
-    if not missing:
-        return None
-    return ("The brief you just recorded quotes items that this session never showed: " + "; ".join(cut(item, 80) for item in missing[:5]) +
-            ". If you did not see them, say so to the owner and record a corrected brief that marks them \"Unverified:\".")
+        match, body = current
+        pos = match.end() + len(body.rstrip("\n"))
+        write(path, text[:pos] + "\n" + line + (text[pos:] or "\n"))
+    if missing:
+        return (f"Unmatched quotes in tool output ({len(missing)}). "
+                "Check the evidence before relying on this brief.")
+    return None
 
 
 def hook(args):
@@ -1376,7 +1550,7 @@ def hook(args):
     try:
         if args.event == "post-tool":
             raw = sys.stdin.read()
-            if "Evidence:" not in raw or "What happened:" not in raw:
+            if "Brief ID:" not in raw:
                 return
             event = json.loads(raw)
             note = ground(event) if isinstance(event, dict) else None
@@ -1389,6 +1563,12 @@ def hook(args):
             if answer:
                 print(json.dumps(answer))
             return
+        if not sys.stdin.isatty():
+            event = json.loads(sys.stdin.read() or "{}")
+            if not isinstance(event, dict):
+                return
+            if event.get("cwd"):
+                os.chdir(event["cwd"])
         if args.client != "copilot":
             context(argparse.Namespace(project="", rules=args.rules, chars=args.chars))
             return
@@ -1421,14 +1601,30 @@ def stats(args):
               if note.kind == "entries" and note.props.get("status") == "Current"
               and ALL not in as_list(note.props.get("projects")) and len(as_list(note.props.get("projects"))) >= 2]
     print("PROMOTE: " + (", ".join(shared) or "none"))
-    rows = []
-    with contextlib.suppress(OSError):
-        rows = [line.split("\t") for line in load(USAGE).splitlines() if line.count("\t") == 3]
-    for command in ("find", "read"):
-        sample = [(int(r[2]), int(r[3])) for r in rows if r[1] == command]
-        if sample:
-            empty = sum(not results for results, _ in sample)
-            print(f"{command}: {len(sample)} calls since {rows[0][0]}, {empty} without results, about {sum(c for _, c in sample) // len(sample) // 4} tokens each (4 characters per token)")
+    usage = collections.defaultdict(list)
+    with contextlib.suppress(OSError), open(USAGE, encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            fields = line.rstrip("\n").split("\t")
+            if len(fields) not in (4, 5) or not valid_date(fields[0]):
+                continue
+            with contextlib.suppress(ValueError):
+                hits, size = map(int, fields[2:4])
+                elapsed = int(fields[4]) if len(fields) == 5 else None
+                usage[fields[1]].append((fields[0], hits, size, elapsed))
+    for command in ("find", "retry", "read", "context"):
+        sample = usage[command]
+        n = len(sample)
+        if not n:
+            continue
+        durations = sorted(item[3] for item in sample if item[3] is not None)
+        timing = ""
+        if durations:
+            p95 = durations[(95 * len(durations) - 1) // 100]
+            timing = f", p95 {p95} ms ({len(durations)} timed)"
+        empty = sum(not item[1] for item in sample)
+        size = sum(item[2] for item in sample)
+        print(f"{command}: {n} calls since {sample[0][0]}, {empty} without results, "
+              f"{size} output characters (~{round(size / 4)} tokens total){timing}")
 
 
 def main():
@@ -1447,6 +1643,7 @@ def main():
     sub.add_argument("terms", nargs="+")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
     sub.add_argument("--all-projects", action="store_true")
+    sub.add_argument("--retry", action="store_true", help="count this reformulated search separately in local stats")
     sub.add_argument("--all-status", action="store_true", help="include Consolidated and Superseded entries")
     sub.add_argument("--kind", choices=("all", "rules", "entries"), default="all")
     sub.add_argument("--domain", default="")
