@@ -10,14 +10,14 @@ The journal is a folder of Markdown notes outside every repository. Agents searc
 | `SCHEMA.md` | The shape of the notes and the rules that keep them consistent. |
 | `SKILL.md` | The skill that tells an agent how to search, record and delete. |
 | `instructions.md` | The few lines for the global instruction file. |
-| `journal-keeper.md` | The agent that turns waiting briefs into notes. |
-| `journal-curator.md` | The agent that proposes rules from many notes. |
+| `references/keeper.md` | The procedure of the agent that turns waiting briefs into notes. |
+| `references/curator.md` | The procedure of the agent that proposes rules from many notes. |
 
 ## Rules for the agent that runs this
 
 1. Read every file listed above before you run or install anything, `journal.py` included. Tell the user if something in it is not what this guide says.
 2. Ask the user the three questions of step 1 in one message. Do not choose for them.
-3. Never overwrite a file of the user. If a target exists, show the difference and ask. The only file that step 5 fills in is a `SKILL.md` that still holds the placeholder.
+3. Never overwrite a file of the user. If a target exists, show the difference and ask. The only files that step 5 fills in are those of the installed skill that still hold the placeholder.
 4. Show the exact text before you change a global instruction file, and wait for a yes.
 5. If a check fails, stop and report the command with its output. Do not go on and do not repair it silently.
 
@@ -32,10 +32,10 @@ python3 -c "import sqlite3; sqlite3.connect(':memory:').execute('create virtual 
 
 ## Step 1. Ask three questions
 
-First look for a line `## Development journal` in `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`. If there is one, this setup was already done: show the user the path that the section names and go to "Update it".
+First look for a line `## Development journal` in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`. If there is one, this setup was already done: show the user the path that the section names and go to "Update it".
 
 1. **Where does the journal live?** An absolute path outside every Git repository, for example `~/Journal`. Avoid a folder that a service synchronises, such as iCloud Drive: two machines must not write to it at the same time. It will hold private notes about the user's work.
-2. **Which agents use it?** Claude Code, Codex, or both.
+2. **Which agents use it?** Claude Code, Codex, GitHub Copilot CLI, or another one (see "Another client").
 3. **Is there already a journal, a memory folder or a notes section in the instruction files?** If so, agree with the user on what happens to it before you continue.
 
 ## Step 2. Get the files
@@ -85,7 +85,7 @@ The last line must print `0 entries, 0 rules: all checks passed.`
 
 ## Step 4. Fill in the paths
 
-The other files hold the placeholders `{{VAULT}}` and `{{CLAUDE_AGENTS}}`. This block writes the finished files to `$VAULT/setup`, with the two agent files for Codex.
+The other files hold the placeholder `{{VAULT}}`. This block writes the finished files to `$VAULT/setup`. It also writes the two agents for each client. Skills and `AGENTS.md` have a shared format, but each client defines agents in its own way, so these files are short and only point to the procedures. They name no model: Claude Code and Codex then use the one of the session, and Copilot its default.
 
 ```bash
 (
@@ -97,19 +97,31 @@ python3 - "$SRC" "$VAULT" <<'FILL'
 import json, re, sys
 from pathlib import Path
 source, vault = map(Path, sys.argv[1:])
-agents = Path.home() / ".claude" / "agents"
-for name in ("SCHEMA.md", "SKILL.md", "instructions.md", "journal-keeper.md", "journal-curator.md"):
+skill = Path.home() / ".agents" / "skills" / "journal"
+(vault / "setup" / "references").mkdir()
+for name in ("SCHEMA.md", "SKILL.md", "instructions.md", "references/keeper.md", "references/curator.md"):
     text = (source / name).read_text(encoding="utf-8")
     text = re.sub(r"If this file still holds .*\n\n", "", text)
     text = re.sub(r'(?m)^J="/.*/tools/journal\.py"$', 'J="{{VAULT}}/tools/journal.py"', text)  # A skill filled in for another journal.
-    text = text.replace("{{VAULT}}", str(vault)).replace("{{CLAUDE_AGENTS}}", str(agents))
+    text = text.replace("{{VAULT}}", str(vault))
     (vault / "setup" / name).write_text(text, encoding="utf-8")
-    if name.startswith("journal-"):
-        description = re.search(r"^description: (.*)$", text, re.M)[1]
-        (vault / "setup" / name.replace(".md", ".toml")).write_text(
-            f'name = "{name[:-3]}"\ndescription = {json.dumps(description)}\nmodel_reasoning_effort = "medium"\n'
-            f'developer_instructions = """\nRead {agents / name} and follow it exactly. Ignore its frontmatter.\n'
-            'Use only the shell and file editing. Do not search the web or call MCP tools.\n"""\n', encoding="utf-8")
+AGENTS = {
+    "keeper": ("Imports a claimed batch of development journal briefs into the journal as entries. Launch it in the background with the path that `journal.py claim` printed. "
+               "It warns when an entry contradicts a rule and reports the domains that need the curator.", "Read, Edit, Bash", "read, edit, shell"),
+    "curator": ("Consolidates the entries of one development journal domain into rules of its guideline, or reviews that guideline. Launch it in the background for each domain that journal-keeper reports, "
+                "with the domain name and the contradictions named beside it, or with the domain name and 'review'. It corrects a rule that a newer entry contradicts.", "Read, Edit, Write, Bash", "read, edit, shell"),
+}
+for role, (description, claude, copilot) in AGENTS.items():
+    name, text = f"journal-{role}", f"Read {skill / 'references' / role}.md and follow it exactly.\n"
+    head = f"---\nname: {name}\ndescription: {json.dumps(description)}\n"
+    files = {
+        f"claude/{name}.md": f"{head}tools: {claude}\nmodel: inherit\nomitClaudeMd: true\n---\n\n{text}",
+        f"codex/{name}.toml": f'name = "{name}"\ndescription = {json.dumps(description)}\ndeveloper_instructions = """\n{text}"""\n',
+        f"copilot/{name}.agent.md": f"{head}tools: [{copilot}]\n---\n\n{text}",
+    }
+    for path, content in files.items():
+        (vault / "setup" / path).parent.mkdir(exist_ok=True)
+        (vault / "setup" / path).write_text(content, encoding="utf-8")
 FILL
 if [ ! -e "$VAULT/SCHEMA.md" ]; then cp "$VAULT/setup/SCHEMA.md" "$VAULT/SCHEMA.md"
 else cmp -s "$VAULT/setup/SCHEMA.md" "$VAULT/SCHEMA.md" || echo "EXISTS, not changed: $VAULT/SCHEMA.md"; fi
@@ -122,23 +134,26 @@ Then show the user the table "Domains and topics" in `$VAULT/SCHEMA.md` and chan
 
 ## Step 5. Connect the agents
 
-Set `CLAUDE` and `CODEX` to `yes` or `no` from the answer to question 2. The block creates missing files only, and fills in the `SKILL.md` that `npx skills add` leaves with its placeholder. It prints `EXISTS` for a file that differs and that it did not touch: show the user the difference and ask. Codex reads the two procedures from `~/.claude/agents`, so they go there even without Claude Code.
+Set `CLAUDE`, `CODEX` and `COPILOT` to `yes` or `no` from the answer to question 2. The block creates missing files only, and fills in the files of the skill that `npx skills add` leaves with their placeholder. It prints `EXISTS` for a file that differs and that it did not touch: show the user the difference and ask. The procedures stay in `~/.agents/skills/journal`, which Codex and Copilot read directly and Claude Code reads through a link.
 
 ```bash
 (
 set -eu
 CLAUDE=yes
 CODEX=yes
+COPILOT=yes
 S="${VAULT:?}/setup"
 put() {
-  if [ -f "$2" ] && grep -q '^name: journal$' "$2" && grep -q '{{VAULT}}/tools/journal.py' "$2"; then cp "$1" "$2"; echo "filled in: $2"
+  if [ -f "$2" ] && grep -q '^J="{{VAULT}}/tools/journal.py"$' "$2"; then cp "$1" "$2"; echo "filled in: $2"
   elif [ -e "$2" ] || [ -L "$2" ]; then cmp -s "$1" "$2" && echo "already right: $2" || echo "EXISTS, not changed: $2"
   else mkdir -p "$(dirname "$2")"; cp "$1" "$2"; echo "created: $2"; fi
 }
 put "$S/SKILL.md" "$HOME/.agents/skills/journal/SKILL.md"
 for name in keeper curator; do
-  put "$S/journal-$name.md" "$HOME/.claude/agents/journal-$name.md"
-  [ "$CODEX" != yes ] || put "$S/journal-$name.toml" "$HOME/.codex/agents/journal-$name.toml"
+  put "$S/references/$name.md" "$HOME/.agents/skills/journal/references/$name.md"
+  [ "$CLAUDE" != yes ] || put "$S/claude/journal-$name.md" "$HOME/.claude/agents/journal-$name.md"
+  [ "$CODEX" != yes ] || put "$S/codex/journal-$name.toml" "$HOME/.codex/agents/journal-$name.toml"
+  [ "$COPILOT" != yes ] || put "$S/copilot/journal-$name.agent.md" "$HOME/.copilot/agents/journal-$name.agent.md"
 done
 if [ "$CLAUDE" = yes ]; then
   if [ -e "$HOME/.claude/skills/journal" ]; then put "$S/SKILL.md" "$HOME/.claude/skills/journal/SKILL.md"
@@ -154,6 +169,7 @@ Show the user `$VAULT/setup/instructions.md`. After a yes, this block adds it at
 set -eu
 CLAUDE=yes
 CODEX=yes
+COPILOT=yes
 section() {
   if [ -f "$1" ] && grep -q '^## Development journal' "$1"; then echo "EXISTS, not changed: $1"; return; fi
   mkdir -p "$(dirname "$1")"
@@ -162,10 +178,17 @@ section() {
 }
 [ "$CLAUDE" != yes ] || section "$HOME/.claude/CLAUDE.md"
 [ "$CODEX" != yes ] || section "$HOME/.codex/AGENTS.md"
+[ "$COPILOT" != yes ] || section "$HOME/.copilot/copilot-instructions.md"
 )
 ```
 
-When nothing is left to compare, remove the working folder:
+### Another client
+
+A client that reads `~/.agents/skills` finds the skill without more work. For one that does not, link `~/.agents/skills/journal` into its own skill folder. Add the section of `instructions.md` to its global instruction file, if it has one. It needs no agent files: the skill tells a session to give the procedure to a general agent or to follow it itself.
+
+### Remove the working folder
+
+When nothing is left to compare:
 
 ```bash
 rm -r "${VAULT:?}/setup"
@@ -202,7 +225,7 @@ Expected:
 5. `No recorded note matches.`
 6. `claimed` and a path.
 
-Now test the import with the real agent: launch `journal-keeper` with that path. In Claude Code a new agent file can need a new session. If no agent can be launched, follow `~/.claude/agents/journal-keeper.md` yourself. When the import ends, run:
+Now test the import with the real agent: launch `journal-keeper` with that path. In Claude Code a new agent file can need a new session. If no agent can be launched, follow `~/.agents/skills/journal/references/keeper.md` yourself. Do this once in each client of question 2 that you can start, or say in the report which one you did not test. When the import ends, run:
 
 ```bash
 (
@@ -232,9 +255,11 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 1. Find the newest version on the [releases page](https://github.com/MatteoVincenti/agent-journal/releases) and read what changed. `python3 "$VAULT/tools/journal.py" --version` prints the one in use. Get the new files with the install command and the new tag, for example `npx skills add MatteoVincenti/agent-journal@vX.Y.Z -g -a claude-code -a codex`, or with a new clone of that tag.
 2. Compare `journal.py` with `$VAULT/tools/journal.py`, and copy it after the user has seen what changed.
-3. Repeat steps 4 and 5, but not step 6. They put the paths back into `SKILL.md` and print `EXISTS` for each file that differs from the new version. Keep the working folder until the next point is done.
+3. Repeat steps 4 and 5, but not step 6. They put the paths back into the files of the skill and print `EXISTS` for each file that differs from the new version. Keep the working folder until the next point is done.
 4. For each of those files show the difference and ask. Keep the user's own changes, such as the table "Domains and topics" in `SCHEMA.md`. Then remove the working folder with the last block of step 5.
 5. Run `python3 "$VAULT/tools/journal.py" check`.
+
+From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and the agent files become short pointers without a model. Step 5 prints `EXISTS` for the old ones: replace them after the user agrees, and first move the user's own changes into the files in `references`. Entries and briefs stay valid.
 
 ## What the tool touches
 
@@ -242,9 +267,9 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 ## Remove it
 
-1. In `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, delete the section from the line `## Development journal` to the line before the next `## ` heading, or to the end of the file.
+1. In `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, delete the section from the line `## Development journal` to the line before the next `## ` heading, or to the end of the file.
 2. Remove the skill with `npx skills remove journal -g`. If it was installed from a clone, delete `~/.agents/skills/journal` and the link `~/.claude/skills/journal`.
-3. Delete `journal-keeper.md` and `journal-curator.md` in `~/.claude/agents`, and the two `.toml` files with the same names in `~/.codex/agents`.
+3. Delete `journal-keeper.md` and `journal-curator.md` in `~/.claude/agents`, the two `.toml` files with the same names in `~/.codex/agents`, and the two `.agent.md` files in `~/.copilot/agents`.
 4. Delete the journal folder, after the user has said that its notes can go.
 
 Folders that the setup created, such as `~/.codex/agents`, and a `~/.codex/AGENTS.md` that held nothing else can be left empty. Nothing else was written.
@@ -255,4 +280,5 @@ Folders that the setup created, such as `~/.codex/agents`, and a `~/.codex/AGENT
 - Search matches words, not meanings. Record notes in one language and use the exact names of tools and errors.
 - The credential filter catches common shapes. It does not replace care.
 - `purge` cannot reach backups, synchronised copies or the session histories of the agents.
+- With the agent files of version 1.1, a full import was run in Claude Code only. Codex lists both agents. The files for GitHub Copilot CLI follow its documentation and have not run an import yet.
 - Nobody has measured how many errors the journal prevents.

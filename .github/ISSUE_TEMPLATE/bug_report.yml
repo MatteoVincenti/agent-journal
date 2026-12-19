@@ -40,7 +40,9 @@ body:
       options:
         - Claude Code
         - Codex
-        - Both
+        - GitHub Copilot CLI
+        - More than one
+        - Another one, named in the steps
         - None, I ran the tool myself
     validations:
       required: true
