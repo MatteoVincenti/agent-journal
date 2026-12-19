@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
+### Added
+
+- Agent files for GitHub Copilot CLI, and a section of the setup guide for any other client.
+- `add --author` takes the name of any product in one capitalised word, such as Copilot or Cursor. Before, it took only Claude, Codex and Owner.
+
+### Changed
+
+- No file names a model. The two agents asked for a fixed Claude model; now Claude Code and Codex use the model of the session, and Copilot its default. An import can cost more when the session runs on an expensive model: the skill says what to choose when the client allows it.
+- The procedures of the two agents are in the skill, in `references/`, and no longer in the folder of Claude Code. The agent files of each client only point to them. The setup guide says how to update from 1.0.
+
 ## [1.0.1] - 2026-12-18
 
 ### Fixed
@@ -24,6 +36,7 @@ All notable changes to this project are documented in this file. The format is b
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/MatteoVincenti/agent-journal/releases/tag/v1.0.0

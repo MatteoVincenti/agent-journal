@@ -19,7 +19,7 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 Install the skill:
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.0.1 -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.1.0 -g -a claude-code -a codex
 ```
 
 GitHub Copilot CLI reads the same folder, `~/.agents/skills`, so it needs no option of its own. The tag after `@` is a [release](https://github.com/MatteoVincenti/agent-journal/releases). Always install a release: `main` can hold changes that are not published yet.
