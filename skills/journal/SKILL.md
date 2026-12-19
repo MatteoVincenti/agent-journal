@@ -1,7 +1,7 @@
 ---
 name: journal
 license: MIT
-description: Search, record and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, when a finding should be recorded as a brief, when the tool prints "Import due", and when the owner says a project was renamed or deleted.
+description: Search, record and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, when a finding should be recorded as a brief, when a session ends or a hook asks to close it, when the tool prints "Import due", and when the owner says a project was renamed or deleted.
 ---
 
 # Development journal
@@ -14,6 +14,17 @@ J="{{VAULT}}/tools/journal.py"
 
 Run it from the project's folder: the Git remote or the folder name selects the project.
 
+## The loop
+
+Each session feeds the next one. Do your part and leave the rest to the tool and the two agents.
+
+1. **Start.** A hook may already have printed the journal's best rules for this project. Before a non-trivial task, `find` what applies.
+2. **Work.** Follow the rules that apply. When you apply one, note whether it held.
+3. **Close.** Propose what the session taught, and record it after the owner's yes (see "Close a session").
+4. **Import.** When the tool prints "Import due", the keeper turns briefs into notes and strengthens or questions the notes they report on.
+5. **Consolidate.** The curator turns notes that apply everywhere into rules marked Draft. Only the owner approves them, and only approved rules reach the briefing at the start of a session.
+6. **Evolve.** When approved rules describe a procedure that keeps coming back, propose a skill for it. Nothing is generated without the owner's yes (see "Evolve a skill").
+
 ## Find and read
 
 ```bash
@@ -21,12 +32,12 @@ python3 "$J" find git grep word boundary
 python3 "$J" read JRN-34 TST-12
 ```
 
-- Use two to six English words: tool names, the exact error, the subject. The journal is in English.
-- A result shows the claim, when it applies, status, confidence, date and projects. Compare the versions it names with yours.
+- Use two to six English words: tool names, the exact error, the subject. The journal is in English: the search matches word forms only in English, and tool names and errors are in English already.
+- A result shows the claim, when it applies, status, confidence, date and projects. Compare the versions it names with yours. A result marked "partial: 2 of 4 words" shares only some of your words: open it only when its claim plainly fits; it appears only when no note holds them all.
 - Open only what applies. `read` prints a rule, or the What to do of an entry; `--section Evidence` opens the rest.
-- A Consolidated entry names the rule to follow instead. An Unverified or Observed note is a lead to check, not a fact.
-- Notes of other projects are hidden and counted. Add `--all-projects` only when you need them.
-- No match is a normal answer. Try one more specific query, then go on.
+- A Consolidated entry names the rule to follow instead. An Unverified or Observed note is a lead to check, not a fact; "held 3x" says how many times sessions applied it and it worked, so a path that held often is worth reusing before you look for a new one.
+- Notes of other projects are hidden and counted, because a project's decisions can be confidential and only confuse another project. Add `--all-projects` only when you need them.
+- No match is a normal answer. Try once more with the exact tool name and error message, never more than once, then go on: a third search costs more than it finds.
 
 ## Record a brief
 
@@ -34,17 +45,29 @@ python3 "$J" read JRN-34 TST-12
 python3 "$J" add --author NAME --project my-app --type Lesson <<'BRIEF'
 What happened: one or two sentences, with tool names and versions.
 What to do next time: the action and when it applies.
-Evidence: the command, run, file or source that shows it. Mark what you did not check as "Unverified:".
+Evidence: the command, run, file or source that shows it, with commands and output quoted in backticks. Mark what you did not check as "Unverified:".
 BRIEF
 ```
 
 - `--project` is the short name of the repository or folder you work in, without its owner, also for a finding that applies everywhere: the import decides what becomes a note for all projects. Use "All projects" only for a finding that comes from no project.
-- `--author` is the product you run in, as one capitalised word, such as Claude, Codex, Copilot or Cursor, or Owner when the owner dictates the brief. It is never the name of a model. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
+- `--author` is the product you run in, as one capitalised word, such as Claude, Codex, Copilot or Cursor, or Owner when the owner dictates the brief. It is never the name of a model. `--model` is optional: the model you run on, as your client names it, only when you know it for certain; never guess it. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
 - Search first. If a note already says it, record a brief only when you extend, correct or contradict it, and name its ID.
-- Keep the finding and its evidence, not logs, stack traces or conversations.
+- When you applied a rule or a note, add one line per ID: `Applied: TST-12 held` when it worked, or `Applied: JRN-34 failed: <why>` when it did not. Evidence then shows the run. These lines are how the journal learns which rules to trust: a rule that keeps holding is confirmed, one that fails goes back to the curator.
+- A dead end is worth a brief too: what you tried, why it failed, and what to try instead. Use `--type Experiment`.
+- Keep the finding and its evidence, not logs, stack traces or conversations. Quote in backticks only commands and output that this session showed: a hook checks them against the session and marks the brief.
 - The tool refuses text that looks like a credential. Describe the credential without its value.
 - When a command fails, nothing was recorded: tell the owner what it printed.
 - Do not record routine work on the journal itself.
+
+## Close a session
+
+When a session ends, or a hook asks you to close it:
+
+1. Go through what the session did. A candidate is something a later session would lose time without: the cause of a failure, a command or option that works, a decision with its reason, a dead end, or a rule that held or failed. Routine work and anything you did not check are not candidates.
+2. For each candidate run `find` with two to six English words. Drop it if a note already says it, unless you extend, correct or contradict it, or applied it (`Applied:` line).
+3. Draft at most three briefs. Prefer one verified brief to three unverified ones.
+4. Show them to the owner with project and type, and wait. Run `add` only after a yes, with the owner's edits.
+5. If there is nothing worth keeping, write "Nothing worth recording" and stop. Do not invent a lesson.
 
 ## Import
 
@@ -54,11 +77,22 @@ When `find` or `add` prints "Import due":
 python3 "$J" claim
 ```
 
-Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet; `claim --force` imports what waits now. When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background for each one, with the domain and the text in parentheses beside it. A domain can be there because it has enough entries or because a new entry contradicts one of its rules. Do not settle a contradiction yourself and do not leave it for later: the curator corrects the rule. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply.
+Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet; `claim --force` imports what waits now. When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background for each one, with the domain and the text in parentheses beside it. A domain can be there because it has enough entries or because a new entry contradicts one of its rules. Do not settle a contradiction yourself and do not leave it for later: the curator corrects the rule. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply. If it answers with an `EVOLVE:` line, follow "Evolve a skill".
+
+When the keeper's answer has a `PROMOTE:` line other than `none`, the same knowledge now holds in two or more projects. For each note on it, ask the owner, one note at a time, with these choices: all projects; only projects that use a given language, framework or tool (name the one the note is about); only the projects listed; or an answer of their own. Then edit the note's frontmatter: "All projects" is added to `projects` for the first two choices, and `applies_when` names the technology for the second. Run `python3 "$J" links --write` and `check`. A note for all projects can then become a rule through the curator. Never promote a note without the owner's answer.
 
 The two agents follow [references/keeper.md](references/keeper.md) and [references/curator.md](references/curator.md). If one of them is not available, start a general agent and give it the absolute path of that file and the same input. If your client cannot launch agents, follow the file yourself.
 
 No file here names a model: an agent uses the one that its client chooses. When the client lets you choose at launch, take a cheaper model that copies text exactly for the keeper, and one with sound judgement for the curator.
+
+## Evolve a skill
+
+A skill is worth generating when Approved rules describe a procedure of several steps that sessions keep repeating, such as a release, a migration or a debugging routine. The curator proposes one with an `EVOLVE:` line; the owner can also ask for one. Draft rules, notes and Unverified claims are never a source.
+
+1. **Ask first, generate nothing.** Tell the owner, in one message: the skill's name (lowercase words joined by hyphens), what it does, when an agent would use it, its steps in one line each, the rules it comes from by ID, and the folder it would go to (`~/.agents/skills/<name>/SKILL.md`, which Claude Code, Codex and Copilot read). Then ask whether to generate it. Without a clear yes, stop: a no or no answer leaves everything as it was.
+2. **Never overwrite.** If the folder exists, show the difference and ask again. Never edit a skill the owner did not approve in this session, this one included.
+3. **Write it** with a frontmatter of `name` and `description`, the description saying when to use it. Each step cites its rule ID. End with: "Generated from the development journal on YYYY-MM-DD from rules <IDs>. When `find` shows a newer version of these rules, the rules win." Write no secret and no private detail of one project.
+4. **Record it** with a brief of type Milestone that names the skill and its rules, so that the journal knows the skill exists.
 
 ## A project is renamed or deleted
 
@@ -68,4 +102,4 @@ No file here names a model: an agent uses the one that its client chooses. When 
   2. Show the owner the list. For each note shared with other projects, ask whether to delete it (`--drop`) or keep it without any trace of the project (`--keep`, after you edit out the lines it reports as blocked). Never edit `journal.py`, `SCHEMA.md` or a note of another project to clear such a line: when the name is also a common word, stop and ask the owner.
   3. Retire a rule left without sources: `### ID (Retired YYYY-MM-DD)`, with no trace of the project.
   4. Only after the owner says yes, run the same command with `--confirm CODE`. The code proves that the notes did not change since the dry run, not that the owner agreed.
-  5. Tell the owner what the tool cannot reach: backups, Obsidian File recovery, agent session histories.
+  5. Tell the owner what the tool cannot reach: copies of the vault (version control, backups, synchronised services), Obsidian File recovery, agent session histories.

@@ -34,7 +34,7 @@ python3 -c "import sqlite3; sqlite3.connect(':memory:').execute('create virtual 
 
 First look for a line `## Development journal` in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`. If there is one, this setup was already done: show the user the path that the section names and go to "Update it".
 
-1. **Where does the journal live?** An absolute path outside every Git repository, for example `~/Journal`. Avoid a folder that a service synchronises, such as iCloud Drive: two machines must not write to it at the same time. It will hold private notes about the user's work.
+1. **Where does the journal live?** Any absolute path the user chooses outside every project repository, for example `~/Journal` or a folder that Obsidian opens. Avoid a folder that a service synchronises, such as iCloud Drive: two machines must not write to it at the same time. It will hold private notes about the user's work.
 2. **Which agents use it?** Claude Code, Codex, GitHub Copilot CLI, or another one (see "Another client").
 3. **Is there already a journal, a memory folder or a notes section in the instruction files?** If so, agree with the user on what happens to it before you continue.
 
@@ -60,6 +60,7 @@ chmod 700 "$VAULT"
 cp "$SRC/journal.py" "$VAULT/tools/journal.py"
 printf '# Inbox\n\nBriefs that wait for an import. Add one with `journal.py add`.\n' > "$VAULT/inbox/inbox.md"
 printf '# Log\n\nOne line for each import, consolidation and check.\n' > "$VAULT/wiki/log.md"
+printf '# Synonyms\n\nWords that mean the same in a search, one group per line, such as:\n\n- package manager: npm, pnpm, yarn\n' > "$VAULT/synonyms.md"
 cat > "$VAULT/wiki/index.md" <<'INDEX'
 # Development journal
 
@@ -85,7 +86,7 @@ The last line must print `0 entries, 0 rules: all checks passed.`
 
 ## Step 4. Fill in the paths
 
-The other files hold the placeholder `{{VAULT}}`. This block writes the finished files to `$VAULT/setup`. It also writes the two agents for each client. Skills and `AGENTS.md` have a shared format, but each client defines agents in its own way, so these files are short and only point to the procedures. They name no model: Claude Code and Codex then use the one of the session, and Copilot its default.
+The other files hold the placeholder `{{VAULT}}`. This block writes the finished files to `$VAULT/setup`. It also writes the two agents and the hooks for each client. Skills and `AGENTS.md` have a shared format, but each client defines agents in its own way, so these files are short and only point to the procedures. They name no model: Claude Code and Codex then use the one of the session, and Copilot its default.
 
 ```bash
 (
@@ -107,17 +108,34 @@ for name in ("SCHEMA.md", "SKILL.md", "instructions.md", "references/keeper.md",
     (vault / "setup" / name).write_text(text, encoding="utf-8")
 AGENTS = {
     "keeper": ("Imports a claimed batch of development journal briefs into the journal as entries. Launch it in the background with the path that `journal.py claim` printed. "
-               "It warns when an entry contradicts a rule and reports the domains that need the curator.", "Read, Edit, Bash", "read, edit, shell"),
+               "It warns when an entry contradicts a rule and reports the domains that need the curator."),
     "curator": ("Consolidates the entries of one development journal domain into rules of its guideline, or reviews that guideline. Launch it in the background for each domain that journal-keeper reports, "
-                "with the domain name and the contradictions named beside it, or with the domain name and 'review'. It corrects a rule that a newer entry contradicts.", "Read, Edit, Write, Bash", "read, edit, shell"),
+                "with the domain name and the contradictions named beside it, or with the domain name and 'review'. It corrects a rule that a newer entry contradicts."),
 }
-for role, (description, claude, copilot) in AGENTS.items():
+tool = str(vault / "tools" / "journal.py")
+run = lambda event, client: f'python3 "{tool}" hook {event} --client {client}'
+start = "startup|resume|clear|compact"
+HOOKS = {
+    "claude": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "claude"), "timeout": 10}]}],
+                         "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("post-tool", "claude"), "timeout": 10}]}],
+                         "Stop": [{"hooks": [{"type": "command", "command": run("stop", "claude"), "timeout": 10}]}]}},
+    "codex": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "codex"), "timeout": 10}]}],
+                        "PostToolUse": [{"hooks": [{"type": "command", "command": run("post-tool", "codex"), "timeout": 10}]}],
+                        "Stop": [{"hooks": [{"type": "command", "command": run("stop", "codex"), "timeout": 10}]}]}},
+    "copilot": {"version": 1, "hooks": {"sessionStart": [{"type": "command", "bash": run("session-start", "copilot"), "timeoutSec": 10}],
+                                        "postToolUse": [{"type": "command", "bash": run("post-tool", "copilot"), "timeoutSec": 10}],
+                                        "agentStop": [{"type": "command", "bash": run("stop", "copilot"), "timeoutSec": 10}]}},
+}
+(vault / "setup" / "hooks").mkdir()
+for client, content in HOOKS.items():
+    (vault / "setup" / "hooks" / f"{client}.json").write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
+for role, description in AGENTS.items():
     name, text = f"journal-{role}", f"Read {skill / 'references' / role}.md and follow it exactly.\n"
     head = f"---\nname: {name}\ndescription: {json.dumps(description)}\n"
     files = {
-        f"claude/{name}.md": f"{head}tools: {claude}\nmodel: inherit\nomitClaudeMd: true\n---\n\n{text}",
+        f"claude/{name}.md": f"{head}model: inherit\nomitClaudeMd: true\n---\n\n{text}",
         f"codex/{name}.toml": f'name = "{name}"\ndescription = {json.dumps(description)}\ndeveloper_instructions = """\n{text}"""\n',
-        f"copilot/{name}.agent.md": f"{head}tools: [{copilot}]\n---\n\n{text}",
+        f"copilot/{name}.agent.md": f"{head}---\n\n{text}",
     }
     for path, content in files.items():
         (vault / "setup" / path).parent.mkdir(exist_ok=True)
@@ -181,6 +199,36 @@ section() {
 [ "$COPILOT" != yes ] || section "$HOME/.copilot/copilot-instructions.md"
 )
 ```
+
+### Hooks: the loop without relying on memory
+
+Without hooks, an agent reads the journal and closes a session only when it remembers to. Three hooks make it automatic in Claude Code, Codex and GitHub Copilot CLI:
+
+- At session start, `journal.py hook session-start` prints the Approved rules with the most evidence and the newest verified notes of the project, never a Draft, at most 1,800 characters (about 400 tokens). It prints nothing when there is nothing to say.
+- After a tool call, `journal.py hook post-tool` does nothing unless the call was `journal.py add`. Then it looks for each command or output that the brief's Evidence quotes, in backticks or double quotes, in the rest of the session transcript, and writes `Grounding: 2 of 3 quoted items found in the session` into the brief. It is a text search, with no model and no tokens: an agent that invented a command or an output is caught because the session never showed it. In Claude Code it also tells the agent which items it did not find. Codex and Copilot start it after every tool call, which costs a short Python start each time; it needs the client to pass a transcript, and without one it does nothing.
+- At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief: 40 lines of transcript, or the number in `JOURNAL_RETRO_LINES`. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
+
+Both are silent on any error and never fail a session. `JOURNAL_HOOK=off` in the environment turns them off. Ask the user whether they want them, and for which clients; try the briefing first with `python3 "$VAULT/tools/journal.py" context`. After a yes, run this block with the same three answers. It creates missing files only, like the block above.
+
+```bash
+(
+set -eu
+CLAUDE=yes
+CODEX=yes
+COPILOT=yes
+H="${VAULT:?}/setup/hooks"
+add_hooks() {
+  if [ ! -e "$2" ]; then mkdir -p "$(dirname "$2")"; cp "$1" "$2"; echo "created: $2"
+  elif cmp -s "$1" "$2"; then echo "already right: $2"
+  else echo "MERGE by hand, not changed: $1 into $2"; fi
+}
+[ "$CLAUDE" != yes ] || add_hooks "$H/claude.json" "$HOME/.claude/settings.json"
+[ "$CODEX" != yes ] || add_hooks "$H/codex.json" "$HOME/.codex/hooks.json"
+[ "$COPILOT" != yes ] || add_hooks "$H/copilot.json" "$HOME/.copilot/hooks/journal.json"
+)
+```
+
+For each `MERGE` line, show the user both files, add the entries of `hooks` to theirs after a yes, and keep every hook they already have. Codex runs a new hook only after the user approves it with `/hooks`. Claude Code and Copilot read the change in a new session.
 
 ### Another client
 
@@ -248,6 +296,8 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 - Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
 - After something worth keeping it runs `add`.
+- When a session ends, or the stop hook asks, the agent follows "Close a session" of the skill: at most three briefs, recorded after the owner says yes.
+- In a brief, an `Applied:` line says whether a rule or note held. The keeper confirms what holds and sends what fails to the curator.
 - When the tool prints "Import due", it runs `claim` and launches the keeper.
 - When the keeper prints `CONSOLIDATE:` with a domain, it launches the curator, which writes a Draft. A domain is listed when enough notes wait there, or when a new note contradicts one of its rules. `find` already shows its rules, marked Draft. The owner reads the Draft and sets `status: Approved`.
 
@@ -258,6 +308,8 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 3. Repeat steps 4 and 5, but not step 6. They put the paths back into the files of the skill and print `EXISTS` for each file that differs from the new version. Keep the working folder until the next point is done.
 4. For each of those files show the difference and ask. Keep the user's own changes, such as the table "Domains and topics" in `SCHEMA.md`. Then remove the working folder with the last block of step 5.
 5. Run `python3 "$VAULT/tools/journal.py" check`.
+
+From 1.1 to the next release: step 5 prints `EXISTS` for the agent files, which no longer list tools so that the keeper and the curator can use web search and MCP tools, and for the section in the global instruction files, which is now a short core. Show the user each difference and replace after a yes. The hooks are new: offer them as step 5 says. Entries and briefs stay valid; `confirmed`, `models` and `Grounding:` lines are optional and appear only on new notes and briefs.
 
 From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and the agent files become short pointers without a model. Step 5 prints `EXISTS` for the old ones: replace them after the user agrees, and first move the user's own changes into the files in `references`. Entries and briefs stay valid.
 

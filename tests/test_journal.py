@@ -133,6 +133,16 @@ class JournalTest(unittest.TestCase):
         (self.home / ".claude/agents/journal-keeper.md").write_text("mine", encoding="utf-8")
         self.assertIn("EXISTS, not changed: ", self.follow("put() {", vault))
         self.assertEqual("mine", (self.home / ".claude/agents/journal-keeper.md").read_text(encoding="utf-8"))
+        hooks = self.follow("add_hooks() {", vault)
+        self.assertEqual(3, hooks.count("created: "), hooks)
+        for path, event in ((".claude/settings.json", "Stop"), (".codex/hooks.json", "Stop"), (".copilot/hooks/journal.json", "agentStop")):
+            text = (self.home / path).read_text(encoding="utf-8")
+            self.assertIn(event, json.loads(text)["hooks"])
+            self.assertIn(f'python3 \\"{vault}/tools/journal.py\\" hook stop', text)
+        self.assertEqual(3, self.follow("add_hooks() {", vault).count("already right: "))
+        (self.home / ".codex/hooks.json").write_text("{}", encoding="utf-8")
+        self.assertIn("MERGE by hand, not changed: ", self.follow("add_hooks() {", vault))
+        self.assertEqual("{}", (self.home / ".codex/hooks.json").read_text(encoding="utf-8"))
         own = self.home / ".claude/CLAUDE.md"
         own.write_text("# My rules\n\nNo line break at the end.", encoding="utf-8")
         self.assertEqual(3, self.follow("section() {", vault).count("added to: "))
@@ -180,6 +190,134 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(0, self.purge().returncode)
 
     # ---------- search ----------
+
+    def test_context_is_short_and_the_hook_never_fails(self):
+        result = self.run_tool("context", "--project", "my-app")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("TST-1", result.stdout)
+        self.assertNotIn("walrus", result.stdout.casefold())
+        self.assertIn("project my-app", result.stdout)
+        self.assertLessEqual(len(self.run_tool("context", "--chars", "300").stdout), 600)
+        self.assertEqual(self.run_tool("hook", "session-start").returncode, 0)
+        off = subprocess.run([sys.executable, str(TOOL), "hook", "session-start"], capture_output=True, text=True,
+                             env={**os.environ, "JOURNAL_VAULT": str(self.vault), "JOURNAL_HOOK": "off"})
+        self.assertEqual((off.returncode, off.stdout), (0, ""))
+        missing = subprocess.run([sys.executable, str(TOOL), "hook", "session-start"], capture_output=True, text=True,
+                                 env={**os.environ, "JOURNAL_VAULT": str(self.home / "nothing")})
+        self.assertEqual((missing.returncode, missing.stdout), (0, ""))
+
+    def hook(self, *args, text="", **env):
+        return subprocess.run([sys.executable, str(TOOL), "hook", *args], input=text, capture_output=True, text=True,
+                              env={**os.environ, "JOURNAL_VAULT": str(self.vault), **env}, cwd=self.home)
+
+    def test_grounding_marks_evidence_the_session_never_showed(self):
+        transcript = self.vault / "grounding.jsonl"
+        transcript.write_text(json.dumps({"type": "tool_result", "content": "quokka 1.2.3 printed E42 at line 7"}) + "\n", encoding="utf-8")
+        brief = ("What happened: the quokka linter failed.\nWhat to do next time: pin it.\n"
+                 "Evidence: `quokka 1.2.3 printed E42` and `walrus --fix removed it`.\n")
+        command = f'python3 "$J" add --author Claude --project my-app <<\'BRIEF\'\n{brief}BRIEF'
+        self.assertEqual(0, self.run_tool("add", "--author", "Claude", "--project", "my-app", text=brief).returncode)
+        with open(transcript, "a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"type": "tool_use", "input": {"command": command}}) + "\n")
+        event = json.dumps({"session_id": "g", "transcript_path": str(transcript), "tool_input": {"command": command}})
+        result = self.hook("post-tool", "--client", "claude", text=event)
+        self.assertIn("walrus --fix removed it", json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"])
+        inbox = self.inbox.read_text(encoding="utf-8")
+        self.assertIn("\nGrounding: 1 of 2 quoted items found in the session\n", inbox)
+        self.hook("post-tool", "--client", "claude", text=event)
+        self.assertEqual(1, self.inbox.read_text(encoding="utf-8").count("Grounding:"))
+        self.assertEqual("", self.hook("post-tool", "--client", "codex", text=json.dumps({"tool_input": {"command": command}})).stdout)
+        self.assertEqual("", self.hook("post-tool", text='{"tool_input": {"command": "ls"}}').stdout)
+        forged = self.run_tool("add", "--author", "Claude", "--project", "my-app", text=BODY + "\nGrounding: 9 of 9 quoted items found")
+        self.assertIn("Grounding line is written by the hook", forged.stderr)
+
+    def test_the_import_thresholds_can_be_set(self):
+        self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY)
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "JOURNAL_IMPORT_BRIEFS": "1"}
+        claimed = subprocess.run([sys.executable, str(TOOL), "claim"], capture_output=True, text=True, env=env, cwd=self.home)
+        self.assertIn("claimed ", claimed.stdout)
+
+    def test_full_matches_push_out_partial_ones(self):
+        self.assertEqual(0, self.create(title="Owl quokka note", projects=["my-app"], keywords="quokka, owl").returncode)
+        both = self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout
+        self.assertIn("Pin the quokka linter", both)
+        self.assertNotIn("Owl quokka note", both)
+        partial = self.run_tool("find", "quokka", "owl", "linter", "E42", "--project", "my-app").stdout
+        self.assertIn("partial: ", partial)
+        found = json.loads(self.run_tool("find", "quokka", "linter", "--project", "my-app", "--json").stdout)["results"][0]
+        self.assertEqual((2, 2), (found["matched_words"], found["query_words"]))
+
+    def test_synonyms_let_other_words_find_a_note(self):
+        query = ("find", "marsupial", "code checker", "--project", "my-app")
+        self.assertIn("No recorded note matches", self.run_tool(*query).stdout)
+        (self.vault / "synonyms.md").write_text("# Synonyms\n\n- quokka: marsupial\n- linter: code checker, \"lint\"\nnot a group\n", encoding="utf-8")
+        self.assertIn("Pin the quokka linter", self.run_tool("find", "marsupial", "code", "checker", "--project", "my-app").stdout)
+        self.assertIn("No recorded note matches", self.run_tool("find", "marsupial", "walrus", "--project", "my-app").stdout)
+
+    def test_the_consolidation_threshold_can_be_set(self):
+        self.assertEqual(0, self.create(title="Owl testing lesson", projects=["All projects"], domain="Testing").returncode)
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "JOURNAL_CONSOLIDATE_ENTRIES": "1"}
+        shown = subprocess.run([sys.executable, str(TOOL), "stats"], capture_output=True, text=True, env=env, cwd=self.home).stdout
+        self.assertIn("CONSOLIDATE: Testing (1)", shown)
+
+    def test_find_shows_how_often_a_note_held(self):
+        note = next((self.vault / "wiki/entries").glob("* Pin the quokka linter.md"))
+        note.write_text(note.read_text(encoding="utf-8").replace("status: Current\n", "status: Current\nconfirmed: 3\n", 1), encoding="utf-8")
+        self.assertIn("held 3x", self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout)
+        found = json.loads(self.run_tool("find", "quokka", "linter", "--project", "my-app", "--json").stdout)
+        self.assertEqual(3, found["results"][0]["confirmed"])
+        self.assertNotIn("bad-confirmed", self.run_tool("check").stdout)
+        note.write_text(note.read_text(encoding="utf-8").replace("confirmed: 3", "confirmed: many"), encoding="utf-8")
+        self.assertIn("bad-confirmed", self.run_tool("check", "--show", "50").stdout)
+
+    def test_stats_offers_knowledge_shared_by_two_projects(self):
+        self.assertIn("PROMOTE: none", self.run_tool("stats").stdout)
+        self.assertEqual(0, self.create(title="Owl shared lesson", projects=["my-app", "other-app"]).returncode)
+        self.assertRegex(self.run_tool("stats").stdout, r"PROMOTE: JRN-\d+ \(my-app, other-app\)")
+
+    def test_the_model_is_optional_and_checked(self):
+        added = self.run_tool("add", "--author", "Codex", "--project", "my-app", "--model", "gpt-9.1 codex", text=BODY)
+        self.assertEqual(0, added.returncode, added.stderr)
+        self.assertIn("\nModel: gpt-9.1 codex\n", self.inbox.read_text(encoding="utf-8"))
+        for bad in ("two\nlines", "x" * 61, "ghp_" + "a" * 30):
+            self.assertNotEqual(0, self.run_tool("add", "--author", "Codex", "--project", "my-app", "--model", bad, text=BODY).returncode)
+        self.assertNotIn("Model:", self.inbox.read_text(encoding="utf-8").split("Model: gpt-9.1 codex", 1)[1])
+        self.assertEqual(0, self.create(title="Owl lesson", models=["sonnet-x 2"]).returncode)
+        note = next((self.vault / "wiki/entries").glob("* Owl lesson.md")).read_text(encoding="utf-8")
+        self.assertIn("models:\n  - sonnet-x 2\n", note)
+        self.assertNotEqual(0, self.create(title="Bad owl", models=["bad\nname"]).returncode)
+
+    def test_the_briefing_leaves_out_draft_rules(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("status: Approved", "status: Draft"), encoding="utf-8")
+        self.assertNotIn("TST-1", self.run_tool("context").stdout)
+        self.assertIn("TST-1", self.run_tool("find", "anchored", "pattern").stdout)
+
+    def test_copilot_reads_the_briefing_as_json(self):
+        result = self.hook("session-start", "--client", "copilot")
+        self.assertIn("TST-1", json.loads(result.stdout)["additionalContext"])
+
+    def test_the_stop_hook_asks_once_after_a_long_session_only(self):
+        transcript = self.vault / "transcript.jsonl"
+        event = lambda **more: json.dumps({"session_id": f"s-{self.id()}-{os.getpid()}", "transcript_path": str(transcript), **more})
+        transcript.write_text('{"x": 1}\n' * 5, encoding="utf-8")
+        self.assertEqual("", self.hook("stop", text=event()).stdout)
+        transcript.write_text('{"x": 1}\n' * 60, encoding="utf-8")
+        self.assertEqual("", self.hook("stop", text=event(stop_hook_active=True)).stdout)
+        answer = json.loads(self.hook("stop", text=event()).stdout)
+        self.assertEqual("block", answer["decision"])
+        self.assertIn("Close a session", answer["reason"])
+        self.assertEqual("", self.hook("stop", text=event()).stdout)
+        short = json.dumps({"session_id": f"v-{self.id()}-{os.getpid()}", "transcript_path": str(transcript)})
+        self.assertEqual("", self.hook("stop", text=short, JOURNAL_RETRO_LINES="100").stdout)
+        self.assertIn("block", self.hook("stop", text=short, JOURNAL_RETRO_LINES="50").stdout)
+        other = json.dumps({"session_id": f"t-{self.id()}-{os.getpid()}", "transcript_path": str(transcript)})
+        with open(transcript, "a", encoding="utf-8") as stream:
+            stream.write('{"out": "Added. 1 briefs waiting, oldest 0 h."}\n')
+        self.assertEqual("", self.hook("stop", text=other).stdout)
+        for bad in ("", "not json", "[1]", json.dumps({"session_id": "u"})):
+            result = self.hook("stop", text=bad)
+            self.assertEqual((result.returncode, result.stdout), (0, ""))
 
     def test_find_hides_other_projects_and_counts_them(self):
         self.assertIn("JRN-1 Pin the quokka linter", self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout)
@@ -579,9 +717,10 @@ class JournalTest(unittest.TestCase):
         self.assertIn("my-own", own.read_text(encoding="utf-8"))
 
     def test_no_file_of_the_skill_names_a_model(self):
-        names = re.compile(r"(?im)\b(sonnet|opus|haiku|fable|gpt-?\d|gemini-?\d|grok-?\d|claude-\w+-\d)|(?:^|\\n)model\w*\s*[:=](?!\s*inherit)")
-        for planted in ("model: sonnet", 'model = "gpt-5"', "model: other-name"):
+        names = re.compile(r"(?im)\b(sonnet|opus|haiku|fable|gpt-?\d|gemini-?\d|grok-?\d|claude-\w+-\d)|(?:^|\\n)model(?!s:[ \t]*$)\w*\s*[:=](?!\s*inherit)")
+        for planted in ("model: sonnet", 'model = "gpt-5"', "model: other-name", "models: other-name"):
             self.assertTrue(names.search(planted), planted)
+        self.assertIsNone(names.search("models:\n  - \"model name as the client gives it\"\n"))
         for path in (path for path in SKILL.rglob("*") if path.suffix in (".md", ".py")):
             self.assertIsNone(names.search(path.read_text(encoding="utf-8")), path)
 

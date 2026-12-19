@@ -4,6 +4,35 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The keeper and the curator may use web search and MCP tools, but only to check whether a claim is outdated or has a better known solution: at most 3 lookups per import and 5 per curator run, with generic technical words and no private detail in a query. A lookup never creates a note, and a better way found on the web stays Unverified until a session proves it. The agent files no longer restrict the tools, so each client gives its own.
+
+- The curator no longer lets the newer claim win a contradiction by date. It first finds why two notes disagree and settles it by the cause: different conditions (both hold, each narrowed), the same finding in other words (merged), one of them wrong (corrected, kept as outdated), or unclear (asked to the owner).
+- Rules are for knowledge that holds across projects; the curator now says so, and why.
+- The lines for the global instruction files are a short core of about 150 tokens instead of 400: where the journal is, `find` before a task, the skill for recording, and notes as evidence. The hooks, the tool's own messages and the skill say the rest.
+
+### Added
+
+- `journal.py context` prints a short briefing for the current project: the Approved rules with the most evidence (Draft rules stay out) and the newest verified notes, under a character limit.
+- `journal.py hook session-start` and `hook stop`, with `--client claude|codex|copilot`. At start the hook prints the briefing; at stop it asks once per long session, that recorded no brief, to close the session; `JOURNAL_RETRO_LINES` sets how long a long session is. Both are silent on any error, and `JOURNAL_HOOK=off` turns them off.
+- Hook files for Claude Code, Codex and GitHub Copilot CLI. Step 4 of the setup guide writes them and step 5 installs them after the user agrees, without changing a file that exists.
+- "The loop" and "Close a session" in the skill: a session proposes at most three briefs and records them after the owner's yes. Zero briefs is a valid answer.
+- "Evolve a skill": when Approved rules describe a recurring procedure, the curator proposes a skill with an `EVOLVE:` line. The session explains the skill to the owner and generates it only after a yes, never over an existing one.
+- `add --model` (optional) records the model that wrote a brief, as the client names it, and the keeper copies it to the entry as `models`. The author stays the product.
+- Knowledge that holds in two or more projects is found and offered for promotion. The keeper adds a second project to an existing entry instead of copying it, and keeps different choices in different projects apart. `stats` prints a `PROMOTE:` line, and the session asks the owner whether each note holds for all projects, for one technology, or only for those projects.
+- `confirmed` counts the dates on which an entry was applied and held; `find` shows it as "held Nx". At the second confirmation of an Observed entry the keeper spends one web lookup: a reliable source makes it Verified, an outdated one corrects it, nothing found leaves it Observed with its count. A correction of What to do resets the count.
+- `synonyms.md`: groups of words that mean the same in a search. `find` matches a query word, or a pair of words, against any word of its group, so "package manager" finds a note about pnpm. The keeper adds a group when a brief and a note name the same thing in other words, and writes the category and common synonyms into `keywords`. A test journal of 10,000 entries found 20 of 20 planted notes with their own words and 6 of 20 with other words before this change.
+- `find` shows the notes that match every word of the query first, and leaves out partial matches when there is at least one; otherwise it marks them "partial: k of n words". An agent no longer spends tokens on five results that share two common words with its question.
+- `JOURNAL_IMPORT_BRIEFS` and `JOURNAL_IMPORT_HOURS` change when an import is due (40 briefs or 72 hours by default), and `JOURNAL_CONSOLIDATE_ENTRIES` when a domain is due for the curator (20 entries by default).
+- A defence against hallucinated briefs, with no extra tokens. `journal.py hook post-tool` runs after `add`, looks for the commands and output that the Evidence quotes in the session transcript, and writes `Grounding: k of n` into the brief; in Claude Code it also tells the agent what it did not find. `add` refuses a brief that writes its own Grounding line. The keeper marks claims on missing items Unverified, and the curator builds no rule on one source alone.
+- `Applied: <ID> held` or `Applied: <ID> failed: <why>` lines in a brief. The keeper confirms an entry that holds and raises it to Verified when the evidence shows a run. It corrects an entry that fails, and sends a rule that fails to the curator.
+
+### Fixed
+
+- `check` and `links` grew with the square of the number of notes: each note searched the whole index, and each link scanned a hub's full list. They now read the index once and keep links in sets. On a test journal of 10,000 entries `check` went from about 50 s to 9 s, and `links --write` on 2,000 entries from 2.8 s to 0.5 s, with output identical byte for byte.
+- Reading notes is faster: compiled patterns, a plain search for the end of the frontmatter, quoted values without escapes read without a JSON parse, and "What to do" taken without a parse of the whole body when the note has no code fence. On 10,000 test entries `find` went from about 1.2–1.4 s to 1.0 s, with the same results on 21,000 test notes.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added
