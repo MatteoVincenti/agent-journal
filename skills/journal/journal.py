@@ -41,7 +41,8 @@ def setting(name, default):
 
 # An import is due at this many briefs or this age of the oldest one: JOURNAL_IMPORT_BRIEFS and JOURNAL_IMPORT_HOURS change them.
 CLAIM_COUNT, CLAIM_HOURS = setting("JOURNAL_IMPORT_BRIEFS", 40), setting("JOURNAL_IMPORT_HOURS", 72)
-STALE_IMPORT_HOURS, CONSOLIDATE_COUNT = 1, 20
+STALE_IMPORT_HOURS = 1
+CONSOLIDATE_COUNT = setting("JOURNAL_CONSOLIDATE_ENTRIES", 20)  # entries for all projects that make a domain due for the curator
 # A header that does not follow the format still starts a brief: its groups are None and nothing is lost with its neighbour.
 AUTHOR = r"(?!All\b)[A-Z][A-Za-z0-9-]{0,29}"  # One capitalised word: the product that wrote the brief, or Owner.
 NAME_OF_MODEL = r"[A-Za-z0-9][A-Za-z0-9._:/+-]*(?: [A-Za-z0-9._:/+-]+){0,5}"  # The model as the client names it, optional.

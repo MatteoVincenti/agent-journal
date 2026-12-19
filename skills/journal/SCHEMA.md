@@ -229,7 +229,7 @@ Every command runs as `python3 tools/journal.py <command>` and has `--help`. The
 
 **Promote.** An entry that holds in two or more projects lists them all in `projects`. `stats` prints them on a `PROMOTE:` line, and the owner decides whether each holds for all projects, for projects that use a given technology (`applies_when` names it), or only for the projects listed. Different choices in different projects on the same subject are separate entries, not a contradiction.
 
-**Consolidate.** The curator writes the rules of one domain, then `consolidate <IDs> --into "<guideline>"` marks the entries. `stats` lists the domains with at least 20 entries to consolidate. The keeper adds the domain of every rule that a new entry contradicts, and the curator settles that contradiction at once, without waiting for 20 entries.
+**Consolidate.** The curator writes the rules of one domain, then `consolidate <IDs> --into "<guideline>"` marks the entries. `stats` lists the domains with at least 20 entries to consolidate (`JOURNAL_CONSOLIDATE_ENTRIES` changes the number). The keeper adds the domain of every rule that a new entry contradicts, and the curator settles that contradiction at once, without waiting for 20 entries.
 
 **Lint.** `check` reports missing fields, duplicate numbers and bodies, broken or one-sided links, diagrams that disagree with Links, incomplete rules, index gaps and text that looks like a credential. Two Current entries that contradict each other need a reader: the keeper and the curator look for them in the notes they handle.
 
