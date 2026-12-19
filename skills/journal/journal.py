@@ -638,7 +638,8 @@ def sync(notes, index):
     """Add what is missing on either side of a link. Returns changed notes, the index text and problems."""
     problems, changed = [], set()
     links = {name: note_links(note.text) for name, note in notes.items()}
-    has = lambda name, target: any(target == other for _, other, _ in links[name])
+    linked = {name: {other for _, other, _ in found} for name, found in links.items()}  # a set: hubs hold thousands of links
+    has = lambda name, target: target in linked[name]
 
     def put(name, label, target):
         if has(name, target):
@@ -647,6 +648,7 @@ def sync(notes, index):
         if notes[name].kind in ("domains", "topics", "projects") and target.startswith("JRN-"):
             position = next((i for i, (_, other, _) in enumerate(links[name]) if number(other) > number(target)), position)
         links[name].insert(position, (label, target, ""))
+        linked[name].add(target)
         changed.add(name)
 
     for name, note in notes.items():
@@ -694,22 +696,30 @@ def sync(notes, index):
             set_links(note, links[name])
             changed.add(name)
 
+    # The index is read once into lines: a note's row is found by name, not by a search of the whole text for each note.
+    lines = index.split("\n")
+    rows = {}
+    for i, line in enumerate(lines):
+        match = re.match(r"^- \[\[([^\]]*)\]\]", line)
+        if match:
+            rows.setdefault(match[1], i)
+    added = {}
     for name, note in notes.items():
-        row, pattern = index_row(note), re.compile(r"^- \[\[" + re.escape(name) + r"\]\].*$", re.M)
-        present = pattern.search(index)
-        status = note.props.get("status")
-        if not present:
-            heading = f"## {note.kind.capitalize()}"
-            start = index.find(heading + "\n")
-            if start < 0:
-                problems.append(("index", f"no {heading} section in the index"))
-                continue
-            end = index.find("\n## ", start + 1)
-            end = len(index.rstrip("\n")) if end < 0 else len(index[:end].rstrip("\n"))
-            index = index[:end] + "\n" + row + index[end:]
-        elif present[0] != row:
-            index = index[:present.start()] + row + index[present.end():]
-    return changed, index, problems
+        row = index_row(note)
+        if name in rows:
+            lines[rows[name]] = row
+            continue
+        heading = f"## {note.kind.capitalize()}"
+        if heading not in lines:
+            problems.append(("index", f"no {heading} section in the index"))
+            continue
+        added.setdefault(heading, []).append(row)
+    for heading, new in added.items():
+        start = lines.index(heading)
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+        last = max(i for i in range(start, end) if lines[i].strip())
+        lines[last + 1:last + 1] = new
+    return changed, "\n".join(lines), problems
 
 
 def links_command(args):
