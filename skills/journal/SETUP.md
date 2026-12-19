@@ -116,10 +116,13 @@ run = lambda event, client: f'python3 "{tool}" hook {event} --client {client}'
 start = "startup|resume|clear|compact"
 HOOKS = {
     "claude": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "claude"), "timeout": 10}]}],
+                         "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("post-tool", "claude"), "timeout": 10}]}],
                          "Stop": [{"hooks": [{"type": "command", "command": run("stop", "claude"), "timeout": 10}]}]}},
     "codex": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "codex"), "timeout": 10}]}],
+                        "PostToolUse": [{"hooks": [{"type": "command", "command": run("post-tool", "codex"), "timeout": 10}]}],
                         "Stop": [{"hooks": [{"type": "command", "command": run("stop", "codex"), "timeout": 10}]}]}},
     "copilot": {"version": 1, "hooks": {"sessionStart": [{"type": "command", "bash": run("session-start", "copilot"), "timeoutSec": 10}],
+                                        "postToolUse": [{"type": "command", "bash": run("post-tool", "copilot"), "timeoutSec": 10}],
                                         "agentStop": [{"type": "command", "bash": run("stop", "copilot"), "timeoutSec": 10}]}},
 }
 (vault / "setup" / "hooks").mkdir()
@@ -198,9 +201,10 @@ section() {
 
 ### Hooks: the loop without relying on memory
 
-Without hooks, an agent reads the journal and closes a session only when it remembers to. Two hooks make it automatic in Claude Code, Codex and GitHub Copilot CLI:
+Without hooks, an agent reads the journal and closes a session only when it remembers to. Three hooks make it automatic in Claude Code, Codex and GitHub Copilot CLI:
 
 - At session start, `journal.py hook session-start` prints the Approved rules with the most evidence and the newest verified notes of the project, never a Draft, at most 1,800 characters (about 400 tokens). It prints nothing when there is nothing to say.
+- After a tool call, `journal.py hook post-tool` does nothing unless the call was `journal.py add`. Then it looks for each command or output that the brief's Evidence quotes, in backticks or double quotes, in the rest of the session transcript, and writes `Grounding: 2 of 3 quoted items found in the session` into the brief. It is a text search, with no model and no tokens: an agent that invented a command or an output is caught because the session never showed it. In Claude Code it also tells the agent which items it did not find. Codex and Copilot start it after every tool call, which costs a short Python start each time; it needs the client to pass a transcript, and without one it does nothing.
 - At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief: 40 lines of transcript, or the number in `JOURNAL_RETRO_LINES`. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
 
 Both are silent on any error and never fail a session. `JOURNAL_HOOK=off` in the environment turns them off. Ask the user whether they want them, and for which clients; try the briefing first with `python3 "$VAULT/tools/journal.py" context`. After a yes, run this block with the same three answers. It creates missing files only, like the block above.

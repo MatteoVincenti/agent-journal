@@ -210,6 +210,33 @@ class JournalTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(TOOL), "hook", *args], input=text, capture_output=True, text=True,
                               env={**os.environ, "JOURNAL_VAULT": str(self.vault), **env}, cwd=self.home)
 
+    def test_grounding_marks_evidence_the_session_never_showed(self):
+        transcript = self.vault / "grounding.jsonl"
+        transcript.write_text(json.dumps({"type": "tool_result", "content": "quokka 1.2.3 printed E42 at line 7"}) + "\n", encoding="utf-8")
+        brief = ("What happened: the quokka linter failed.\nWhat to do next time: pin it.\n"
+                 "Evidence: `quokka 1.2.3 printed E42` and `walrus --fix removed it`.\n")
+        command = f'python3 "$J" add --author Claude --project my-app <<\'BRIEF\'\n{brief}BRIEF'
+        self.assertEqual(0, self.run_tool("add", "--author", "Claude", "--project", "my-app", text=brief).returncode)
+        with open(transcript, "a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"type": "tool_use", "input": {"command": command}}) + "\n")
+        event = json.dumps({"session_id": "g", "transcript_path": str(transcript), "tool_input": {"command": command}})
+        result = self.hook("post-tool", "--client", "claude", text=event)
+        self.assertIn("walrus --fix removed it", json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"])
+        inbox = self.inbox.read_text(encoding="utf-8")
+        self.assertIn("\nGrounding: 1 of 2 quoted items found in the session\n", inbox)
+        self.hook("post-tool", "--client", "claude", text=event)
+        self.assertEqual(1, self.inbox.read_text(encoding="utf-8").count("Grounding:"))
+        self.assertEqual("", self.hook("post-tool", "--client", "codex", text=json.dumps({"tool_input": {"command": command}})).stdout)
+        self.assertEqual("", self.hook("post-tool", text='{"tool_input": {"command": "ls"}}').stdout)
+        forged = self.run_tool("add", "--author", "Claude", "--project", "my-app", text=BODY + "\nGrounding: 9 of 9 quoted items found")
+        self.assertIn("Grounding line is written by the hook", forged.stderr)
+
+    def test_the_import_thresholds_can_be_set(self):
+        self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY)
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "JOURNAL_IMPORT_BRIEFS": "1"}
+        claimed = subprocess.run([sys.executable, str(TOOL), "claim"], capture_output=True, text=True, env=env, cwd=self.home)
+        self.assertIn("claimed ", claimed.stdout)
+
     def test_find_shows_how_often_a_note_held(self):
         note = next((self.vault / "wiki/entries").glob("* Pin the quokka linter.md"))
         note.write_text(note.read_text(encoding="utf-8").replace("status: Current\n", "status: Current\nconfirmed: 3\n", 1), encoding="utf-8")
