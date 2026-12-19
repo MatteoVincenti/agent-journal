@@ -12,7 +12,7 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 - One folder of notes outside your repositories, wherever you choose. You can open it with Obsidian or any editor, and manage it as you like; [Obsidian or Notion?](docs/obsidian-or-notion.md) explains when each is worth it.
 - One Python script, standard library only. No server, no database file, no embeddings.
 - One skill in the open [Agent Skills](https://agentskills.io/specification) format, with ready agent and hook files for Claude Code, Codex and GitHub Copilot CLI. Other clients can follow the same procedures without them.
-- Two optional hooks: one opens each session with the best rules, one asks a long session to record what it taught. The journal then works without the agent having to remember it.
+- Optional hooks: one opens each session with the best rules, one checks a new brief's evidence against the session, one asks a long session to record what it taught. The journal then works without the agent having to remember it.
 - Two agents: the keeper imports notes, the curator proposes rules. No file names a model, so each client uses its own.
 
 ## Set it up with your agent
@@ -76,6 +76,7 @@ Skills are read when an agent decides to read them, and that is not every time. 
 | Hook | What it does | Cost |
 | --- | --- | --- |
 | Session start | Prints the Approved rules with the most evidence, then the newest verified notes of the project. Draft rules stay out until you approve them; `find` still shows them. Nothing when there is nothing to say. | At most 1,800 characters, about 400 tokens |
+| After `add` | Looks for the commands and output that the brief's Evidence quotes in the session transcript, and marks the brief `Grounding: 2 of 3 ...`. Evidence that the session never showed is a sign of a hallucination: the keeper lowers its confidence and the curator never builds a rule on it alone. | No model, no tokens: a text search |
 | Stop | Once per session, after a long session that recorded no brief (40 lines of transcript, or `JOURNAL_RETRO_LINES`), asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
 
 | Client | File |
@@ -84,7 +85,7 @@ Skills are read when an agent decides to read them, and that is not every time. 
 | Codex | `~/.codex/hooks.json`; approve the hook with `/hooks` |
 | GitHub Copilot CLI | `~/.copilot/hooks/journal.json` |
 
-Both hooks are silent on any error and never block a session. `JOURNAL_HOOK=off` turns them off. `journal.py context` prints the same briefing by hand.
+The hooks are silent on any error and never block a session. `JOURNAL_HOOK=off` turns them off. `journal.py context` prints the same briefing by hand.
 
 ## Files
 

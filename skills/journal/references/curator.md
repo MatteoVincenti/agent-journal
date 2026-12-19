@@ -35,6 +35,7 @@ Settle each one in this run, however few entries wait and whether or not the ent
 - Status Current, projects containing "All projects", and a main subject in this domain, judged from summary and What to do, not from topics.
 - Confidence Verified or Observed. An Unverified claim, or a sentence marked "Unverified:" or "from memory", goes under Open points and never into a rule's Do.
 - At most 30 entries per run, oldest first. Say how many are left.
+- No rule rests on one source alone, because one session can be wrong or invent its evidence. A rule needs two entries recorded on different dates, or one Verified entry whose Evidence holds a URL or a brief marked `Grounding: n of n`. A finding with less goes under Open points, and its entry stays Current until a second source arrives.
 
 ## Steps
 

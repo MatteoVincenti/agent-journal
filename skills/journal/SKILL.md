@@ -45,7 +45,7 @@ python3 "$J" read JRN-34 TST-12
 python3 "$J" add --author NAME --project my-app --type Lesson <<'BRIEF'
 What happened: one or two sentences, with tool names and versions.
 What to do next time: the action and when it applies.
-Evidence: the command, run, file or source that shows it. Mark what you did not check as "Unverified:".
+Evidence: the command, run, file or source that shows it, with commands and output quoted in backticks. Mark what you did not check as "Unverified:".
 BRIEF
 ```
 
@@ -54,7 +54,7 @@ BRIEF
 - Search first. If a note already says it, record a brief only when you extend, correct or contradict it, and name its ID.
 - When you applied a rule or a note, add one line per ID: `Applied: TST-12 held` when it worked, or `Applied: JRN-34 failed: <why>` when it did not. Evidence then shows the run. These lines are how the journal learns which rules to trust: a rule that keeps holding is confirmed, one that fails goes back to the curator.
 - A dead end is worth a brief too: what you tried, why it failed, and what to try instead. Use `--type Experiment`.
-- Keep the finding and its evidence, not logs, stack traces or conversations.
+- Keep the finding and its evidence, not logs, stack traces or conversations. Quote in backticks only commands and output that this session showed: a hook checks them against the session and marks the brief.
 - The tool refuses text that looks like a credential. Describe the credential without its value.
 - When a command fails, nothing was recorded: tell the owner what it printed.
 - Do not record routine work on the journal itself.

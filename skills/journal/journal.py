@@ -31,7 +31,17 @@ ARCHIVE = VAULT / "raw" / "briefs"
 USAGE = VAULT / "tools" / "usage.tsv"
 ALL = "All projects"
 NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
-CLAIM_COUNT, CLAIM_HOURS, STALE_IMPORT_HOURS, CONSOLIDATE_COUNT = 40, 72, 1, 20
+def setting(name, default):
+    """A whole number from 1 in the environment variable `name`, or the default."""
+    try:
+        return max(1, int(os.environ.get(name, default)))
+    except ValueError:
+        return default
+
+
+# An import is due at this many briefs or this age of the oldest one: JOURNAL_IMPORT_BRIEFS and JOURNAL_IMPORT_HOURS change them.
+CLAIM_COUNT, CLAIM_HOURS = setting("JOURNAL_IMPORT_BRIEFS", 40), setting("JOURNAL_IMPORT_HOURS", 72)
+STALE_IMPORT_HOURS, CONSOLIDATE_COUNT = 1, 20
 # A header that does not follow the format still starts a brief: its groups are None and nothing is lost with its neighbour.
 AUTHOR = r"(?!All\b)[A-Z][A-Za-z0-9-]{0,29}"  # One capitalised word: the product that wrote the brief, or Owner.
 NAME_OF_MODEL = r"[A-Za-z0-9][A-Za-z0-9._:/+-]*(?: [A-Za-z0-9._:/+-]+){0,5}"  # The model as the client names it, optional.
@@ -469,6 +479,8 @@ def add(args):
                 if not re.search(r"^" + label + r":\s*(?!What happened:|What to do next time:|Evidence:)\S", body, re.M)]
     if BRIEF.search(body):
         problems.append("the body holds a brief header; add one brief per call")
+    if re.search(r"(?m)^Grounding:", body):
+        problems.append("a Grounding line is written by the hook, not by the agent")
     if len(body) > 6000:
         problems.append("longer than 6,000 characters; keep the finding and its evidence, not the logs")
     if args.date and not valid_date(args.date):
@@ -1237,14 +1249,54 @@ def nudge(event):
         return None
     with open(transcript, encoding="utf-8", errors="replace") as stream:
         lines = stream.readlines()
-    try:
-        least = max(1, int(os.environ.get("JOURNAL_RETRO_LINES", NUDGE_LINES)))
-    except ValueError:
-        least = NUDGE_LINES
-    if len(lines) < least or any("briefs waiting, oldest" in line or "Nothing worth recording" in line for line in lines):
+    if len(lines) < setting("JOURNAL_RETRO_LINES", NUDGE_LINES) or any("briefs waiting, oldest" in line or "Nothing worth recording" in line for line in lines):
         return None
     marker.touch()
     return {"decision": "block", "reason": NUDGE}
+
+
+def strings(value):
+    """Every string inside a JSON value."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from strings(item)
+
+
+def ground(event):
+    """After `journal.py add`, look for the items that the brief's Evidence quotes in the rest of the session transcript.
+    A quoted command or output that the session never showed is a sign of a hallucination. No model is involved: it is a text search.
+    Writes a Grounding line into the brief and returns a note for the agent when something was not found."""
+    command = next((text for text in strings(event) if re.search(r"\badd\b", text) and "What happened:" in text and "Evidence:" in text), "")
+    transcript = Path(str(event.get("transcript_path") or event.get("transcriptPath") or ""))
+    if not command or not transcript.is_file():
+        return None
+    evidence = re.split(r"(?m)^[A-Z_]+\s*$", command.split("Evidence:", 1)[1], maxsplit=1)[0]
+    evidence = re.split(r"(?m)^(?:Applied|Suggested type|Date|Model):", evidence, maxsplit=1)[0]
+    items = list(dict.fromkeys(a or b for a, b in re.findall(r"`([^`\n]{6,200})`|\"([^\"\n]{6,200})\"", evidence)))
+    with open(transcript, encoding="utf-8", errors="replace") as stream:
+        seen = "\n".join(line for line in stream if "Evidence:" not in line and "What to do next time" not in line)
+    missing = [item for item in items if item not in seen and json.dumps(item)[1:-1] not in seen]
+    line = (f"Grounding: {len(items) - len(missing)} of {len(items)} quoted items found in the session" if items
+            else "Grounding: nothing quoted to check")
+    first = next((text.strip() for text in evidence.splitlines() if text.strip()), "")
+    with locked():
+        text = load(INBOX / "inbox.md")
+        _, briefs = split_briefs(text)
+        target = next((pair for pair in reversed(briefs) if first and first in pair[1] and "\nGrounding:" not in pair[1]), None)
+        if not target:
+            return None
+        match, body = target
+        kept = body.rstrip("\n")
+        write(INBOX / "inbox.md", text[:match.end()] + kept + f"\n{line}" + (body[len(kept):] or "\n") + text[match.end() + len(body):])
+    if not missing:
+        return None
+    return ("The brief you just recorded quotes items that this session never showed: " + "; ".join(cut(item, 80) for item in missing[:5]) +
+            ". If you did not see them, say so to the owner and record a corrected brief that marks them \"Unverified:\".")
 
 
 def hook(args):
@@ -1252,6 +1304,15 @@ def hook(args):
     if os.environ.get("JOURNAL_HOOK", "on").strip().casefold() in ("off", "0", "no", "false"):
         return
     try:
+        if args.event == "post-tool":
+            raw = sys.stdin.read()
+            if "Evidence:" not in raw or "What happened:" not in raw:
+                return
+            event = json.loads(raw)
+            note = ground(event) if isinstance(event, dict) else None
+            if note and args.client == "claude":
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note}}))
+            return
         if args.event == "stop":
             event = json.loads(sys.stdin.read() or "{}")
             answer = nudge(event) if isinstance(event, dict) else None
@@ -1358,8 +1419,8 @@ def main():
     sub.add_argument("--project", default="")
     sub.add_argument("--rules", type=int, default=8)
     sub.add_argument("--chars", type=int, default=1800)
-    sub = command("hook", hook, "for client hooks: a briefing at session start, one retro request at stop; silent on any problem; JOURNAL_HOOK=off disables it")
-    sub.add_argument("event", choices=("session-start", "stop"))
+    sub = command("hook", hook, "for client hooks: a briefing at session start, a grounding check after add, one retro request at stop; silent on any problem; JOURNAL_HOOK=off disables them")
+    sub.add_argument("event", choices=("session-start", "post-tool", "stop"))
     sub.add_argument("--client", choices=("claude", "codex", "copilot"), default="claude", help="copilot reads JSON; the others plain text")
     sub.add_argument("--rules", type=int, default=8)
     sub.add_argument("--chars", type=int, default=1800)
