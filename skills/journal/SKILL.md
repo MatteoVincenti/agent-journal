@@ -1,7 +1,7 @@
 ---
 name: journal
 license: MIT
-description: Search, record and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, when a finding should be recorded as a brief, when the tool prints "Import due", and when the owner says a project was renamed or deleted.
+description: Search, record and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, when a finding should be recorded as a brief, when a session ends or a hook asks to close it, when the tool prints "Import due", and when the owner says a project was renamed or deleted.
 ---
 
 # Development journal
@@ -13,6 +13,16 @@ J="{{VAULT}}/tools/journal.py"
 ```
 
 Run it from the project's folder: the Git remote or the folder name selects the project.
+
+## The loop
+
+Each session feeds the next one. Do your part and leave the rest to the tool and the two agents.
+
+1. **Start.** A hook may already have printed the journal's best rules for this project. Before a non-trivial task, `find` what applies.
+2. **Work.** Follow the rules that apply. When you apply one, note whether it held.
+3. **Close.** Propose what the session taught, and record it after the owner's yes (see "Close a session").
+4. **Import.** When the tool prints "Import due", the keeper turns briefs into notes and strengthens or questions the notes they report on.
+5. **Consolidate.** The curator turns notes that apply everywhere into rules marked Draft. Only the owner approves them, and only approved rules lead the briefing at the start of a session.
 
 ## Find and read
 
@@ -41,10 +51,22 @@ BRIEF
 - `--project` is the short name of the repository or folder you work in, without its owner, also for a finding that applies everywhere: the import decides what becomes a note for all projects. Use "All projects" only for a finding that comes from no project.
 - `--author` is the product you run in, as one capitalised word, such as Claude, Codex, Copilot or Cursor, or Owner when the owner dictates the brief. It is never the name of a model. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
 - Search first. If a note already says it, record a brief only when you extend, correct or contradict it, and name its ID.
+- When you applied a rule or a note, add one line per ID: `Applied: TST-12 held` when it worked, or `Applied: JRN-34 failed: <why>` when it did not. Evidence then shows the run. These lines are how the journal learns which rules to trust: a rule that keeps holding is confirmed, one that fails goes back to the curator.
+- A dead end is worth a brief too: what you tried, why it failed, and what to try instead. Use `--type Experiment`.
 - Keep the finding and its evidence, not logs, stack traces or conversations.
 - The tool refuses text that looks like a credential. Describe the credential without its value.
 - When a command fails, nothing was recorded: tell the owner what it printed.
 - Do not record routine work on the journal itself.
+
+## Close a session
+
+When a session ends, or a hook asks you to close it:
+
+1. Go through what the session did. A candidate is something a later session would lose time without: the cause of a failure, a command or option that works, a decision with its reason, a dead end, or a rule that held or failed. Routine work and anything you did not check are not candidates.
+2. For each candidate run `find` with two to six English words. Drop it if a note already says it, unless you extend, correct or contradict it, or applied it (`Applied:` line).
+3. Draft at most three briefs. Prefer one verified brief to three unverified ones.
+4. Show them to the owner with project and type, and wait. Run `add` only after a yes, with the owner's edits.
+5. If there is nothing worth keeping, write "Nothing worth recording" and stop. Do not invent a lesson.
 
 ## Import
 
