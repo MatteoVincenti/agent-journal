@@ -32,11 +32,11 @@ python3 "$J" find git grep word boundary
 python3 "$J" read JRN-34 TST-12
 ```
 
-- Use two to six English words: tool names, the exact error, the subject. The journal is in English.
+- Use two to six English words: tool names, the exact error, the subject. The journal is in English: the search matches word forms only in English, and tool names and errors are in English already.
 - A result shows the claim, when it applies, status, confidence, date and projects. Compare the versions it names with yours.
 - Open only what applies. `read` prints a rule, or the What to do of an entry; `--section Evidence` opens the rest.
-- A Consolidated entry names the rule to follow instead. An Unverified or Observed note is a lead to check, not a fact.
-- Notes of other projects are hidden and counted. Add `--all-projects` only when you need them.
+- A Consolidated entry names the rule to follow instead. An Unverified or Observed note is a lead to check, not a fact; "held 3x" says how many times sessions applied it and it worked, so a path that held often is worth reusing before you look for a new one.
+- Notes of other projects are hidden and counted, because a project's decisions can be confidential and only confuse another project. Add `--all-projects` only when you need them.
 - No match is a normal answer. Try one more specific query, then go on.
 
 ## Record a brief
@@ -50,7 +50,7 @@ BRIEF
 ```
 
 - `--project` is the short name of the repository or folder you work in, without its owner, also for a finding that applies everywhere: the import decides what becomes a note for all projects. Use "All projects" only for a finding that comes from no project.
-- `--author` is the product you run in, as one capitalised word, such as Claude, Codex, Copilot or Cursor, or Owner when the owner dictates the brief. It is never the name of a model. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
+- `--author` is the product you run in, as one capitalised word, such as Claude, Codex, Copilot or Cursor, or Owner when the owner dictates the brief. It is never the name of a model. `--model` is optional: the model you run on, as your client names it, only when you know it for certain; never guess it. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
 - Search first. If a note already says it, record a brief only when you extend, correct or contradict it, and name its ID.
 - When you applied a rule or a note, add one line per ID: `Applied: TST-12 held` when it worked, or `Applied: JRN-34 failed: <why>` when it did not. Evidence then shows the run. These lines are how the journal learns which rules to trust: a rule that keeps holding is confirmed, one that fails goes back to the curator.
 - A dead end is worth a brief too: what you tried, why it failed, and what to try instead. Use `--type Experiment`.
@@ -78,6 +78,8 @@ python3 "$J" claim
 ```
 
 Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet; `claim --force` imports what waits now. When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background for each one, with the domain and the text in parentheses beside it. A domain can be there because it has enough entries or because a new entry contradicts one of its rules. Do not settle a contradiction yourself and do not leave it for later: the curator corrects the rule. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply. If it answers with an `EVOLVE:` line, follow "Evolve a skill".
+
+When the keeper's answer has a `PROMOTE:` line other than `none`, the same knowledge now holds in two or more projects. For each note on it, ask the owner, one note at a time, with these choices: all projects; only projects that use a given language, framework or tool (name the one the note is about); only the projects listed; or an answer of their own. Then edit the note's frontmatter: "All projects" is added to `projects` for the first two choices, and `applies_when` names the technology for the second. Run `python3 "$J" links --write` and `check`. A note for all projects can then become a rule through the curator. Never promote a note without the owner's answer.
 
 The two agents follow [references/keeper.md](references/keeper.md) and [references/curator.md](references/curator.md). If one of them is not available, start a general agent and give it the absolute path of that file and the same input. If your client cannot launch agents, follow the file yourself.
 

@@ -34,6 +34,7 @@ NUDGE_LINES = 40  # transcript lines before a session counts as long enough for 
 CLAIM_COUNT, CLAIM_HOURS, STALE_IMPORT_HOURS, CONSOLIDATE_COUNT = 40, 72, 1, 20
 # A header that does not follow the format still starts a brief: its groups are None and nothing is lost with its neighbour.
 AUTHOR = r"(?!All\b)[A-Z][A-Za-z0-9-]{0,29}"  # One capitalised word: the product that wrote the brief, or Owner.
+NAME_OF_MODEL = r"[A-Za-z0-9][A-Za-z0-9._:/+-]*(?: [A-Za-z0-9._:/+-]+){0,5}"  # The model as the client names it, optional.
 BRIEF = re.compile(r"^## Brief\b(?: (\S+) (" + AUTHOR + r") (?!Code )(\S.*?)[ \t]*$|.*$)", re.M)
 TYPES = ("Lesson", "Reusable solution", "Research", "Experiment", "Decision", "Milestone")
 REQUIRED = ("entry_id", "title", "status", "confidence", "entry_type", "author", "date",
@@ -298,7 +299,7 @@ def documents(notes, project, every_project, every_status, kind, domain):
                 keys=f"{props.get('keywords')} {props.get('applies_when')} {' '.join(as_list(props.get('tools')))}",
                 claim=props.get("summary", ""), when=props.get("applies_when", ""), confidence=props.get("confidence", ""),
                 date=props.get("checked") or props.get("date", ""), projects=as_list(props.get("projects")),
-                text=sections(note.text).get("What to do", ""))
+                confirmed=str(props.get("confirmed", "")), text=sections(note.text).get("What to do", ""))
             visible = every_project or {p.casefold() for p in document["projects"]} & {project.casefold(), ALL.casefold()}
             (result if visible else hidden).append(document)
     return result, hidden
@@ -377,13 +378,14 @@ def find(args):
     count, oldest, due = inbox_state()
     if args.json:
         fields = ("id", "kind", "title", "status", "confidence", "date", "projects", "claim", "when")
-        output = json.dumps({"project": project, "results": [{k: r[k] for k in fields} for r in results],
+        output = json.dumps({"project": project, "results": [{**{k: r[k] for k in fields}, **({"confirmed": int(r["confirmed"])} if r.get("confirmed", "").isdigit() else {})} for r in results],
                              "hidden_in_other_projects": len(elsewhere), "briefs": briefs[:3],
                              "inbox": {"briefs": count, "oldest_hours": round(oldest), "claim_due": due}}, ensure_ascii=False)
     else:
         lines = []
         for r in results:
-            facts = ", ".join(filter(None, (r["status"], r["confidence"], r["date"], "; ".join(r["projects"]))))
+            held = f"held {r['confirmed']}x" if r.get("confirmed", "").isdigit() else ""
+            facts = ", ".join(filter(None, (r["status"], r["confidence"], held, r["date"], "; ".join(r["projects"]))))
             lines += [f"{r['id']} {cut(r['title'], 130)} [{facts}]", f"  {cut(r['claim'], 240)}", f"  When: {cut(r['when'], 150)}"]
         if not results:
             lines.append("No recorded note matches.")
@@ -471,15 +473,17 @@ def add(args):
         problems.append("longer than 6,000 characters; keep the finding and its evidence, not the logs")
     if args.date and not valid_date(args.date):
         problems.append("--date is not YYYY-MM-DD")
+    if args.model and (len(args.model) > 60 or not re.fullmatch(NAME_OF_MODEL, args.model)):
+        problems.append("--model is the name of a model in letters, digits and . _ : / + -, at most 60 characters")
     if problems:
         die("Brief refused: " + "; ".join(problems) + ".")
-    if SECRETS.search(body) or SECRETS.search(args.project):
+    if SECRETS.search(body) or SECRETS.search(args.project) or SECRETS.search(args.model):
         die("Brief refused: it holds text that looks like a credential. Describe it without the value.", 3)
     stamp, project = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), args.project.strip()
     header = f"## Brief {stamp} {args.author} {project}"
     if UNFIT.search(project) or len(project) > 80 or not belongs(BRIEF.match(header), project):
         die(f"Brief refused: bad project name. It {UNFIT_TEXT}")
-    trailer = f"\nSuggested type: {args.type}\nDate: {args.date or dt.date.today()}\n"
+    trailer = f"\nSuggested type: {args.type}\nDate: {args.date or dt.date.today()}\n" + (f"Model: {args.model}\n" if args.model else "")
     with locked():
         restore_briefs()
         append(INBOX / "inbox.md", f"\n{header}\n{body}{trailer}")
@@ -693,13 +697,15 @@ def new(args):
         die("Entry refused: missing " + ", ".join(missing) + ".")
     if data["entry_type"] not in TYPES or data["confidence"] not in ("Verified", "Observed", "Unverified"):
         die("Entry refused: unknown entry_type or confidence.")
-    lists = ("topics", "projects", "briefs", "related", "tools")
+    lists = ("topics", "projects", "briefs", "related", "tools", "models")
     texts = [item for key, value in data.items() for item in (value if key in lists and isinstance(value, list) else [value])]
     wrong = [key for key in lists if key in data and not isinstance(data[key], list)]
     if wrong or not all(isinstance(item, str) for item in texts):
         die(f"Entry refused: {', '.join(lists)} are lists of strings, and every other value is a string.")
     if not re.fullmatch(AUTHOR, str(data["author"])) or not all(valid_date(data[key]) for key in ("date", "checked") if data.get(key)):
         die("Entry refused: author is one capitalised word, such as Claude, Codex, Copilot or Owner, and dates are YYYY-MM-DD.")
+    if not all(len(item) <= 60 and re.fullmatch(NAME_OF_MODEL, item) for item in data.get("models") or []):
+        die("Entry refused: models are names of models in letters, digits and . _ : / + -, at most 60 characters each.")
     if any(UNFIT.search(item) for item in [*as_list(data.get("domain")), *data["topics"], *data["projects"]]):
         die(f"Entry refused: a domain, topic or project name {UNFIT_TEXT}")
     if re.search(f"[{CONTROL}]", " ".join(data["title"].split())):
@@ -741,7 +747,7 @@ def new(args):
         front = ["---", "type: entry", f"entry_id: {key}", f"title: {value(title)}", "status: Current",
                  *(f"{field}: {data[field]}" for field in ("confidence", "entry_type", "author", "date"))]
         front += [f"domain: {plain(data['domain'])}"] if data.get("domain") else []
-        for field in ("topics", "projects", "tools"):
+        for field in ("topics", "projects", "tools", "models"):
             front += [f"{field}:", *(f"  - {plain(item)}" for item in data[field])] if data.get(field) else []
         front += [f"checked: {data['checked']}"] if data.get("checked") else []
         front += [f"{field}: {value(' '.join(data[field].split()))}" for field in ("summary", "keywords", "applies_when")]
@@ -850,6 +856,8 @@ def inspect(args):
             found.append(("missing-raw", key))
         if not props.get("domain"):
             found.append(("no-domain", key))
+        if "confirmed" in props and not re.fullmatch(r"[1-9]\d{0,3}", str(props["confirmed"])):
+            found.append(("bad-confirmed", f"{key}: confirmed is a whole number from 1, or absent"))
     seen = {}
     for note in entries:
         seen.setdefault(short(note.name), []).append(note.name)
@@ -1278,6 +1286,10 @@ def stats(args):
             ready[domain] = ready.get(domain, 0) + 1
     due = [f"{domain} ({total})" for domain, total in sorted(ready.items()) if total >= CONSOLIDATE_COUNT and domain != "no domain"]
     print("CONSOLIDATE: " + (", ".join(due) or "none"))
+    shared = [f"{short(note.name)} ({', '.join(as_list(note.props.get('projects')))})" for note in sorted(notes.values(), key=lambda n: number(n.name))
+              if note.kind == "entries" and note.props.get("status") == "Current"
+              and ALL not in as_list(note.props.get("projects")) and len(as_list(note.props.get("projects"))) >= 2]
+    print("PROMOTE: " + (", ".join(shared) or "none"))
     rows = []
     with contextlib.suppress(OSError):
         rows = [line.split("\t") for line in load(USAGE).splitlines() if line.count("\t") == 3]
@@ -1319,6 +1331,7 @@ def main():
     sub.add_argument("--project", required=True)
     sub.add_argument("--type", choices=TYPES, default="Lesson")
     sub.add_argument("--date", default="")
+    sub.add_argument("--model", default="", help="optional: the model you run on, as your client names it; leave it out when you do not know it")
     sub = command("claim", claim, "claim due briefs and interrupted imports")
     sub.add_argument("--force", action="store_true", help="claim even below the threshold")
     sub = command("archive", archive, "move a claimed file to raw/briefs when its import is complete")
