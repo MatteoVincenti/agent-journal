@@ -30,7 +30,7 @@ WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
 USAGE = VAULT / "tools" / "usage.tsv"
 ALL = "All projects"
-NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro
+NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
 CLAIM_COUNT, CLAIM_HOURS, STALE_IMPORT_HOURS, CONSOLIDATE_COUNT = 40, 72, 1, 20
 # A header that does not follow the format still starts a brief: its groups are None and nothing is lost with its neighbour.
 AUTHOR = r"(?!All\b)[A-Z][A-Za-z0-9-]{0,29}"  # One capitalised word: the product that wrote the brief, or Owner.
@@ -1173,31 +1173,31 @@ def purge(args):
 
 
 def context(args):
-    """A short briefing for the start of a session: the strongest rules, then the newest verified notes of this project."""
+    """A short briefing for the start of a session: the Approved rules with the most evidence, then the newest verified notes of this project.
+    Draft rules stay out: what reaches every session unasked is only what the owner approved. `find` still shows them."""
     notes = load_wiki()
     project, _ = current_project(notes, args.project)
     by_id = {short(note.name): note for note in notes.values() if note.kind == "entries"}
     ranked = []
     for note in notes.values():
-        if note.kind == "guidelines" and note.props.get("status") in ("Approved", "Draft"):
+        if note.kind == "guidelines" and note.props.get("status") == "Approved":
             for rule, title, body in rules(note):
                 if "(Retired" in title:
                     continue
                 lines = dict(re.findall(r"^- ([A-Z][a-z ]+): (.*)$", body, re.M))
                 proof = len({key for key in re.findall(r"\[\[(JRN-\d+)", body) if key in by_id})
-                draft = note.props.get("status") == "Draft"
-                ranked.append((draft, -proof, rule, f"{rule}{' (Draft)' if draft else ''} {cut(title, 80)}: {cut(lines.get('Do', ''), 170)}"))
+                ranked.append((-proof, rule, f"{rule} {cut(title, 80)}: {cut(lines.get('Do', ''), 170)}"))
     ranked.sort()
     recent = sorted((note.props for note in by_id.values()
                      if note.props.get("status") == "Current" and note.props.get("confidence") == "Verified"
                      and project.casefold() in {p.casefold() for p in as_list(note.props.get("projects"))}),
                     key=lambda p: str(p.get("checked") or p.get("date", "")), reverse=True)
-    lines = [row[3] for row in ranked[:args.rules]]
+    lines = [row[2] for row in ranked[:args.rules]]
     lines += [f"{p.get('entry_id', '')} {cut(p.get('title', ''), 80)}: {cut(p.get('summary', ''), 150)}" for p in recent[:3]]
     count, oldest, due = inbox_state()
     if not lines and not due:
         return
-    out = [f"Development journal, project {project}. Rules marked Draft wait for the owner. Look up the rest before a non-trivial task: "
+    out = [f"Development journal, project {project}: rules the owner approved, then recent verified notes. Look up the rest before a non-trivial task: "
            f"python3 {Path(__file__).resolve()} find WORDS"]
     for line in lines:
         if len("\n".join(out)) + len(line) > args.chars:
@@ -1229,7 +1229,11 @@ def nudge(event):
         return None
     with open(transcript, encoding="utf-8", errors="replace") as stream:
         lines = stream.readlines()
-    if len(lines) < NUDGE_LINES or any("briefs waiting, oldest" in line or "Nothing worth recording" in line for line in lines):
+    try:
+        least = max(1, int(os.environ.get("JOURNAL_RETRO_LINES", NUDGE_LINES)))
+    except ValueError:
+        least = NUDGE_LINES
+    if len(lines) < least or any("briefs waiting, oldest" in line or "Nothing worth recording" in line for line in lines):
         return None
     marker.touch()
     return {"decision": "block", "reason": NUDGE}

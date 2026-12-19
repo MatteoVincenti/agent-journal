@@ -22,7 +22,8 @@ Each session feeds the next one. Do your part and leave the rest to the tool and
 2. **Work.** Follow the rules that apply. When you apply one, note whether it held.
 3. **Close.** Propose what the session taught, and record it after the owner's yes (see "Close a session").
 4. **Import.** When the tool prints "Import due", the keeper turns briefs into notes and strengthens or questions the notes they report on.
-5. **Consolidate.** The curator turns notes that apply everywhere into rules marked Draft. Only the owner approves them, and only approved rules lead the briefing at the start of a session.
+5. **Consolidate.** The curator turns notes that apply everywhere into rules marked Draft. Only the owner approves them, and only approved rules reach the briefing at the start of a session.
+6. **Evolve.** When approved rules describe a procedure that keeps coming back, propose a skill for it. Nothing is generated without the owner's yes (see "Evolve a skill").
 
 ## Find and read
 
@@ -76,11 +77,20 @@ When `find` or `add` prints "Import due":
 python3 "$J" claim
 ```
 
-Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet; `claim --force` imports what waits now. When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background for each one, with the domain and the text in parentheses beside it. A domain can be there because it has enough entries or because a new entry contradicts one of its rules. Do not settle a contradiction yourself and do not leave it for later: the curator corrects the rule. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply.
+Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet; `claim --force` imports what waits now. When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background for each one, with the domain and the text in parentheses beside it. A domain can be there because it has enough entries or because a new entry contradicts one of its rules. Do not settle a contradiction yourself and do not leave it for later: the curator corrects the rule. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply. If it answers with an `EVOLVE:` line, follow "Evolve a skill".
 
 The two agents follow [references/keeper.md](references/keeper.md) and [references/curator.md](references/curator.md). If one of them is not available, start a general agent and give it the absolute path of that file and the same input. If your client cannot launch agents, follow the file yourself.
 
 No file here names a model: an agent uses the one that its client chooses. When the client lets you choose at launch, take a cheaper model that copies text exactly for the keeper, and one with sound judgement for the curator.
+
+## Evolve a skill
+
+A skill is worth generating when Approved rules describe a procedure of several steps that sessions keep repeating, such as a release, a migration or a debugging routine. The curator proposes one with an `EVOLVE:` line; the owner can also ask for one. Draft rules, notes and Unverified claims are never a source.
+
+1. **Ask first, generate nothing.** Tell the owner, in one message: the skill's name (lowercase words joined by hyphens), what it does, when an agent would use it, its steps in one line each, the rules it comes from by ID, and the folder it would go to (`~/.agents/skills/<name>/SKILL.md`, which Claude Code, Codex and Copilot read). Then ask whether to generate it. Without a clear yes, stop: a no or no answer leaves everything as it was.
+2. **Never overwrite.** If the folder exists, show the difference and ask again. Never edit a skill the owner did not approve in this session, this one included.
+3. **Write it** with a frontmatter of `name` and `description`, the description saying when to use it. Each step cites its rule ID. End with: "Generated from the development journal on YYYY-MM-DD from rules <IDs>. When `find` shows a newer version of these rules, the rules win." Write no secret and no private detail of one project.
+4. **Record it** with a brief of type Milestone that names the skill and its rules, so that the journal knows the skill exists.
 
 ## A project is renamed or deleted
 
@@ -90,4 +100,4 @@ No file here names a model: an agent uses the one that its client chooses. When 
   2. Show the owner the list. For each note shared with other projects, ask whether to delete it (`--drop`) or keep it without any trace of the project (`--keep`, after you edit out the lines it reports as blocked). Never edit `journal.py`, `SCHEMA.md` or a note of another project to clear such a line: when the name is also a common word, stop and ask the owner.
   3. Retire a rule left without sources: `### ID (Retired YYYY-MM-DD)`, with no trace of the project.
   4. Only after the owner says yes, run the same command with `--confirm CODE`. The code proves that the notes did not change since the dry run, not that the owner agreed.
-  5. Tell the owner what the tool cannot reach: backups, Obsidian File recovery, agent session histories.
+  5. Tell the owner what the tool cannot reach: copies of the vault (version control, backups, synchronised services), Obsidian File recovery, agent session histories.
