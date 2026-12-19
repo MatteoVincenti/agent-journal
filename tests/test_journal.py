@@ -210,6 +210,12 @@ class JournalTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(TOOL), "hook", *args], input=text, capture_output=True, text=True,
                               env={**os.environ, "JOURNAL_VAULT": str(self.vault), **env}, cwd=self.home)
 
+    def test_the_briefing_leaves_out_draft_rules(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("status: Approved", "status: Draft"), encoding="utf-8")
+        self.assertNotIn("TST-1", self.run_tool("context").stdout)
+        self.assertIn("TST-1", self.run_tool("find", "anchored", "pattern").stdout)
+
     def test_copilot_reads_the_briefing_as_json(self):
         result = self.hook("session-start", "--client", "copilot")
         self.assertIn("TST-1", json.loads(result.stdout)["additionalContext"])
@@ -225,6 +231,9 @@ class JournalTest(unittest.TestCase):
         self.assertEqual("block", answer["decision"])
         self.assertIn("Close a session", answer["reason"])
         self.assertEqual("", self.hook("stop", text=event()).stdout)
+        short = json.dumps({"session_id": f"v-{self.id()}-{os.getpid()}", "transcript_path": str(transcript)})
+        self.assertEqual("", self.hook("stop", text=short, JOURNAL_RETRO_LINES="100").stdout)
+        self.assertIn("block", self.hook("stop", text=short, JOURNAL_RETRO_LINES="50").stdout)
         other = json.dumps({"session_id": f"t-{self.id()}-{os.getpid()}", "transcript_path": str(transcript)})
         with open(transcript, "a", encoding="utf-8") as stream:
             stream.write('{"out": "Added. 1 briefs waiting, oldest 0 h."}\n')

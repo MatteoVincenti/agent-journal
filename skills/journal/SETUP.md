@@ -34,7 +34,7 @@ python3 -c "import sqlite3; sqlite3.connect(':memory:').execute('create virtual 
 
 First look for a line `## Development journal` in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`. If there is one, this setup was already done: show the user the path that the section names and go to "Update it".
 
-1. **Where does the journal live?** An absolute path outside every Git repository, for example `~/Journal`. Avoid a folder that a service synchronises, such as iCloud Drive: two machines must not write to it at the same time. It will hold private notes about the user's work.
+1. **Where does the journal live?** Any absolute path the user chooses outside every project repository, for example `~/Journal` or a folder that Obsidian opens. Avoid a folder that a service synchronises, such as iCloud Drive: two machines must not write to it at the same time. It will hold private notes about the user's work.
 2. **Which agents use it?** Claude Code, Codex, GitHub Copilot CLI, or another one (see "Another client").
 3. **Is there already a journal, a memory folder or a notes section in the instruction files?** If so, agree with the user on what happens to it before you continue.
 
@@ -200,8 +200,8 @@ section() {
 
 Without hooks, an agent reads the journal and closes a session only when it remembers to. Two hooks make it automatic in Claude Code, Codex and GitHub Copilot CLI:
 
-- At session start, `journal.py hook session-start` prints the best rules for the project and the newest verified notes, at most 1,800 characters (about 400 tokens). It prints nothing when there is nothing to say.
-- At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
+- At session start, `journal.py hook session-start` prints the Approved rules with the most evidence and the newest verified notes of the project, never a Draft, at most 1,800 characters (about 400 tokens). It prints nothing when there is nothing to say.
+- At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief: 40 lines of transcript, or the number in `JOURNAL_RETRO_LINES`. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
 
 Both are silent on any error and never fail a session. `JOURNAL_HOOK=off` in the environment turns them off. Ask the user whether they want them, and for which clients; try the briefing first with `python3 "$VAULT/tools/journal.py" context`. After a yes, run this block with the same three answers. It creates missing files only, like the block above.
 

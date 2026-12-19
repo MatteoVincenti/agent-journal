@@ -9,7 +9,7 @@
 
 A shared memory for coding agents, kept in plain Markdown. Agents search it before they work and record what they learn, so that the next session does not repeat a mistake or rebuild what exists.
 
-- One folder of notes outside your repositories. You can open it with Obsidian or any editor; [Obsidian or Notion?](docs/obsidian-or-notion.md) explains when each is worth it.
+- One folder of notes outside your repositories, wherever you choose. You can open it with Obsidian or any editor, and manage it as you like; [Obsidian or Notion?](docs/obsidian-or-notion.md) explains when each is worth it.
 - One Python script, standard library only. No server, no database file, no embeddings.
 - One skill in the open [Agent Skills](https://agentskills.io/specification) format, with ready agent and hook files for Claude Code, Codex and GitHub Copilot CLI. Other clients can follow the same procedures without them.
 - Two optional hooks: one opens each session with the best rules, one asks a long session to record what it taught. The journal then works without the agent having to remember it.
@@ -64,6 +64,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Record what a session taught | "Close a session" in the skill: at most three briefs, recorded after your yes; the stop hook asks for it once per long session |
 | Tell the journal a rule worked or failed | an `Applied: TST-12 held` line in the next brief |
 | Record one finding now | `journal.py add` |
+| Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
 
 Only the rules that matter reach the start of a session, under a fixed size: a journal that floods the context costs more than the mistakes it prevents.
@@ -74,8 +75,8 @@ Skills are read when an agent decides to read them, and that is not every time. 
 
 | Hook | What it does | Cost |
 | --- | --- | --- |
-| Session start | Prints the Approved rules with the most evidence, then the newest verified notes of the project. Draft rules follow, marked as such. Nothing when there is nothing to say. | At most 1,800 characters, about 400 tokens |
-| Stop | Once per session, after a long session that recorded no brief, asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
+| Session start | Prints the Approved rules with the most evidence, then the newest verified notes of the project. Draft rules stay out until you approve them; `find` still shows them. Nothing when there is nothing to say. | At most 1,800 characters, about 400 tokens |
+| Stop | Once per session, after a long session that recorded no brief (40 lines of transcript, or `JOURNAL_RETRO_LINES`), asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
 
 | Client | File |
 | --- | --- |

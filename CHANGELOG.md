@@ -6,10 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
-- `journal.py context` prints a short briefing for the current project: the strongest rules (Approved first, then by the number of notes that prove them) and the newest verified notes, under a character limit.
-- `journal.py hook session-start` and `hook stop`, with `--client claude|codex|copilot`. At start the hook prints the briefing; at stop it asks once per long session, that recorded no brief, to close the session. Both are silent on any error, and `JOURNAL_HOOK=off` turns them off.
+- `journal.py context` prints a short briefing for the current project: the Approved rules with the most evidence (Draft rules stay out) and the newest verified notes, under a character limit.
+- `journal.py hook session-start` and `hook stop`, with `--client claude|codex|copilot`. At start the hook prints the briefing; at stop it asks once per long session, that recorded no brief, to close the session; `JOURNAL_RETRO_LINES` sets how long a long session is. Both are silent on any error, and `JOURNAL_HOOK=off` turns them off.
 - Hook files for Claude Code, Codex and GitHub Copilot CLI. Step 4 of the setup guide writes them and step 5 installs them after the user agrees, without changing a file that exists.
 - "The loop" and "Close a session" in the skill: a session proposes at most three briefs and records them after the owner's yes. Zero briefs is a valid answer.
+- "Evolve a skill": when Approved rules describe a recurring procedure, the curator proposes a skill with an `EVOLVE:` line. The session explains the skill to the owner and generates it only after a yes, never over an existing one.
 - `Applied: <ID> held` or `Applied: <ID> failed: <why>` lines in a brief. The keeper confirms an entry that holds and raises it to Verified when the evidence shows a run. It corrects an entry that fails, and sends a rule that fails to the curator.
 
 ## [1.1.0] - 2026-12-19

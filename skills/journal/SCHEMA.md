@@ -2,7 +2,7 @@
 
 This file is the schema of the development journal. It tells an agent how the vault is shaped and how to keep it. The procedures for importing briefs and consolidating a domain live in the `journal` skill, in `references/keeper.md` and `references/curator.md`. Those files follow this schema. They do not restate it.
 
-The vault is the folder `{{VAULT}}`. It is not a Git repository. Do not create one, do not commit it, and do not copy a page into a project file.
+The vault is the folder `{{VAULT}}`, which the owner chose at setup. Any folder of Markdown files works: the owner can open it with Obsidian, another editor, or nothing, and manage it as they like. The tool needs no Git and no other app. Keep the vault outside every project repository: do not commit it to a project and do not copy a page into a project file. If the owner keeps copies of the vault, such as version control, a backup or a synchronised service, a deleted project stays in those copies: `purge` cannot reach them.
 
 The journal exists so that no session repeats a mistake or rebuilds a solution that already exists, in any project. People and agents read it, so each note must be quick to scan and precise enough to act on. Write in English, plainly. Never write a secret, token, password, private key, or the content of a `.env` file.
 

@@ -60,3 +60,4 @@ In every run review the whole guideline, not only what you added.
 - For each contradiction: `JRN-<n> against <rule ID>: corrected`, `both hold` or `open`, with the reason in one sentence.
 - `OWNER:` only for a conflict between two decisions of the owner that their dates and text do not settle. Write it as a question, and say that the session must ask it in its next reply.
 - Any domain row you added to `SCHEMA.md`.
+- `EVOLVE: <name>: <what it would do, in one sentence>, from <rule IDs>` only when at least two Approved rules of this domain are steps of one procedure that the entries show sessions repeating. You never write the skill: the session asks the owner first.
