@@ -8,6 +8,9 @@ All notable changes to this project are documented in this file. The format is b
 
 - The keeper and the curator may use web search and MCP tools, but only to check whether a claim is outdated or has a better known solution: at most 3 lookups per import and 5 per curator run, with generic technical words and no private detail in a query. A lookup never creates a note, and a better way found on the web stays Unverified until a session proves it. The agent files no longer restrict the tools, so each client gives its own.
 
+- The curator no longer lets the newer claim win a contradiction by date. It first finds why two notes disagree and settles it by the cause: different conditions (both hold, each narrowed), the same finding in other words (merged), one of them wrong (corrected, kept as outdated), or unclear (asked to the owner).
+- Rules are for knowledge that holds across projects; the curator now says so, and why.
+
 ### Added
 
 - `journal.py context` prints a short briefing for the current project: the Approved rules with the most evidence (Draft rules stay out) and the newest verified notes, under a character limit.
@@ -18,7 +21,7 @@ All notable changes to this project are documented in this file. The format is b
 - `add --model` (optional) records the model that wrote a brief, as the client names it, and the keeper copies it to the entry as `models`. The author stays the product.
 - Knowledge that holds in two or more projects is found and offered for promotion. The keeper adds a second project to an existing entry instead of copying it, and keeps different choices in different projects apart. `stats` prints a `PROMOTE:` line, and the session asks the owner whether each note holds for all projects, for one technology, or only for those projects.
 - `confirmed` counts the dates on which an entry was applied and held; `find` shows it as "held Nx". At the second confirmation of an Observed entry the keeper spends one web lookup: a reliable source makes it Verified, an outdated one corrects it, nothing found leaves it Observed with its count. A correction of What to do resets the count.
-- `JOURNAL_IMPORT_BRIEFS` and `JOURNAL_IMPORT_HOURS` change when an import is due (40 briefs or 72 hours by default).
+- `JOURNAL_IMPORT_BRIEFS` and `JOURNAL_IMPORT_HOURS` change when an import is due (40 briefs or 72 hours by default), and `JOURNAL_CONSOLIDATE_ENTRIES` when a domain is due for the curator (20 entries by default).
 - A defence against hallucinated briefs, with no extra tokens. `journal.py hook post-tool` runs after `add`, looks for the commands and output that the Evidence quotes in the session transcript, and writes `Grounding: k of n` into the brief; in Claude Code it also tells the agent what it did not find. `add` refuses a brief that writes its own Grounding line. The keeper marks claims on missing items Unverified, and the curator builds no rule on one source alone.
 - `Applied: <ID> held` or `Applied: <ID> failed: <why>` lines in a brief. The keeper confirms an entry that holds and raises it to Verified when the evidence shows a run. It corrects an entry that fails, and sends a rule that fails to the curator.
 

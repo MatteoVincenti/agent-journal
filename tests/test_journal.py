@@ -237,6 +237,12 @@ class JournalTest(unittest.TestCase):
         claimed = subprocess.run([sys.executable, str(TOOL), "claim"], capture_output=True, text=True, env=env, cwd=self.home)
         self.assertIn("claimed ", claimed.stdout)
 
+    def test_the_consolidation_threshold_can_be_set(self):
+        self.assertEqual(0, self.create(title="Owl testing lesson", projects=["All projects"], domain="Testing").returncode)
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "JOURNAL_CONSOLIDATE_ENTRIES": "1"}
+        shown = subprocess.run([sys.executable, str(TOOL), "stats"], capture_output=True, text=True, env=env, cwd=self.home).stdout
+        self.assertIn("CONSOLIDATE: Testing (1)", shown)
+
     def test_find_shows_how_often_a_note_held(self):
         note = next((self.vault / "wiki/entries").glob("* Pin the quokka linter.md"))
         note.write_text(note.read_text(encoding="utf-8").replace("status: Current\n", "status: Current\nconfirmed: 3\n", 1), encoding="utf-8")
