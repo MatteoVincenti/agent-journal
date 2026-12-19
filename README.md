@@ -11,7 +11,8 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 
 - One folder of notes outside your repositories. You can open it with Obsidian or any editor; [Obsidian or Notion?](docs/obsidian-or-notion.md) explains when each is worth it.
 - One Python script, standard library only. No server, no database file, no embeddings.
-- One skill in the open [Agent Skills](https://agentskills.io/specification) format, with ready agent files for Claude Code, Codex and GitHub Copilot CLI. Other clients can follow the same procedures without them.
+- One skill in the open [Agent Skills](https://agentskills.io/specification) format, with ready agent and hook files for Claude Code, Codex and GitHub Copilot CLI. Other clients can follow the same procedures without them.
+- Two optional hooks: one opens each session with the best rules, one asks a long session to record what it taught. The journal then works without the agent having to remember it.
 - Two agents: the keeper imports notes, the curator proposes rules. No file names a model, so each client uses its own.
 
 ## Set it up with your agent
@@ -67,6 +68,23 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 
 Only the rules that matter reach the start of a session, under a fixed size: a journal that floods the context costs more than the mistakes it prevents.
 
+## Hooks
+
+Skills are read when an agent decides to read them, and that is not every time. The hooks make the two moments that matter automatic. The setup installs them only after you agree, and never overwrites a file of yours.
+
+| Hook | What it does | Cost |
+| --- | --- | --- |
+| Session start | Prints the Approved rules with the most evidence, then the newest verified notes of the project. Draft rules follow, marked as such. Nothing when there is nothing to say. | At most 1,800 characters, about 400 tokens |
+| Stop | Once per session, after a long session that recorded no brief, asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
+
+| Client | File |
+| --- | --- |
+| Claude Code | `~/.claude/settings.json` |
+| Codex | `~/.codex/hooks.json`; approve the hook with `/hooks` |
+| GitHub Copilot CLI | `~/.copilot/hooks/journal.json` |
+
+Both hooks are silent on any error and never block a session. `JOURNAL_HOOK=off` turns them off. `journal.py context` prints the same briefing by hand.
+
 ## Files
 
 | Path | What it is |
@@ -86,7 +104,7 @@ Only the rules that matter reach the start of a session, under a fixed size: a j
 python3 -m unittest discover -s tests
 ```
 
-They cover search, refused credentials, parallel writers, links, and a deletion that is interrupted at each write and then run again.
+They cover search, refused credentials, parallel writers, links, the hooks of the three clients, and a deletion that is interrupted at each write and then run again.
 
 ## Versions
 
@@ -101,6 +119,7 @@ Contributions arrive through a pull request; only the maintainer can write to `m
 - macOS and Linux only, with Python 3.9 or later and FTS5 in its SQLite.
 - Search matches words, not meanings.
 - The benefit for your work is not measured. A short file that you keep up to date can be enough.
+- The hooks follow the documentation of each client as of December 2026. A client that changes its format may skip them without a word. The stop hook needs the client to pass the path of the session transcript; without it, it does nothing.
 - The credential filter catches common shapes only. Do not record secrets.
 
 ## License
