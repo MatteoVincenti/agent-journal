@@ -31,7 +31,8 @@ USAGE = VAULT / "tools" / "usage.tsv"
 ALL = "All projects"
 CLAIM_COUNT, CLAIM_HOURS, STALE_IMPORT_HOURS, CONSOLIDATE_COUNT = 40, 72, 1, 20
 # A header that does not follow the format still starts a brief: its groups are None and nothing is lost with its neighbour.
-BRIEF = re.compile(r"^## Brief\b(?: (\S+) (Claude|Codex|Owner) (?!Code )(\S.*?)[ \t]*$|.*$)", re.M)
+AUTHOR = r"(?!All\b)[A-Z][A-Za-z0-9-]{0,29}"  # One capitalised word: the product that wrote the brief, or Owner.
+BRIEF = re.compile(r"^## Brief\b(?: (\S+) (" + AUTHOR + r") (?!Code )(\S.*?)[ \t]*$|.*$)", re.M)
 TYPES = ("Lesson", "Reusable solution", "Research", "Experiment", "Decision", "Milestone")
 REQUIRED = ("entry_id", "title", "status", "confidence", "entry_type", "author", "date",
             "topics", "projects", "summary", "keywords", "applies_when", "raw")
@@ -452,6 +453,12 @@ UNFIT = re.compile(rf"[\\/:#^\[\]|{CONTROL}]|^[\W_]*$")
 UNFIT_TEXT = 'needs a letter or a digit, and cannot hold \\ / : # ^ [ ] | or control characters, or start with "Code ". Use the short repository name.'
 
 
+def author(text):
+    if not re.fullmatch(AUTHOR, text):
+        raise argparse.ArgumentTypeError("write one capitalised word, such as Claude, Codex, Copilot or Owner")
+    return text
+
+
 def add(args):
     body = sys.stdin.read().strip()
     problems = [f"missing '{label}:'" for label in ("What happened", "What to do next time", "Evidence")
@@ -689,8 +696,8 @@ def new(args):
     wrong = [key for key in lists if key in data and not isinstance(data[key], list)]
     if wrong or not all(isinstance(item, str) for item in texts):
         die(f"Entry refused: {', '.join(lists)} are lists of strings, and every other value is a string.")
-    if data["author"] not in ("Claude", "Codex", "Owner") or not all(valid_date(data[key]) for key in ("date", "checked") if data.get(key)):
-        die("Entry refused: author is Claude, Codex or Owner, and dates are YYYY-MM-DD.")
+    if not re.fullmatch(AUTHOR, str(data["author"])) or not all(valid_date(data[key]) for key in ("date", "checked") if data.get(key)):
+        die("Entry refused: author is one capitalised word, such as Claude, Codex, Copilot or Owner, and dates are YYYY-MM-DD.")
     if any(UNFIT.search(item) for item in [*as_list(data.get("domain")), *data["topics"], *data["projects"]]):
         die(f"Entry refused: a domain, topic or project name {UNFIT_TEXT}")
     if re.search(f"[{CONTROL}]", " ".join(data["title"].split())):
@@ -1216,7 +1223,7 @@ def main():
     sub.add_argument("--section", action="append")
     sub.add_argument("--chars", type=int, default=3600)
     sub = command("add", add, "append one brief from stdin: What happened, What to do next time, Evidence")
-    sub.add_argument("--author", choices=("Claude", "Codex", "Owner"), required=True)
+    sub.add_argument("--author", type=author, metavar="NAME", required=True, help="Claude, Codex, Copilot, another product in one capitalised word, or Owner")
     sub.add_argument("--project", required=True)
     sub.add_argument("--type", choices=TYPES, default="Lesson")
     sub.add_argument("--date", default="")

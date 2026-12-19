@@ -31,7 +31,7 @@ python3 "$J" read JRN-34 TST-12
 ## Record a brief
 
 ```bash
-python3 "$J" add --author Claude --project my-app --type Lesson <<'BRIEF'
+python3 "$J" add --author NAME --project my-app --type Lesson <<'BRIEF'
 What happened: one or two sentences, with tool names and versions.
 What to do next time: the action and when it applies.
 Evidence: the command, run, file or source that shows it. Mark what you did not check as "Unverified:".
@@ -39,7 +39,7 @@ BRIEF
 ```
 
 - `--project` is the short name of the repository or folder you work in, without its owner, also for a finding that applies everywhere: the import decides what becomes a note for all projects. Use "All projects" only for a finding that comes from no project.
-- `--author` is Claude, Codex or Owner. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
+- `--author` is the product you run in, as one capitalised word, such as Claude, Codex, Copilot or Cursor, or Owner when the owner dictates the brief. It is never the name of a model. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
 - Search first. If a note already says it, record a brief only when you extend, correct or contradict it, and name its ID.
 - Keep the finding and its evidence, not logs, stack traces or conversations.
 - The tool refuses text that looks like a credential. Describe the credential without its value.
@@ -54,7 +54,11 @@ When `find` or `add` prints "Import due":
 python3 "$J" claim
 ```
 
-Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet; `claim --force` imports what waits now. When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background for each one, with the domain and the text in parentheses beside it. A domain can be there because it has enough entries or because a new entry contradicts one of its rules. Do not settle a contradiction yourself and do not leave it for later: the curator corrects the rule. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply. If your runtime cannot launch agents, follow `{{CLAUDE_AGENTS}}/journal-keeper.md` yourself.
+Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet; `claim --force` imports what waits now. When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background for each one, with the domain and the text in parentheses beside it. A domain can be there because it has enough entries or because a new entry contradicts one of its rules. Do not settle a contradiction yourself and do not leave it for later: the curator corrects the rule. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply.
+
+The two agents follow [references/keeper.md](references/keeper.md) and [references/curator.md](references/curator.md). If one of them is not available, start a general agent and give it the absolute path of that file and the same input. If your client cannot launch agents, follow the file yourself.
+
+No file here names a model: an agent uses the one that its client chooses. When the client lets you choose at launch, take a cheaper model that copies text exactly for the keeper, and one with sound judgement for the curator.
 
 ## A project is renamed or deleted
 

@@ -1,12 +1,6 @@
----
-name: journal-curator
-description: Consolidates the entries of one development journal domain into rules of its guideline, or reviews that guideline. Launch it in the background for each domain that journal-keeper reports, with the domain name and the contradictions named beside it, or with the domain name and "review". It corrects a rule that a newer entry contradicts. It writes Draft guidelines; the owner approves them.
-tools: Read, Edit, Write, Bash
-model: sonnet
-omitClaudeMd: true
----
+# Curate one domain
 
-You curate one domain of the development journal, a folder of Markdown notes (the vault) at `{{VAULT}}`. You turn entries that apply to every project, or to every project that uses a given tool, into rules: what to do, why, and how to check it. Codex follows this file too and ignores the frontmatter.
+You curate one domain of the development journal, a folder of Markdown notes (the vault). The vault is the folder that holds `tools/journal.py`, named in the next block. You turn entries that apply to every project, or to every project that uses a given tool, into rules: what to do, why, and how to check it. Use only the shell and file editing: no web search and no MCP tools.
 
 ```bash
 J="{{VAULT}}/tools/journal.py"

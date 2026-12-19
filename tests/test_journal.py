@@ -117,22 +117,29 @@ class JournalTest(unittest.TestCase):
         skill = self.home / ".agents/skills/journal/SKILL.md"
         skill.parent.mkdir(parents=True)
         shutil.copy(SKILL / "SKILL.md", skill)
+        shutil.copytree(SKILL / "references", skill.parent / "references")
         first = self.follow("put() {", vault)
         self.assertIn("filled in: " + str(skill), first)
         self.assertNotIn("{{", skill.read_text(encoding="utf-8"))
         self.assertIn(str(vault), (self.home / ".claude/skills/journal/SKILL.md").read_text(encoding="utf-8"))
         for name in ("journal-keeper", "journal-curator"):
-            self.assertIn(f'name = "{name}"', (self.home / f".codex/agents/{name}.toml").read_text(encoding="utf-8"))
+            procedure = skill.parent / f"references/{name[8:]}.md"
+            self.assertIn(f'J="{vault}/tools/journal.py"', procedure.read_text(encoding="utf-8"))
+            for path in (f".claude/agents/{name}.md", f".codex/agents/{name}.toml", f".copilot/agents/{name}.agent.md"):
+                text = (self.home / path).read_text(encoding="utf-8")
+                self.assertRegex(text, f'(?m)^name(: | = "){name}"?$')
+                self.assertIn(f"Read {procedure} and follow it", text)
+                self.assertNotRegex(text, r"(?m)^model\b(?!: inherit$)")
         (self.home / ".claude/agents/journal-keeper.md").write_text("mine", encoding="utf-8")
         self.assertIn("EXISTS, not changed: ", self.follow("put() {", vault))
         self.assertEqual("mine", (self.home / ".claude/agents/journal-keeper.md").read_text(encoding="utf-8"))
         own = self.home / ".claude/CLAUDE.md"
         own.write_text("# My rules\n\nNo line break at the end.", encoding="utf-8")
-        self.assertEqual(2, self.follow("section() {", vault).count("added to: "))
+        self.assertEqual(3, self.follow("section() {", vault).count("added to: "))
         section = (vault / "setup/instructions.md").read_text(encoding="utf-8")
         self.assertEqual("# My rules\n\nNo line break at the end.\n\n" + section, own.read_text(encoding="utf-8"))
         self.assertEqual(section, (self.home / ".codex/AGENTS.md").read_text(encoding="utf-8"))
-        self.assertEqual(2, self.follow("section() {", vault).count("EXISTS, not changed: "))
+        self.assertEqual(3, self.follow("section() {", vault).count("EXISTS, not changed: "))
         self.assertEqual(1, own.read_text(encoding="utf-8").count("## Development journal"))
         self.follow('rm -r "${VAULT:?}/setup"', vault)
         # An update repeats step 4: the user's own table of domains stays.
@@ -217,7 +224,7 @@ class JournalTest(unittest.TestCase):
 
     def test_new_refuses_bad_input_without_writing(self):
         before = self.tree()
-        for fields in (dict(topics="testing"), dict(date="2026-12-18\nstatus: Consolidated"), dict(author="Nobody"),
+        for fields in (dict(topics="testing"), dict(date="2026-12-18\nstatus: Consolidated"), dict(author="nobody"),
                        dict(projects=["owner/repo"]), dict(title=3), dict(related=["JRN-99"]), dict(projects=["MY-APP"])):
             result = self.create(**fields)
             self.assertEqual(2, result.returncode, fields)
@@ -570,6 +577,21 @@ class JournalTest(unittest.TestCase):
         self.follow("<<'FILL'", self.vault)
         self.follow("put() {", self.vault, HOME=str(self.home / "other"))
         self.assertIn("my-own", own.read_text(encoding="utf-8"))
+
+    def test_no_file_of_the_skill_names_a_model(self):
+        names = re.compile(r"(?im)\b(sonnet|opus|haiku|fable|gpt-?\d|gemini-?\d|grok-?\d|claude-\w+-\d)|(?:^|\\n)model\w*\s*[:=](?!\s*inherit)")
+        for planted in ("model: sonnet", 'model = "gpt-5"', "model: other-name"):
+            self.assertTrue(names.search(planted), planted)
+        for path in (path for path in SKILL.rglob("*") if path.suffix in (".md", ".py")):
+            self.assertIsNone(names.search(path.read_text(encoding="utf-8")), path)
+
+    def test_any_product_can_sign_a_brief(self):
+        for name in ("Copilot", "Cursor", "Owner"):
+            self.assertEqual(0, self.run_tool("add", "--author", name, "--project", "my-app", text=BODY).returncode, name)
+        self.assertIn("briefs waiting: 3", self.run_tool("stats").stdout)
+        self.assertEqual(0, self.create(author="Copilot", briefs=["## Brief 2026-12-18T08:00Z Copilot zebra-tool\nBody"]).returncode)
+        for name in ("copilot", "GitHub Copilot", "All", ""):
+            self.assertNotEqual(0, self.run_tool("add", "--author", name, "--project", "my-app", text=BODY).returncode, name)
 
     def test_every_file_names_the_same_release(self):
         version = subprocess.run([sys.executable, str(TOOL), "--version"], capture_output=True, text=True).stdout.split()[1]

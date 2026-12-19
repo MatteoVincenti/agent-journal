@@ -11,7 +11,8 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 
 - One folder of notes outside your repositories. You can open it with Obsidian or any editor; [Obsidian or Notion?](docs/obsidian-or-notion.md) explains when each is worth it.
 - One Python script, standard library only. No server, no database file, no embeddings.
-- One skill that Claude Code and Codex both read, and two agents: the keeper imports notes, the curator proposes rules.
+- One skill in the open [Agent Skills](https://agentskills.io/specification) format, with ready agent files for Claude Code, Codex and GitHub Copilot CLI. Other clients can follow the same procedures without them.
+- Two agents: the keeper imports notes, the curator proposes rules. No file names a model, so each client uses its own.
 
 ## Set it up with your agent
 
@@ -21,7 +22,7 @@ Install the skill:
 npx skills add MatteoVincenti/agent-journal@v1.0.1 -g -a claude-code -a codex
 ```
 
-The tag after `@` is a [release](https://github.com/MatteoVincenti/agent-journal/releases). Always install a release: `main` can hold changes that are not published yet.
+GitHub Copilot CLI reads the same folder, `~/.agents/skills`, so it needs no option of its own. The tag after `@` is a [release](https://github.com/MatteoVincenti/agent-journal/releases). Always install a release: `main` can hold changes that are not published yet.
 
 Then give your agent this prompt:
 
@@ -60,7 +61,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | `skills/journal/SKILL.md` | The skill |
 | `skills/journal/journal.py` | The tool |
 | `skills/journal/SCHEMA.md` | The shape of the notes |
-| `skills/journal/journal-keeper.md`, `journal-curator.md` | The two agents |
+| `skills/journal/references/keeper.md`, `curator.md` | The procedures of the two agents |
 | `skills/journal/instructions.md` | The lines for your global instruction file |
 | `docs/obsidian-or-notion.md` | When to open the journal with Obsidian, when to use Notion, and the limits of its Free plan |
 | `tests/` | Tests on an invented journal |

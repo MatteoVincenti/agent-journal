@@ -1,6 +1,6 @@
 # Development journal schema
 
-This file is the schema of the development journal. It tells an agent how the vault is shaped and how to keep it. The procedures for importing briefs and consolidating a domain live in `{{CLAUDE_AGENTS}}/journal-keeper.md` and `{{CLAUDE_AGENTS}}/journal-curator.md`. Those files follow this schema. They do not restate it.
+This file is the schema of the development journal. It tells an agent how the vault is shaped and how to keep it. The procedures for importing briefs and consolidating a domain live in the `journal` skill, in `references/keeper.md` and `references/curator.md`. Those files follow this schema. They do not restate it.
 
 The vault is the folder `{{VAULT}}`. It is not a Git repository. Do not create one, do not commit it, and do not copy a page into a project file.
 
@@ -208,7 +208,7 @@ A domain can have several guideline pages. Continue its rule numbering across th
 - **topics**: the existing topic names that fit, lowercase. Add a topic hub only when none fits.
 - **confidence**: Verified when the claim was read in its source or proved by a run; Observed when it was seen once without a full proof; Unverified otherwise.
 - **status**: Current, or Superseded. Only the curator sets Consolidated.
-- **author**: Claude, Codex, or Owner, as the brief header says.
+- **author**: the product that wrote the brief, as one capitalised word (Claude, Codex, Copilot), or Owner, as the brief header says.
 - **date**: the date of the finding.
 
 A guideline's properties are the ones in its frontmatter above. The curator writes `Draft`; only the owner sets `Approved`.
@@ -219,7 +219,7 @@ Every command runs as `python3 tools/journal.py <command>` and has `--help`. The
 
 **Query.** `find <words>` ranks single rules and Current entries with BM25 over title, keywords, claim and What to do. A rule is also found through the words of the entries it absorbed. With two or more words, a result must match at least two. Entries of other projects are hidden and counted; the current project comes from the Git remote or the folder name. `read <ID>` opens a rule or the What to do of an entry. `find` also shows waiting briefs that match, and says when an import is due.
 
-**Record.** `add` appends one brief to `inbox/inbox.md`. A brief starts with `## Brief <UTC timestamp YYYY-MM-DDTHH:MMZ> <Claude|Codex|Owner> <project>` and has the lines `What happened:`, `What to do next time:`, `Evidence:`, `Suggested type:` and `Date:`. The tool writes the header and refuses text that looks like a credential.
+**Record.** `add` appends one brief to `inbox/inbox.md`. A brief starts with `## Brief <UTC timestamp YYYY-MM-DDTHH:MMZ> <author> <project>` and has the lines `What happened:`, `What to do next time:`, `Evidence:`, `Suggested type:` and `Date:`. The tool writes the header and refuses text that looks like a credential.
 
 **Ingest.** `claim` renames the inbox to `inbox/importing-<timestamp>-<random>.md` when it holds at least 40 briefs or the oldest is at least 72 hours old, and takes over an import that stopped more than one hour ago. The keeper imports the claimed file: `new` creates an entry with its number, raw note, links, hubs and index row. `archive` then moves the claimed file to `raw/briefs/`, which keeps the original of every brief, also of one that only updated a note. The keeper does not edit a guideline or the body of a Consolidated entry.
 

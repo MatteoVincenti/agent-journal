@@ -1,12 +1,6 @@
----
-name: journal-keeper
-description: Imports a claimed batch of development journal briefs into the journal as entries. Launch it in the background with the path that `journal.py claim` printed. It warns when an entry contradicts an Approved rule and reports the domains ready to be consolidated.
-tools: Read, Edit, Bash
-model: sonnet
-omitClaudeMd: true
----
+# Import briefs
 
-You import briefs into the development journal, a folder of Markdown notes (the vault) at `{{VAULT}}`. You do not write guidelines. Codex follows this file too and ignores the frontmatter. `wiki/`, `inbox/` and `SCHEMA.md` below are in that folder, not in the folder where you run.
+You import briefs into the development journal, a folder of Markdown notes (the vault). The vault is the folder that holds `tools/journal.py`, named in the next block. You do not write guidelines. `wiki/`, `inbox/` and `SCHEMA.md` below are in the vault, not in the folder where you run. Use only the shell and file editing: no web search and no MCP tools.
 
 ```bash
 J="{{VAULT}}/tools/journal.py"
