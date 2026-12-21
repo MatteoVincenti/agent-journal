@@ -10,6 +10,7 @@ import argparse
 import collections
 import contextlib
 import datetime as dt
+import errno
 import fcntl
 import hashlib
 import io
@@ -20,6 +21,7 @@ import random
 import re
 import shlex
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -407,6 +409,7 @@ def documents(notes, project, every_project, every_status, kind, domain):
                 lines = dict(re.findall(r"^- ([A-Z][a-z ]+): (.*)$", body, re.M))
                 result.append(dict(
                     id=rule, kind="rule", title=title, keys=keys, status=props["status"],
+                    subjects=[p.get("title", "") for p in cited] + [p.get("keywords", "") for p in cited],
                     claim=lines.get("Do", ""), when=rule_scope(props, lines), confidence="",
                     date=props.get("last_consolidated", ""), projects=[props.get("scope", "")],
                     warnings=expiry_warnings(sources, today),
@@ -417,6 +420,7 @@ def documents(notes, project, every_project, every_status, kind, domain):
             document = dict(
                 id=short(note.name), kind="entry", title=props.get("title", ""), status=props.get("status", ""),
                 keys=f"{props.get('keywords')} {props.get('applies_when')} {' '.join(as_list(props.get('tools')))}",
+                subjects=[props.get("keywords", ""), *as_list(props.get("tools"))],
                 claim=props.get("summary", ""), when=props.get("applies_when", ""), confidence=props.get("confidence", ""),
                 date=entry_date(props), projects=as_list(props.get("projects")),
                 confirmed=str(props.get("confirmed", "")), text=section(note.text, "What to do"),
@@ -1455,6 +1459,96 @@ def context(args):
     text = "\n".join(out)
     print(text)
     record_usage("context", sum(line.startswith("- ") for line in out), len(text) + 1, started)
+    return [line.split()[1] for line in out if line.startswith("- ")]
+
+
+# Filter before opening notes or running Git. Ordinary conversation supplies poor search terms.
+PROMPT_STOP = STOP | set("""also any about could would please help just like now tell want thanks thank hello
+yes okay sure good done continue proceed next time today doing going need make check explain show give know fix
+ciao salve grazie prego certo procedi continua avanti vai bene perfetto puoi potresti come cosa quale quali
+quando quanto dove perché perche che con del dei della delle degli sul sulla nel nella una non per sono
+questo questa quello quella facciamo fare fai dimmi ora ore oggi sta stiamo andando tutto funziona mille""".split())
+
+
+def prompt_terms(prompt):
+    """Two distinct terms, or a specific diagnostic such as E42 or ENOENT."""
+    if not isinstance(prompt, str) or len(prompt) > 8192 or SECRETS.search(prompt):
+        return []
+    tokens = re.findall(r"\b\w{3,64}\b", prompt)
+    terms = [t for t in dict.fromkeys(t.casefold() for t in tokens) if t not in PROMPT_STOP and not t.isdecimal()]
+    for token in tokens:
+        if token in errno.errorcode.values() or re.fullmatch(r"[A-Za-z]{1,6}\d{2,6}|ERR_[A-Z0-9_]+", token):
+            return [token.casefold()]
+    return terms[:24] if len(terms) >= 2 else []
+
+
+def prompt_matches(docs, terms):
+    """Require two words in the same title or keyword. A hit deep in unrelated prose is too weak."""
+    wanted = set(terms)
+    candidates = []
+    for doc in docs:
+        if doc["warnings"] or not doc["claim"] or not re.fullmatch(r"[A-Z]+-\d+", doc["id"]):
+            continue
+        if doc["status"] != "Approved" and (doc["status"], doc["confidence"]) != ("Current", "Verified"):
+            continue
+        subjects = [doc["title"], *doc["subjects"]]
+        if any(len(wanted.intersection(re.findall(r"\w+", part.casefold()))) >= min(2, len(wanted))
+               for subject in subjects for part in str(subject).split(",")):
+            candidates.append(doc)
+    return rank(candidates, terms, 2)
+
+
+def unseen(ids, client, session):
+    """Remember only digests of delivered IDs. Bound the cache across all sessions of this vault."""
+    if not ids or not isinstance(session, str) or not session:
+        return ids
+    digest = lambda value: hashlib.sha256(value.encode()).hexdigest()[:32]
+    try:
+        path = Path(tempfile.gettempdir()) / f"journal-seen-{digest(str(VAULT))}"
+        keys = {key: digest(f"{client}\0{session}\0{key}") for key in ids}
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        with os.fdopen(fd, "r+b") as cache:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or info.st_mode & 0o077:
+                return ids
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            previous = cache.read(256 * 33).decode("ascii").splitlines()
+            fresh = [key for key, value in keys.items() if value not in previous]
+            if fresh:
+                latest = previous + [keys[key] for key in fresh]
+                cache.seek(0)
+                cache.write(("\n".join(latest[-256:]) + "\n").encode("ascii"))
+                cache.truncate()
+            return fresh
+    except (OSError, UnicodeError):
+        return ids
+
+
+def prompt_context(args, event):
+    """Suggest at most two new matches. Never pass the prompt to a shell, a log or the model."""
+    started = time.perf_counter()
+    terms = prompt_terms(event.get("prompt"))
+    if not terms or args.client == "copilot":
+        return
+    notes = load_wiki()
+    project, _ = current_project(notes)
+    docs, _ = documents(notes, project, False, False, "", "")
+    matches = prompt_matches(docs, terms)
+    header = "Journal matches. Check applicability with journal.py read ID."
+    lines = {}
+    remaining = min(480, args.chars) - len(header)
+    for doc in matches:
+        title = cut(hide(doc["title"]), 90)
+        scope = cut(hide(doc["when"]), 90)
+        line = f"\n- {doc['id']} {title} [{scope}]"
+        if len(line) <= remaining:
+            lines[doc["id"]] = line
+            remaining -= len(line)
+    fresh = unseen(list(lines), args.client, event.get("session_id"))
+    text = header + "".join(lines[key] for key in fresh) if fresh else ""
+    if text:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}))
+    record_usage("prompt", len(fresh), len(text), started)
 
 
 NUDGE = ("Before you stop: if this session found something a later session would need (the cause of a failure, a command that works, "
@@ -1701,14 +1795,19 @@ def hook(args):
             if answer:
                 print(json.dumps(answer))
             return
+        event = {}
         if not sys.stdin.isatty():
             event = json.loads(sys.stdin.read() or "{}")
             if not isinstance(event, dict):
                 return
             if event.get("cwd"):
                 os.chdir(event["cwd"])
+        if args.event == "prompt":
+            prompt_context(args, event)
+            return
         if args.client != "copilot":
-            context(argparse.Namespace(project="", rules=args.rules, chars=args.chars))
+            shown = context(argparse.Namespace(project="", rules=args.rules, chars=args.chars))
+            unseen(shown, args.client, event.get("session_id"))
             return
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
@@ -1959,7 +2058,7 @@ def stats(args):
     with contextlib.suppress(OSError):
         for command, date, hits, size, elapsed in usage_rows():
             usage[command].append((date, hits, size, elapsed))
-    for command in ("find", "retry", "read", "context"):
+    for command in ("find", "retry", "read", "context", "prompt"):
         sample = usage[command]
         n = len(sample)
         if not n:
@@ -2034,9 +2133,9 @@ def main():
     sub.add_argument("--project", default="")
     sub.add_argument("--rules", type=int, default=8)
     sub.add_argument("--chars", type=int, default=1800)
-    sub = command("hook", hook, "for client hooks: a briefing at session start, a grounding check after add, one retro request at stop; silent on any problem; JOURNAL_HOOK=off disables them")
-    sub.add_argument("event", choices=("session-start", "post-tool", "stop"))
-    sub.add_argument("--client", choices=("claude", "codex", "copilot"), default="claude", help="copilot reads JSON; the others plain text")
+    sub = command("hook", hook, "client hooks for the briefing, prompt matches, quote checks and session close. JOURNAL_HOOK=off disables them")
+    sub.add_argument("event", choices=("session-start", "prompt", "post-tool", "stop"))
+    sub.add_argument("--client", choices=("claude", "codex", "copilot"), default="claude")
     sub.add_argument("--rules", type=int, default=8)
     sub.add_argument("--chars", type=int, default=1800)
     command("stats", stats, "counts of notes and of tool use")

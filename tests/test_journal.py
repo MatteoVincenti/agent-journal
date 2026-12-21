@@ -142,8 +142,10 @@ class JournalTest(unittest.TestCase):
             events = json.loads(text)["hooks"]
             self.assertIn(event, events)
             if event == "agentStop":
+                self.assertNotIn("userPromptSubmitted", events)
                 self.assertEqual("bash|powershell", events["postToolUse"][0].get("matcher"))
             else:
+                self.assertNotIn("matcher", events["UserPromptSubmit"][0])
                 self.assertEqual("Bash", events["PostToolUse"][0].get("matcher"))
             self.assertIn(f'python3 \\"{vault}/tools/journal.py\\" hook stop', text)
         self.assertEqual(3, self.follow("add_hooks() {", vault).count("already right: "))
@@ -515,6 +517,91 @@ class JournalTest(unittest.TestCase):
         page.write_text(page.read_text(encoding="utf-8").replace("scope: All projects", "scope: Quokka builds"),
                         encoding="utf-8")
         self.assertIn("Quokka builds", self.run_tool("context").stdout)
+
+    def test_prompt_uses_event_project_and_avoids_repeating_the_briefing_or_a_previous_match(self):
+        folder = self.home / "my-app"
+        folder.mkdir(exist_ok=True)
+        self.assertEqual(0, self.create(title="Investigate a tapir timeout", projects=["All projects"]).returncode)
+        for client in ("claude", "codex"):
+            event = {"session_id": "private-session", "cwd": str(folder)}
+            def submit(prompt):
+                return self.configured_hook(client, "UserPromptSubmit", dict(event, prompt=prompt))
+            start = self.configured_hook(client, "SessionStart", event)
+            self.assertIn("JRN-1", start)
+            self.assertIn("TST-1", start)
+            self.assertEqual("", submit("E42"))
+            self.assertEqual("", submit("wombat filter"))
+            self.assertEqual("", submit("walrus path"))
+            result = json.loads(submit("Come risolvo il timeout di tapir? private-marker"))
+            output = result["hookSpecificOutput"]
+            self.assertEqual("UserPromptSubmit", output["hookEventName"])
+            self.assertIn("JRN-4 Investigate a tapir timeout [Testing.]", output["additionalContext"])
+            self.assertNotIn("private-marker", str(result))
+            self.assertNotIn("decision", result)
+            self.assertEqual("", submit("Please investigate tapir timeout"))
+            event["session_id"] = "different-session"
+            self.assertIn("JRN-1", submit("E42"))
+            self.assertIn("TST-1", submit("wombat filter"))
+        usage = (self.vault / "tools/usage.tsv").read_text(encoding="utf-8")
+        self.assertIn("prompt: 14 calls", self.run_tool("stats").stdout)
+        for private in ("private-marker", "private-session", "tapir", "JRN-1"):
+            self.assertNotIn(private, usage)
+        cache, = self.home.glob("journal-seen-*")
+        self.assertRegex(cache.read_text(encoding="ascii"), r"\A(?:[a-f0-9]{32}\n){1,256}\Z")
+        self.assertEqual(0, cache.stat().st_mode & 0o077)
+
+    def test_prompt_skips_chitchat_secrets_and_invalid_input_before_search(self):
+        usage = self.vault / "tools/usage.tsv"
+        before = usage.read_bytes() if usage.exists() else b""
+        for prompt in ("", "ciao", "Sì, grazie mille!", "ok procedi", "Come stiamo andando?", "What time is it?",
+                       "2+2?", "quokka", "quokka quokka", "E42 token=abcdef1234567890", "E42" * 3000, None, ["E42"]):
+            result = self.hook("prompt", text=json.dumps({"prompt": prompt}))
+            self.assertEqual((0, "", ""), (result.returncode, result.stdout, result.stderr), str(prompt)[:40])
+        for raw in ("{", "[]", "{}", '{"prompt":"E42","cwd":"/missing-folder"}'):
+            self.assertEqual("", self.hook("prompt", text=raw).stdout)
+        prompt = json.dumps({"prompt": "wombat filter"})
+        self.assertEqual("", self.hook("prompt", text=prompt, JOURNAL_HOOK="off").stdout)
+        self.assertEqual("", self.hook("prompt", "--client", "copilot", text=prompt).stdout)
+        self.assertEqual(before, usage.read_bytes() if usage.exists() else b"")
+
+    def test_prompt_filters_drafts_suspended_rules_unverified_entries_and_weak_matches(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        original = page.read_text(encoding="utf-8")
+        def submit(prompt):
+            return self.hook("prompt", text=json.dumps({"prompt": prompt})).stdout
+        page.write_text(original.replace("status: Approved", "status: Draft"), encoding="utf-8")
+        self.assertEqual("", submit("wombat filter"))
+        page.write_text(original, encoding="utf-8")
+        source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        source.write_text(source.read_text(encoding="utf-8").replace("type: entry", "type: entry\nvalid_until: invalid"),
+                          encoding="utf-8")
+        self.assertEqual("", submit("wombat filter"))
+        for tag, fields in (("expired", {"valid_until": "2000-01-01"}), ("unverified", {"confidence": "Unverified"}),
+                            ("observed", {"confidence": "Observed"}), ("incidental", {"summary": "wombat filter"})):
+            subject = "Incidental hit" if tag == "incidental" else f"wombat filter {tag}"
+            self.assertEqual(0, self.create(title=subject, projects=["All projects"], **fields).returncode)
+        self.run_tool("add", "--author", "Owner", "--project", "All projects", text=BODY + " wombat filter")
+        self.assertEqual("", submit("wombat filter"))
+        self.assertIn("Incidental hit", self.run_tool("find", "wombat", "filter").stdout)
+
+    def test_prompt_budget_and_temporary_cache_failure(self):
+        for i in range(3):
+            self.assertEqual(0, self.create(title=f"Rebuild otter images {i}", applies_when="x" * 300,
+                                            projects=["All projects"]).returncode)
+        event = json.dumps({"prompt": "rebuild otter images", "session_id": "budget-test"})
+        self.assertEqual("", self.hook("prompt", "--chars", "30", text=event).stdout)
+        with tempfile.TemporaryDirectory(dir=self.home) as directory:
+            result = self.hook("prompt", text=event, TMPDIR=directory)
+            content = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+            self.assertEqual(2, content.count("JRN-"))
+            self.assertLessEqual(len(content), 480)
+            self.assertEqual("", self.hook("prompt", text=event, TMPDIR=directory).stdout)
+            cache, = Path(directory).glob("journal-seen-*")
+            cache.unlink()
+            cache.symlink_to(self.inbox)
+            before = self.inbox.read_bytes()
+            self.assertIn("JRN-", self.hook("prompt", text=event, TMPDIR=directory).stdout)
+            self.assertEqual(before, self.inbox.read_bytes())
 
     def test_context_reserves_space_for_a_recent_project_entry(self):
         page = self.vault / "wiki/guidelines/Guideline — Testing.md"
@@ -1253,7 +1340,7 @@ class JournalTest(unittest.TestCase):
             for name in (".claude/CLAUDE.md", ".codex/AGENTS.md", ".copilot/copilot-instructions.md"):
                 self.assertEqual(1, (home / name).read_text(encoding="utf-8").count("## Development journal"))
             for name in (".claude/settings.json", ".codex/hooks.json", ".copilot/hooks/journal.json"):
-                self.assertEqual(3, (home / name).read_text(encoding="utf-8").count(str(script)))
+                self.assertEqual(3 if name.startswith(".copilot") else 4, (home / name).read_text(encoding="utf-8").count(str(script)))
             self.assertEqual(pending, self.inbox.read_bytes())
 
     def test_update_from_a_clone_preserves_custom_files_and_pending_briefs(self):

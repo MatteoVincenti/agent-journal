@@ -18,6 +18,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
+- Codex and Claude Code can look up a question locally with `UserPromptSubmit`. The hook skips casual replies and suggests at most two new matches within 480 characters. `stats` reports the number of searches and the size of the extra context.
 - `review` reports quote checks, missing results, applications of advice and entries to recheck for the selected project. It counts each receipt once, separates older briefs without IDs and shows anonymous search and retry totals across the vault. Use `--json`, `--project` or `--tool "NAME=VERSION"` without writing to the journal.
 - Entries can set an inclusive `valid_until` date. The briefing skips expired entries and rules that cite them. `find` and `read` warn about expired or malformed dates. The keeper sends suspended rules to the curator for review.
 - The skill now calls for one `add` per shell tool call so the hook can identify the brief unambiguously.
