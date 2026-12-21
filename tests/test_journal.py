@@ -599,6 +599,52 @@ class JournalTest(unittest.TestCase):
         post(0)
         self.assertIn("Grounding: 1 of 1", self.inbox.read_text(encoding="utf-8"))
 
+    def test_copilot_waits_for_buffered_results_and_skips_an_incomplete_log(self):
+        session = "demo-session"
+        log = self.vault / "session-state" / session / "events.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text(json.dumps({"type": "session.start", "data": {"sessionId": session}}) + "\n", encoding="utf-8")
+        command = "python3 journal.py add --author Copilot --project my-app"
+        receipt = self.run_tool("add", "--author", "Copilot", "--project", "my-app",
+                                text=BODY + " `actual result` and `missing item`").stdout
+        event = {"sessionId": session, "timestamp": 1234, "toolName": "bash", "toolArgs": {"command": command},
+                 "toolResult": {"resultType": "success", "textResultForLlm": receipt}}
+        def append(*records):
+            with log.open("a", encoding="utf-8") as f:
+                for record in records:
+                    f.write(json.dumps(record) + "\n")
+        def start(data, name="postToolUse"):
+            return {"type": "hook.start", "data": {"hookType": name, "input": data}}
+        def complete(text):
+            return {"type": "tool.execution_complete", "data": {"success": True, "result": {"content": text}}}
+        def post():
+            return self.hook("post-tool", "--client", "copilot", text=json.dumps(event), COPILOT_HOME=str(self.vault))
+        append(start({**event, "timestamp": 1233}), start({**event, "toolResult": {"textResultForLlm": "other output"}}))
+        self.assertEqual(0, post().returncode)
+        self.assertNotIn("Grounding:", self.inbox.read_text(encoding="utf-8"))
+        logged = {**event, "toolResult": {**event["toolResult"], "sessionLog": receipt, "toolTelemetry": {}}}
+        timer = threading.Timer(0.25, append, args=(complete("actual result"), start(logged)))
+        timer.start()
+        try:
+            self.assertEqual(0, post().returncode)
+        finally:
+            timer.join()
+        self.assertIn("Grounding: 1 of 2", self.inbox.read_text(encoding="utf-8"))
+        stop = {"sessionId": session, "timestamp": 1235, "transcriptPath": str(log)}
+        timer = threading.Timer(0.25, append, args=(complete(receipt), start(stop, "agentStop")))
+        timer.start()
+        try:
+            result = self.hook("stop", "--client", "copilot", text=json.dumps(stop), JOURNAL_RETRO_LINES="1")
+        finally:
+            timer.join()
+        self.assertEqual("", result.stdout)
+        stop["sessionId"] = "new-session"
+        # A session with a real result but no add should still get the reminder.
+        log.write_text("", encoding="utf-8")
+        append(complete("ordinary result"), start(stop, "agentStop"))
+        result = self.hook("stop", "--client", "copilot", text=json.dumps(stop), JOURNAL_RETRO_LINES="1")
+        self.assertIn("block", result.stdout)
+
     def test_usage_counts_pending_hits_and_explicit_retries_without_query_text(self):
         usage = self.vault / "tools/usage.tsv"
         usage.write_text("2026-01-01\tfind\t0\t17\npartial\tfind\tx\t9\n", encoding="utf-8")

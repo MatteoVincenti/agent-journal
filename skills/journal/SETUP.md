@@ -346,7 +346,9 @@ From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and th
 
 `journal.py` keeps notes and usage counts in the journal folder. It runs `git` in the current folder to recognise the project. `projects --refresh` also runs `gh`, which asks GitHub for the current name of a repository. Nothing else uses the network. The variable `JOURNAL_VAULT` points the tool to another journal.
 
-The post-tool and stop hooks read the session transcript locally. The [Copilot CLI post-tool event](https://docs.github.com/en/copilot/reference/hooks-reference) can omit the transcript path. After a successful `add`, the hook then checks [`session-state/<sessionId>/events.jsonl`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state) under `COPILOT_HOME` or `~/.copilot`. It skips a missing log, a link or a mismatched session header. The stop hook creates an empty marker in the system temporary directory to avoid asking twice.
+The post-tool and stop hooks read the session transcript locally. The [Copilot CLI post-tool event](https://docs.github.com/en/copilot/reference/hooks-reference) can omit the transcript path. After a successful `add`, the hook then checks [`session-state/<sessionId>/events.jsonl`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state) under `COPILOT_HOME` or `~/.copilot`. It skips a missing log, a link or a mismatched session header.
+
+Copilot CLI can start a hook while earlier results still wait to be written. Before counting a quote as missing or prompting the agent, the hook waits up to one second for its matching event in the log. If the event never appears, the hook stays silent. The stop hook creates an empty marker in the system temporary directory to avoid asking twice.
 
 ## Remove it
 

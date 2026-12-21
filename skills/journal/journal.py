@@ -1450,13 +1450,43 @@ def tool_results(row):
             yield from outputs(data.get("result"))
 
 
-def transcript_rows(path):
+def current_copilot_hook(row, event, receipt):
+    """The logged tool result includes extra telemetry absent from the command's input."""
+    if not isinstance(row, dict) or row.get("type") != "hook.start":
+        return False
+    data = row.get("data") or {}
+    seen = data.get("input") or {}
+    if seen.get("sessionId") != event["sessionId"] or seen.get("timestamp") != event["timestamp"]:
+        return False
+    if receipt:
+        return data.get("hookType") == "postToolUse" and add_receipt(seen) == receipt
+    return data.get("hookType") == "agentStop"
+
+
+def transcript_rows(path, event, receipt=None):
+    """Copilot can dispatch a hook before it flushes earlier results to events.jsonl."""
+    wait = path.name == "events.jsonl" and event.get("sessionId") and event.get("timestamp") is not None
+    deadline = time.monotonic() + 1
     with open(path, encoding="utf-8", errors="replace") as stream:
-        for line in stream:
+        partial = ""
+        while True:
+            line = partial + stream.readline()
+            if wait and not line.endswith("\n"):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("The session log has not reached this hook.")
+                partial = line
+                time.sleep(0.025)
+                continue
+            if not line:
+                return
+            partial = ""
             try:
-                yield json.loads(line)
+                row = json.loads(line)
             except ValueError:
-                yield None
+                row = None
+            if wait and current_copilot_hook(row, event, receipt):
+                return
+            yield row
 
 
 def nudge(event):
@@ -1472,7 +1502,7 @@ def nudge(event):
     if marker.exists():
         return None
     count = 0
-    for row in transcript_rows(transcript):
+    for row in transcript_rows(transcript, event):
         count += 1
         if any(ADDED.search(line) for text in tool_results(row) if "Added." in text
                for line in outputs(shell_result(text))):
@@ -1553,7 +1583,7 @@ def ground(event, client):
     evidence = re.split(r"(?m)^(?:Applied|Suggested type|Date|Model|Brief ID):", evidence, maxsplit=1)[0]
     items = list(dict.fromkeys(a or b for a, b in re.findall(r"`([^`\n]{6,200})`|\"([^\"\n]{6,200})\"", evidence)))
     missing = list(items)
-    for row in transcript_rows(transcript):
+    for row in transcript_rows(transcript, event, receipt):
         for text in tool_results(row):
             if receipt in text or "Evidence:" in text or "What to do next time:" in text:
                 continue
