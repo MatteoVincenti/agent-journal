@@ -1232,6 +1232,30 @@ class JournalTest(unittest.TestCase):
         self.run_tool("links", "--write")
         self.assertIn("- Domain: [[Domain — Testing]]", page.read_text(encoding="utf-8"))
 
+    def test_reinstalling_the_skill_restores_the_vault_path_without_claiming_briefs(self):
+        home = self.home / "standard update"
+        skill = home / ".agents/skills/journal"
+        env = dict(HOME=str(home), SRC=str(skill))
+        self.assertEqual(0, self.run_tool("add", "--author", "Owner", "--project", "existing", text=BODY).returncode)
+        pending = self.inbox.read_bytes()
+        script = self.vault / "tools/journal.py"
+        for _ in range(2):
+            # npx replaces the distributed templates, even when the version has not changed.
+            shutil.copytree(SKILL, skill, dirs_exist_ok=True)
+            self.assertIn("{{VAULT}}", (skill / "SKILL.md").read_text(encoding="utf-8"))
+            self.follow("<<'FILL'", self.vault, **env)
+            self.follow("put() {", self.vault, **env)
+            self.follow("section() {", self.vault, **env)
+            self.follow("add_hooks() {", self.vault, **env)
+            self.follow('rm -r "${VAULT:?}/setup"', self.vault, **env)
+            for name in ("SKILL.md", "references/keeper.md", "references/curator.md"):
+                self.assertIn(f'J="{script}"', (skill / name).read_text(encoding="utf-8"))
+            for name in (".claude/CLAUDE.md", ".codex/AGENTS.md", ".copilot/copilot-instructions.md"):
+                self.assertEqual(1, (home / name).read_text(encoding="utf-8").count("## Development journal"))
+            for name in (".claude/settings.json", ".codex/hooks.json", ".copilot/hooks/journal.json"):
+                self.assertEqual(3, (home / name).read_text(encoding="utf-8").count(str(script)))
+            self.assertEqual(pending, self.inbox.read_bytes())
+
     def test_update_from_a_clone_preserves_custom_files_and_pending_briefs(self):
         home = self.home / "existing installation"
         skill = home / ".agents/skills/journal"

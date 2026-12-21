@@ -56,9 +56,9 @@ This is a supervised conversion. There is no automatic conversion for arbitrary 
 
 ## Step 2. Get the files
 
-For a first installation with `npx skills add`, use `~/.agents/skills/journal`. For an update, always use a separate clone. Running the installer over an existing skill can replace the configured files and erase local edits before you compare them.
+For both installation and updates, use `~/.agents/skills/journal` after `npx skills add`. The installer replaces the distributed files in this folder on each update. Steps 4 and 5 put the vault path back into the skill and the two procedures. Keep notes and journal settings in the vault.
 
-To get a clean copy, run `git clone --depth 1 --branch v1.1.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide (`agent-journal/skills/journal` in the clone) and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
+If you prefer Git, run `git clone --depth 1 --branch v1.1.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
 
 ```bash
 SRC="/absolute/path/of/the/folder/with/this/guide"
@@ -336,15 +336,15 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 ## Update it
 
-1. Use the existing vault path and client choices. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Compare the version with the [published releases](https://github.com/MatteoVincenti/agent-journal/releases) and read what changed. Stop if the target is already installed. Confirm any downgrade with the owner.
-2. Use a separate clone of the target tag as in step 2. Read its guide and the files it lists. Set `SRC` to the clone's `skills/journal` and keep `VAULT` unchanged. Skip the global installer, step 3 and the demo in step 6. The demo would claim pending briefs.
-3. Run step 4 to prepare files in `$VAULT/setup`. Compare `$SRC/journal.py` with `$VAULT/tools/journal.py` and the prepared files with their destinations in step 5. Show the differences before replacing anything. Preserve local changes, including the domain table in `SCHEMA.md`, the skill, both procedures, agent profiles, instructions and unrelated hooks.
-4. After approval, update the vault's script and follow step 5 for the selected clients. Resolve each `EXISTS` or `MERGE` using the agreed changes. If a previous install also left copies of `SETUP.md`, `journal.py`, `SCHEMA.md` or `instructions.md` in the skill folder, compare those with the clone and update them after approval. Keep the configured skill and procedures pointed at the vault's script.
-5. Verify the installed version and run `python3 "$VAULT/tools/journal.py" check`. Check the skill paths, client profiles and any enabled hooks. Report what changed. Once verification passes, remove the working folder with the last block of step 5 and clean up the temporary clone.
+1. Recover `VAULT` and the selected clients from the existing global instructions. A freshly installed skill still contains `{{VAULT}}`. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Skip step 3 and the demo in step 6. The demo would claim pending briefs.
+2. Use the target release already downloaded with `npx` or Git. If you still need it, choose a [published tag](https://github.com/MatteoVincenti/agent-journal/releases) with the owner and run the README install command with that tag. Set `SRC` as in [Get the files](#step-2-get-the-files). Read the new guide and the files it lists. Compare `python3 "$SRC/journal.py" --version` with the vault version. Confirm any downgrade with the owner.
+3. Run step 4 even if the versions match. The installer may have restored the placeholders. Compare `$SRC/journal.py` with `$VAULT/tools/journal.py` and the prepared files in `$VAULT/setup` with their destinations in step 5. Show the differences and get approval for replacements.
+4. If the script changed, copy it with `cp "$SRC/journal.py" "$VAULT/tools/journal.py"`. Follow step 5 for the selected clients. Resolve each `EXISTS` or `MERGE` with the agreed changes. Keep the vault's domain table, notes and pending briefs. Preserve unrelated instructions and hooks.
+5. Verify that `SKILL.md` and both files in `references/` name `$VAULT/tools/journal.py`, the client profiles point to the installed procedures and any enabled hooks use the vault script. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Report the installed version and results. Remove the working folder with the last block of step 5 and any temporary clone once verification passes.
 
 From 1.1 to the next release: step 5 prints `EXISTS` for the agent files, which no longer list tools so that the keeper and the curator can use web search and MCP tools, and for the section in the global instruction files, which is now a short core. Show the user each difference and replace after a yes. The hooks are new: offer them as step 5 says. Entries and briefs stay valid. `confirmed`, `models`, `valid_until` and `Grounding:` lines are optional. No migration or backfill is required.
 
-From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and the agent files become short pointers without a model. Step 5 prints `EXISTS` for the old ones: replace them after the user agrees, and first move the user's own changes into the files in `references`. Entries and briefs stay valid.
+From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and the agent files become short pointers without a model. Step 5 prints `EXISTS` for the old profiles. Replace them after the user agrees. Entries and briefs stay valid.
 
 ## What the tool touches
 
