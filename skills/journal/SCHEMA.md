@@ -230,7 +230,14 @@ Every command runs as `python3 tools/journal.py <command>` and has `--help`. The
 
 **Query.** `find <words>` ranks single rules and Current entries with BM25 over title, keywords, claim and What to do. A rule is also found through the words of the entries it absorbed. With two or more words, a result must match at least two. Notes that match every word, or a synonym of it, come first; when there are any, partial matches are left out, and otherwise they are marked "partial: k of n words". Entries of other projects are hidden and counted; the current project comes from the Git remote or the folder name. `read <ID>` opens a rule or the What to do of an entry. `find` ranks waiting briefs separately with the same synonyms, coverage test and limit. Domain and rule-only searches skip unclassified briefs. A conflicting known Git remote disables folder-based matching. Use `--project` to select a project explicitly.
 
-**Synonyms.** The optional `synonyms.md` holds one group per line, for example `- branch: ramo, 分支`. Both `find` and the prompt hook match an alias to its group. The hook counts each group once. Only active groups affect searches.
+**Synonyms.** The optional `synonyms.md` holds groups of equivalent terms. Both `find` and the prompt hook count an active group once, even when a query contains several of its forms.
+
+```text
+- branch: ramo, 分支
+  Forms: ram{o|i}
+```
+
+Each optional `  Forms: ` line follows its group with two spaces of indentation. One choice of 2 to 32 literal alternatives can occur anywhere. An empty alternative is allowed. Each expanded form must be a short term of one or two words. At least one form must appear explicitly in the group. The tool rejects conflicting families before writing. When reading a hand-edited dictionary, explicit terms take priority. Ambiguous derived forms and malformed or detached families are ignored.
 
 **Pending vocabulary.** With a single ID, `read --suggest 'term=english'` can queue up to two generic pairs. The English term must occur in a subject of a visible entry or rule eligible for the hook. The optional `inbox/synonym-candidates.md` holds at most 32 distinct pairs such as `- ramo=branch`. It stores no question, project, note ID or session reference. Pairs are separate from briefs, never trigger an import and carry no evidence. The keeper reviews them with `synonyms` at the next import. Only `--accept` adds them to the shared dictionary. Both `--accept` and `--reject` remove the reviewed pairs from the queue. An empty queue needs no file.
 

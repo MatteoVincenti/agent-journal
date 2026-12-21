@@ -154,7 +154,22 @@ The private queue at `inbox/synonym-candidates.md` holds up to 32 distinct pairs
 
 The keeper checks the pairs at the next regular import. Accepted terms join `synonyms.md` and work across projects. Rejected terms leave the queue. Once both pairs above are accepted, the same question can surface the English note. The hook still requires two distinct concepts or a diagnostic code. It recognizes known terms even in continuous text such as `删除分支` when `删除` and `分支` are in the dictionary.
 
-The extra work is a few words in an existing tool call and a batch review. The hook calls no translation service or model. It cannot infer an unseen translation or every grammatical form.
+The extra work is a few words in an existing tool call and a batch review. The hook calls no translation service or model.
+
+#### Learning word forms
+
+The keeper can include common grammatical forms when it first accepts a translation. For example, after seeing only `elimino` and `ramo`, it can save the following groups in `synonyms.md`.
+
+```text
+- delete: elimino
+  Forms: elimin{o|are|a|ato|ata|ati|ate|ando}
+- branch: ramo
+  Forms: ram{o|i}
+```
+
+Now “Elimina il ramo” and “Ho eliminato due rami” can find the same note. Both `find` and the hook count each group once. The spelling `eliminatoria` shares a prefix and stays outside the group.
+
+The [same notation](skills/journal/SCHEMA.md#operations) works in any script. The variable part can be a prefix, a suffix, an internal change or an entire irregular word. The keeper supplies forms it recognizes during review. Unlisted spellings can still miss. Older dictionaries work unchanged, and the keeper can extend existing groups without waiting for another question.
 
 ## Files
 
