@@ -632,6 +632,39 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(1, active.count("- filter: filtro\n  Forms: filtro{|s}\n"))
         self.assertIn("TST-1", self.run_tool("find", "filtros", "wombat").stdout)
 
+    def test_each_language_needs_a_distinct_form_even_when_the_verb_is_shared(self):
+        forms = {
+            "es": ("filtrar", "filtré", "filtrado"),
+            "pt": ("filtrar", "filtrei", "filtrado"),
+            "it": ("filtrare", "filtriamo"),
+            "fr": ("filtrer", "filtrons"),
+            "de": ("filtern", "gefiltert"),
+            "nl": ("filteren", "gefilterd"),
+            "pl": ("filtrować", "filtrowaliśmy"),
+        }
+        for language, (base, *_) in forms.items():
+            result = self.run_tool("read", "TST-1", "--language", language, "--suggest", base + "=filter")
+            self.assertEqual(0, result.returncode, result.stderr)
+
+        def matches(word, expected):
+            data = json.loads(self.run_tool("find", word, "wombat", "--json").stdout)
+            self.assertEqual(expected, any(hit["id"] == "TST-1" and hit["matched_words"] == 2
+                                           for hit in data["results"]), word)
+            for client in ("codex", "claude"):
+                shown = self.configured_hook(client, "UserPromptSubmit", {"prompt": word + " wombat"})
+                self.assertEqual(expected, "TST-1" in shown, (client, word))
+
+        for language, family in forms.items():
+            with self.subTest(language=language):
+                if language == "pt":
+                    matches("filtrado", True)  # Spanish alone suffices for this shared spelling.
+                matches(family[1], False)
+                result = self.run_tool("synonyms", "--accept", f"{language}:{family[0]}=filter",
+                                       "--forms", "{" + "|".join(family) + "}")
+                self.assertEqual(0, result.returncode, result.stderr)
+                matches(family[1], True)
+        self.assertEqual("", self.run_tool("synonyms").stdout)
+
     def test_synonym_language_cannot_hide_conflicts_or_carry_free_text(self):
         suggest = ("read", "TST-1", "--suggest", "filtro=filter")
         before = self.tree()

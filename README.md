@@ -178,6 +178,8 @@ Now “Elimina il ramo” and “Ho eliminato due rami” can find the same note
 
 The [same notation](skills/journal/SCHEMA.md#operations) works in any script. The variable part can be a prefix, a suffix, an internal change or an entire irregular word. The keeper supplies forms it recognizes during review. Unlisted spellings can still miss. Older dictionaries work unchanged, and the keeper can extend existing groups without waiting for another question.
 
+To test two languages with shared vocabulary, include a form unique to each one. For example, both Spanish and Portuguese use `filtrado`. Check that Spanish forms alone match `filtré` and miss `filtrei`, then check both forms after adding the Portuguese family.
+
 ## Files
 
 | Path | What it is |
