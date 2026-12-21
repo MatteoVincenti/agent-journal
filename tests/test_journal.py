@@ -1020,6 +1020,36 @@ class JournalTest(unittest.TestCase):
         self.assertNotIn("JRN-5", shown)
         self.assertNotIn("JRN-6", shown)
 
+    def test_ranking_counts_concepts_once_per_title_and_claim_across_languages(self):
+        (self.vault / "synonyms.md").write_text(
+            "- disk: drive, hard disk, قرص, disco\n  Forms: disc{o|hi}\n- cache: مخبأ\n- flush: أفرغ, svuota\n", encoding="utf-8")
+        for title, summary in (("Move a drive to a hard disk", "Flush the disk cache."),
+                               ("Inspect the disk cache", "Inspect it.")):
+            result = self.create(title=title, projects=["All projects"], keywords="flush disk cache",
+                                 summary=summary, what_to_do="Flush the disk cache. " * 8)
+            self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(0, self.create(title="Schedule a disk cache check", projects=["All projects"],
+                                        summary="Check the disk cache.", keywords="flush").returncode)
+        for query in ("flush disk cache", "أفرغ مخبأ قرص", "svuota cache dischi", "flush hard disk cache drive"):
+            with self.subTest(query=query):
+                result = self.run_tool("find", query, "--json", "--limit", "1")
+                hit, = json.loads(result.stdout)["results"]
+                self.assertEqual(("JRN-6", 3, 3), (hit["id"], hit["matched_words"], hit["query_words"]))
+                for client in ("codex", "claude"):
+                    raw = self.configured_hook(client, "UserPromptSubmit", {"prompt": query})
+                    text = json.loads(raw)["hookSpecificOutput"]["additionalContext"]
+                    self.assertEqual(["JRN-6", "JRN-4"], re.findall(r"(?m)^- (JRN-\d+) ", text))
+
+    def test_ranking_prioritizes_overall_coverage_and_uses_bm25_for_ties(self):
+        for title, keywords in (("Inspect tapir logs", "archive"), ("Check tapir logs", "tapir logs archive"),
+                                ("Check storage", "tapir logs archive")):
+            self.assertEqual(0, self.create(title=title, keywords=keywords, projects=["All projects"]).returncode)
+        query = "tapir logs archive storage missingword"
+        result = self.run_tool("find", query, "--json")
+        hits = json.loads(result.stdout)["results"]
+        self.assertEqual([("JRN-6", 4), ("JRN-5", 3), ("JRN-4", 3)],
+                         [(hit["id"], hit["matched_words"]) for hit in hits])
+
     def test_prompt_skips_chitchat_secrets_and_invalid_input_before_search(self):
         usage = self.vault / "tools/usage.tsv"
         before = usage.read_bytes() if usage.exists() else b""
