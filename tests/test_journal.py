@@ -739,6 +739,40 @@ class JournalTest(unittest.TestCase):
             self.assertNotIn(word, usage)
         self.assertNotIn(b"private-marker", b"".join(self.tree().values()))
 
+    def test_multi_read_queues_two_pairs_across_entries_and_rules_once(self):
+        self.assertEqual(0, self.create(title="Delete a local branch", projects=["All projects"]).returncode)
+        flags = ("--language", "it", "--suggest", "ramo=branch", "--suggest", "filtro=filter",
+                 "--suggest", "elimino=delete")
+        for ids in (("tst-1", "JRN-4"), ("jrn-4", "TST-1", "JRN-4")):
+            normal = self.run_tool("read", *ids)
+            result = self.run_tool("read", *ids, *flags)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(normal.stdout, result.stdout)
+            self.assertEqual("it:ramo=branch\nit:filtro=filter\n", self.run_tool("synonyms").stdout)
+        self.assertEqual(0, self.run_tool("synonyms", "--accept", "it:ramo=branch", "it:filtro=filter",
+                                          "--forms", "ram{o|i}").returncode)
+        self.assertIn("JRN-4", self.hook("prompt", text=json.dumps({"prompt": "Delete rami"})).stdout)
+
+    def test_multi_read_uses_only_eligible_documents_in_that_call(self):
+        for fields in ({"confidence": "Observed"}, {"valid_until": "2001-01-01"}, {}):
+            self.assertEqual(0, self.create(title="Delete a branch", projects=["All projects"], **fields).returncode)
+        # JRN-2 is private to another project, JRN-4 and JRN-5 are ineligible, JRN-6 was not read.
+        ids = ("JRN-2", "JRN-4", "JRN-5", "TST-1")
+        for pair in ("tricheco=walrus", "ramo=branch"):
+            result = self.run_tool("read", *ids, "--suggest", pair, "--suggest", "filtro=filter")
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual("filtro=filter\n", self.run_tool("synonyms").stdout)
+        self.run_tool("read", "JRN-6", "TST-1", "--suggest", "coppia=branch pattern")
+        self.assertEqual("filtro=filter\n", self.run_tool("synonyms").stdout)
+
+    def test_multi_read_keeps_failed_and_section_reads_out_of_the_queue(self):
+        self.assertEqual(0, self.create(title="Delete a local branch", projects=["All projects"]).returncode)
+        flags = ("--suggest", "ramo=branch")
+        self.assertNotEqual(0, self.run_tool("read", "JRN-4", "JRN-999", *flags).returncode)
+        result = self.run_tool("read", "JRN-4", "TST-1", "--section", "Evidence", *flags)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse((self.vault / "inbox/synonym-candidates.md").exists())
+
     def test_synonym_language_distinguishes_reviews_and_preserves_legacy_pairs(self):
         queue = self.vault / "inbox/synonym-candidates.md"
         queue.write_text("- motif=pattern\n", encoding="utf-8")

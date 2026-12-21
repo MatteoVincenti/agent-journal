@@ -668,15 +668,15 @@ def private_names(notes, project):
     return private
 
 
-def suggest_pairs(notes, key, values, language):
+def suggest_pairs(notes, read_ids, values, language):
     """Use a normal read to queue generic vocabulary, never a question or a note reference."""
     project, _ = current_project(notes)
     docs, _ = documents(notes, project, False, False, "", "")
-    doc = next((d for d in docs if d["id"] == key and prompt_eligible(d)), None)
-    if not doc:
+    subjects = [folded(str(subject)) for doc in docs if doc["id"] in read_ids and prompt_eligible(doc)
+                for subject in (doc["title"], *doc["subjects"])]
+    if not subjects:
         return
     private = private_names(notes, project)
-    subjects = [folded(str(s)) for s in [doc["title"], *doc["subjects"]]]
     with locked():
         pairs = pending_pairs()
         known = synonym_lookup()
@@ -921,11 +921,13 @@ def read(args):
         return expiry_warnings((notes[name] for name in source_names(body) if name in notes), today)
 
     parts = []
+    read_ids = set()
     for key in args.ids:
         key = Path(key).stem.strip() if key.endswith(".md") else key.strip()
         rule = key.upper()
         if rule in ruled and not args.section:
             note, title, body = ruled[rule]
+            read_ids.add(rule)
             status = rule_status(note, rule, title, body)
             warnings = "".join(f"Warning: {warning}\n" for warning in rule_warnings(body))
             body = re.sub(r"\[\[(JRN-\d+)[^\]]*\]\]", r"\1", body)
@@ -945,6 +947,7 @@ def read(args):
         facts += [f"tools {', '.join(as_list(props['tools']))}"] if props.get("tools") else []
         head = f"{short(note.name)} {props.get('title', '')} [{', '.join(filter(None, facts))}]"
         if note.kind == "entries":
+            read_ids.add(short(note.name))
             head += "".join(f"\nWarning: {warning}" for warning in expiry_warnings([note], today))
         elif note.kind == "guidelines":
             for rule_id, _, body in rules(note):
@@ -959,8 +962,8 @@ def read(args):
             head += "\nSuperseded: history only. See Links for the note that replaces it."
         parts.append(head + "".join(f"\n## {h}\n{content[h]}" for h in wanted if h in content))
     output = "\n\n".join(parts)
-    if args.suggest and len(args.ids) == 1 and not args.section:
-        suggest_pairs(notes, args.ids[0].strip().upper(), args.suggest, (args.language or "").lower())
+    if args.suggest and read_ids and not args.section:
+        suggest_pairs(notes, read_ids, args.suggest, (args.language or "").lower())
     size = emit(output, args.chars)
     record_usage("read", len(args.ids), size, started)
 
@@ -2714,7 +2717,7 @@ def main():
     sub = command("read", read, "open a rule (TST-12), an entry (JRN-34) or a page by name")
     sub.add_argument("ids", nargs="+")
     sub.add_argument("--suggest", action="append", metavar="TERM=ENGLISH",
-                     help="queue up to two generic equivalents for the keeper while reading one relevant ID")
+                     help="queue up to two generic equivalents across all eligible entries and rules in this read")
     sub.add_argument("--language", metavar="CODE",
                      help="question language for these suggestions, e.g. it. Omit when uncertain")
     sub.add_argument("--section", action="append")
