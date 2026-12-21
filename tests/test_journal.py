@@ -564,6 +564,135 @@ class JournalTest(unittest.TestCase):
         self.assertEqual("", submit("short tail"))
         self.assertEqual("", submit("quokka unrelated"))
 
+    def test_synonyms_from_a_missed_question_wait_for_the_keeper(self):
+        folder = self.home / "my-app"
+        folder.mkdir(exist_ok=True)
+        self.assertEqual(0, self.create(title="Delete a local branch", projects=["my-app"]).returncode)
+        event = {"prompt": "Come elimino un ramo? private-marker", "cwd": str(folder)}
+        active = self.vault / "synonyms.md"
+        before = active.read_bytes()
+        queue = self.vault / "inbox/synonym-candidates.md"
+        self.assertEqual("", self.configured_hook("codex", "UserPromptSubmit", event))
+        self.assertFalse(queue.exists())
+        found = self.run_tool("find", "delete", "branch", cwd=folder).stdout
+        self.assertIn("JRN-4", found)
+        self.assertIn("--suggest", found)
+        for _ in range(2):
+            result = self.run_tool("read", "JRN-4", "--suggest", "ramo=branch", "--suggest", "elimino=delete", cwd=folder)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn("JRN-4", result.stdout)
+        self.assertCountEqual(["- ramo=branch", "- elimino=delete"], queue.read_text(encoding="utf-8").splitlines())
+        self.assertEqual(before, active.read_bytes())
+        self.assertEqual("", self.configured_hook("claude", "UserPromptSubmit", event))
+        self.assertIn("Nothing to claim", self.run_tool("claim", "--force").stdout)
+        self.assertIn("No recorded note", self.run_tool("find", "elimino", "ramo", cwd=folder).stdout)
+        self.assertNotIn("ramo", self.run_tool("stats").stdout)
+        self.assertIn("ramo=branch", self.run_tool("synonyms").stdout)
+        self.run_tool("add", "--author", "Owner", "--project", "my-app", text=BODY)
+        self.assertIn("claimed ", self.run_tool("claim", "--force").stdout)
+        result = self.run_tool("synonyms", "--accept", "ramo=branch", "elimino=delete")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse(queue.exists())
+        self.assertTrue(active.read_bytes().startswith(before))
+        self.assertIn("JRN-4", self.run_tool("find", "elimino", "ramo", cwd=folder).stdout)
+        for client in ("codex", "claude"):
+            self.assertIn("JRN-4", self.configured_hook(client, "UserPromptSubmit", event))
+        self.assertEqual("", self.configured_hook("codex", "UserPromptSubmit", dict(event, cwd=str(self.home))))
+        self.run_tool("read", "JRN-4", "--suggest", "ramo=branch", cwd=folder)
+        self.assertFalse(queue.exists())
+        usage = (self.vault / "tools/usage.tsv").read_text(encoding="utf-8")
+        for word in ("ramo", "elimino", "private-marker", "branch"):
+            self.assertNotIn(word, usage)
+        self.assertNotIn(b"private-marker", b"".join(self.tree().values()))
+
+    def test_synonyms_handle_scripts_without_spaces_marks_and_mixed_languages(self):
+        self.assertEqual(0, self.create(title="Delete a local branch", projects=["All projects"]).returncode)
+        pairs = ["删除=delete", "分支=branch", "削除=delete", "ブランチ=branch",
+                 "हटाएँ=delete", "शाखा=branch", "حذف=delete", "الفرع=branch",
+                 "supprimer=delete", "branche locale=local branch", "efface\u0301=delete"]
+        for i in range(0, len(pairs), 2):
+            flags = [arg for pair in pairs[i:i + 2] for arg in ("--suggest", pair)]
+            self.assertEqual(0, self.run_tool("read", "JRN-4", *flags).returncode)
+        result = self.run_tool("synonyms", "--accept", *pairs)
+        self.assertEqual(0, result.returncode, result.stderr)
+        def submit(prompt):
+            return self.hook("prompt", text=json.dumps({"prompt": prompt})).stdout
+        for question in ("如何删除分支？", "ブランチを削除するには？", "शाखा कैसे हटाएँ?", "كيفية حذف الفرع؟",
+                         "Supprimer une branche locale ?", "删除branch", "effacé branch"):
+            self.assertIn("JRN-4", submit(question), question)
+        for weak in ("删除削除", "删除 delete", "supprimerais branch", "branche locale", "分支分支"):
+            self.assertEqual("", submit(weak), weak)
+        self.assertIn("JRN-4", self.run_tool("find", "शाखा", "हटाएँ").stdout)
+
+    def test_synonym_suggestions_require_eligible_subjects_and_short_public_terms(self):
+        private = "secretmarker"
+        self.assertEqual(0, self.create(title="Delete a local branch", projects=[private]).returncode)
+        self.assertEqual(0, self.create(title="Delete a branch", projects=["All projects"], confidence="Observed").returncode)
+        self.assertEqual(0, self.create(title="Delete another branch", projects=["All projects"], valid_until="2001-01-01").returncode)
+        for key in ("JRN-4", "JRN-5", "JRN-6"):
+            self.run_tool("read", key, "--suggest", "ramo=branch")
+        for bad in ("ramo=branch", "x=filter", "filtro=filtering", "filter=filter", "a whole question here=filter",
+                    "abc123=filter", "a/b=filter", "a@b=filter", "line\nbreak=filter", "x" * 100 + "=filter",
+                    "ghp_" + "a" * 30 + "=filter", private + "=filter", "a_b=filter", "格\u202e式=filter"):
+            result = self.run_tool("read", "TST-1", "--suggest", bad)
+            self.assertNotIn(bad, result.stdout + result.stderr)
+        self.assertFalse((self.vault / "inbox/synonym-candidates.md").exists())
+        self.assertNotEqual(0, self.run_tool("synonyms", "--accept", "filtro=filter").returncode)
+        self.run_tool("read", "TST-1", "--suggest", "filtro=filter")
+        self.assertIn("filtro=filter", self.run_tool("synonyms").stdout)
+        self.assertEqual(0, self.run_tool("synonyms", "--reject", "filtro=filter").returncode)
+        self.assertNotIn("filtro", (self.vault / "synonyms.md").read_text(encoding="utf-8"))
+
+    def test_synonym_review_preserves_concurrent_work_and_refuses_conflicts(self):
+        active = self.vault / "synonyms.md"
+        active.write_text("# Words\n- Pattern: expression\n- filter: sieve\n", encoding="utf-8")
+        def suggest(pair):
+            self.run_tool("read", "TST-1", "--suggest", pair)
+        threads = [threading.Thread(target=suggest, args=(pair,)) for pair in
+                   ("filtre=filter", "filtre=filter", "filtro=filter", "filtro=pattern", "schema=pattern")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(1, self.run_tool("synonyms").stdout.count("filtre=filter"))
+        before = self.tree()
+        self.assertNotEqual(0, self.run_tool("synonyms", "--accept", "filtro=filter").returncode)
+        self.assertEqual(before, self.tree())
+        result = self.run_tool("synonyms", "--accept", "filtre=filter", "--reject", "filtro=pattern", "filtro=filter")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("schema=pattern", self.run_tool("synonyms").stdout)
+        self.assertEqual("# Words\n- Pattern: expression\n- filter: sieve, filtre\n", active.read_text(encoding="utf-8"))
+        active.write_text("- filter: schema\n", encoding="utf-8")
+        self.assertNotEqual(0, self.run_tool("synonyms", "--accept", "schema=pattern").returncode)
+        self.assertEqual("- filter: schema\n", active.read_text(encoding="utf-8"))
+
+    def test_synonym_queue_is_bounded_and_leaves_other_files_alone(self):
+        queue = self.vault / "inbox/synonym-candidates.md"
+        outside = self.home / "unrelated.md"
+        outside.write_text("untouched", encoding="utf-8")
+        queue.symlink_to(outside)
+        suggest = ("read", "TST-1", "--suggest", "filtro=filter")
+        self.assertNotEqual(0, self.run_tool(*suggest).returncode)
+        self.assertEqual("untouched", outside.read_text(encoding="utf-8"))
+        queue.unlink()
+        queue.write_text("unrelated contents", encoding="utf-8")
+        self.assertNotEqual(0, self.run_tool(*suggest).returncode)
+        self.assertEqual("unrelated contents", queue.read_text(encoding="utf-8"))
+        pending = "".join(f"- test{chr(97 + i // 26)}{chr(97 + i % 26)}=filter\n" for i in range(31))
+        queue.write_text(pending, encoding="utf-8")
+        self.assertEqual(0, self.run_tool(*suggest, "--suggest", "filtre=filter").returncode)
+        self.assertEqual(pending + "- filtro=filter\n", queue.read_text(encoding="utf-8"))
+        active = self.vault / "synonyms.md"
+        active.unlink()
+        active.symlink_to(outside)
+        self.assertNotEqual(0, self.run_tool("synonyms", "--accept", "filtro=filter").returncode)
+        self.assertEqual("untouched", outside.read_text(encoding="utf-8"))
+        self.assertIn("filtro=filter", self.run_tool("synonyms").stdout)
+        active.unlink()
+        self.assertEqual(0, self.run_tool("synonyms", "--accept", "filtro=filter").returncode)
+        self.assertEqual("# Synonyms\n- filter: filtro\n", active.read_text(encoding="utf-8"))
+        self.assertEqual(pending, queue.read_text(encoding="utf-8"))
+
     def test_prompt_keeps_the_best_match_when_a_long_title_exceeds_a_small_budget(self):
         self.assertEqual(0, self.create(title="Investigate tapir timeout " + "x" * 70, projects=["All projects"],
                                         applies_when="A" * 200).returncode)

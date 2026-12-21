@@ -53,7 +53,7 @@ Show me the changes to existing vault and client files before applying them.
 Check the version of the script in the vault, run its check command and report the result.
 ```
 
-**Version 1.2 is in development.** The [hooks](#hooks), quote checks, search retries, [review command and expiry checks](#review-the-evidence) described below require the development code. The version string `1.2.0-rc.1` identifies a test build. There is no published tag for it. See the [changelog](CHANGELOG.md#unreleased) for details.
+**Version 1.2 is in development.** The [hooks](#hooks), [multilingual search](#questions-in-other-languages), quote checks, search retries, [review command and expiry checks](#review-the-evidence) described below require the development code. The version string `1.2.0-rc.1` identifies a test build. There is no published tag for it. See the [changelog](CHANGELOG.md#unreleased) for details.
 
 ## How it works
 
@@ -139,6 +139,22 @@ Run **one `add` per shell tool call**. When one result contains two receipts, th
 | GitHub Copilot CLI | `~/.copilot/hooks/journal.json` |
 
 The post-tool and stop hooks read the current session transcript locally. When Copilot CLI supplies only a session ID after `add`, the hook checks the matching [local event log](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state). Hook errors are silent. Stop can request one follow-up per long session. `JOURNAL_HOOK=off` turns them off.
+
+### Questions in other languages
+
+You can ask in any language. The prompt hook matches known words locally. A new translation can miss the first time. For example, an Italian question such as “Come elimino un ramo?” may miss an English note titled “Delete a local branch”.
+
+For a non-trivial task the agent already searches in English. When that search recovers a useful match, the agent can include up to two generic equivalents in its usual `read` call.
+
+```bash
+python3 "/path/to/your/journal/tools/journal.py" read JRN-34 --suggest 'elimino=delete' --suggest 'ramo=branch'
+```
+
+The private queue at `inbox/synonym-candidates.md` holds up to 32 distinct pairs. The agent must leave out names, private terms and the rest of the question. Run `journal.py synonyms` to see what is waiting. To opt out, tell the agent to omit `--suggest`.
+
+The keeper checks the pairs at the next regular import. Accepted terms join `synonyms.md` and work across projects. Rejected terms leave the queue. Once both pairs above are accepted, the same question can surface the English note. The hook still requires two distinct concepts or a diagnostic code. It recognizes known terms even in continuous text such as `删除分支` when `删除` and `分支` are in the dictionary.
+
+The extra work is a few words in an existing tool call and a batch review. The hook calls no translation service or model. It cannot infer an unseen translation or every grammatical form.
 
 ## Files
 

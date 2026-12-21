@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import zipfile
 
 VERSION = "1.2.0-rc.1"  # The release that this file belongs to: each journal keeps its own copy.
@@ -33,6 +34,8 @@ WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
 USAGE = VAULT / "tools" / "usage.tsv"
 SYNONYMS = VAULT / "synonyms.md"  # optional: "- package manager: npm, pnpm, yarn", one group per line
+CANDIDATES = INBOX / "synonym-candidates.md"
+MAX_CANDIDATES = 32
 ALL = "All projects"
 NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
 def setting(name, default):
@@ -322,10 +325,28 @@ def current_project(notes, given=""):
 
 # ---------- search ----------
 
+def folded(text):
+    return unicodedata.normalize("NFC", text.casefold())
+
+
+def word_character(c):
+    return c.isalnum() or c == "_" or unicodedata.category(c).startswith("M")
+
+
+def unpunctuated(word):
+    left, right = 0, len(word)
+    while left < right and not word[left].isalnum() and word[left] != "_":
+        left += 1
+    while right > left and not word_character(word[right - 1]):
+        right -= 1
+    return word[left:right]
+
+
 def words(query):
     """Content words and quoted phrases, in order, without repeats."""
-    found = [a or b for a, b in re.findall(r'"([^"]+)"|([^\s",;()]+)', query.casefold())]
-    cleaned = (re.sub(r"^\W+|\W+$", "", word) for word in found)
+    found = [a or b for a, b in re.findall(r'"([^"]+)"|([^\s",;()]+)', folded(query))]
+    # A final vowel sign or other combining mark is part of the word in many scripts.
+    cleaned = (unpunctuated(word) for word in found)
     return [word for word in dict.fromkeys(cleaned) if word and word not in STOP][:24]
 
 
@@ -429,29 +450,149 @@ def documents(notes, project, every_project, every_status, kind, domain):
     return result, hidden
 
 
+def synonym_group(line):
+    match = re.match(r"^- ([^:\n]+):(.+)$", line.strip())
+    if not match:
+        return []
+    group = [" ".join(folded(word.replace('"', "")).split()) for word in [match[1], *match[2].split(",")]]
+    return [word for word in dict.fromkeys(group) if word]
+
+
 def synonym_groups():
-    """Groups of words that mean the same in a search, from synonyms.md. A missing file means no groups."""
-    groups = []
+    """Only the keeper's active dictionary participates in searches."""
     with contextlib.suppress(OSError):
-        for line in load(SYNONYMS).splitlines():
-            match = re.match(r"^- ([^:\n]+):(.+)$", line.strip())
-            if match:
-                group = [" ".join(word.replace('"', "").casefold().split()) for word in [match[1], *match[2].split(",")]]
-                groups.append([word for word in dict.fromkeys(group) if word])
-    return groups
+        return [group for line in load(SYNONYMS).splitlines() if (group := synonym_group(line))]
+    return []
 
 
-def expand(terms, groups):
-    """Each query term, or pair of terms, becomes a slot of alternatives: a slot matches when any of its words does."""
-    lookup = {word: group for group in groups for word in group}
-    slots, i = [], 0
+def candidate_pair(value):
+    """Check the shape of one short pair. The session and keeper judge its meaning."""
+    alias, sep, english = folded(value).partition("=")
+    if (not sep or alias == english or not 2 <= len(alias) <= 48 or alias.count(" ") > 1
+            or not re.fullmatch(r"[a-z]{3,32}(?: [a-z]{2,32})?", english)
+            or english in PROMPT_STOP or alias in PROMPT_STOP or SECRETS.search(value)):
+        return None
+    for word in alias.split(" "):
+        if not word or not word[0].isalpha() or not all(c.isalpha() or unicodedata.category(c).startswith("M") for c in word):
+            return None
+    return alias, english
+
+
+def pending_pairs():
+    if not inside(CANDIDATES).exists():
+        return []
+    lines = load(CANDIDATES).splitlines()
+    pairs = [candidate_pair(line[2:]) for line in lines if line.startswith("- ")]
+    if None in pairs or len(pairs) != len(lines) or len(pairs) > MAX_CANDIDATES:
+        die("Check the format of inbox/synonym-candidates.md before changing it.")
+    return pairs
+
+
+def save_pairs(pairs):
+    if pairs:
+        write(CANDIDATES, "".join(f"- {alias}={english}\n" for alias, english in pairs))
+    else:
+        inside(CANDIDATES).unlink()
+
+
+def private_names(notes, project):
+    private = {folded(project), folded(Path.cwd().name), folded(Path.home().name)}
+    for page in notes.values():
+        if page.kind == "projects":
+            private.add(folded(page.name.removeprefix("Project — ")))
+            private.update(folded(name) for name in as_list(page.props.get("aliases")))
+            for repo in as_list(page.props.get("repos")):
+                private.update(folded(repo).split("/"))
+    return private
+
+
+def suggest_pairs(notes, key, values):
+    """Use a normal read to queue generic vocabulary, never a question or a note reference."""
+    project, _ = current_project(notes)
+    docs, _ = documents(notes, project, False, False, "", "")
+    doc = next((d for d in docs if d["id"] == key and prompt_eligible(d)), None)
+    if not doc:
+        return
+    private = private_names(notes, project)
+    subjects = [folded(str(s)) for s in [doc["title"], *doc["subjects"]]]
+    with locked():
+        pairs = pending_pairs()
+        known = {word for group in synonym_groups() for word in group}
+        before = len(pairs)
+        for value in values[:2]:
+            pair = candidate_pair(value)
+            if not pair or pair in pairs or len(pairs) >= MAX_CANDIDATES:
+                continue
+            alias, english = pair
+            if alias in known or any(phrase in private or private.intersection(phrase.split()) for phrase in pair):
+                continue
+            if any(re.search(rf"\b{english}\b", subject) for subject in subjects):
+                pairs.append(pair)
+        if len(pairs) > before:
+            save_pairs(pairs)
+
+
+def add_synonyms(accept):
+    """Extend existing lines without joining unrelated groups or replacing the owner's examples."""
+    original = load(SYNONYMS) if inside(SYNONYMS).exists() else "# Synonyms\n"
+    lines = original.splitlines()
+    groups = [synonym_group(line) for line in lines]
+    for alias, english in sorted(accept):
+        sources = [i for i, group in enumerate(groups) if alias in group]
+        targets = [i for i, group in enumerate(groups) if english in group]
+        if len(targets) > 1 or (sources and sources != targets):
+            die("Conflicting synonym groups. Keep distinct meanings separate.")
+        if sources:
+            continue  # Recover if the last write stopped before clearing the queue.
+        if targets:
+            lines[targets[0]] = lines[targets[0]].rstrip() + ", " + alias
+            groups[targets[0]].append(alias)
+        else:
+            lines.append(f"- {english}: {alias}")
+            groups.append([english, alias])
+    updated = "\n".join(lines) + "\n"
+    if updated != original:
+        write(SYNONYMS, updated)
+
+
+def synonyms(args):
+    """Review by exact pair under the writer lock. Other sessions can add candidates during review."""
+    with locked(read_only=not (args.accept or args.reject)):
+        pairs = pending_pairs()
+        if not (args.accept or args.reject):
+            for alias, english in pairs:
+                print(f"{alias}={english}")
+            return
+        accept = {candidate_pair(value) for value in args.accept}
+        reject = {candidate_pair(value) for value in args.reject}
+        if accept & reject or not (accept | reject).issubset(pairs):
+            die("Choose only pending pairs, each for one decision. Run journal.py synonyms again.")
+        for alias, english in accept:
+            if any(a == alias and e != english and (a, e) not in reject for a, e in pairs):
+                die("One term has competing translations. Reject ambiguous pairs before accepting it.")
+        if accept:
+            add_synonyms(accept)
+        save_pairs([pair for pair in pairs if pair not in (accept | reject)])
+        print(f"Accepted {len(accept)}, rejected {len(reject)}.")
+
+
+def phrases(terms, lookup):
+    """Recognize adjacent words before dropping short words or fillers."""
+    i = 0
     while i < len(terms):
         pair = f"{terms[i]} {terms[i + 1]}" if i + 1 < len(terms) else ""
         if pair in lookup:
-            slots.append(lookup[pair]); i += 2
+            yield pair
+            i += 2
         else:
-            slots.append(lookup.get(terms[i], [terms[i]])); i += 1
-    return slots
+            yield terms[i]
+            i += 1
+
+
+def expand(terms, groups):
+    """Each slot matches any one of its alternatives."""
+    lookup = {word: group for group in groups for word in group}
+    return [lookup.get(term, [term]) for term in phrases(terms, lookup)]
 
 
 def rank(docs, terms, limit):
@@ -562,7 +703,9 @@ def find(args):
         if not matched and not args.all_projects:
             lines.append(f"No project page for {project!r}: shown are its waiting briefs and the notes for all projects. Another name: --project NAME.")
         if results:
-            lines.append("Open with: journal.py read ID")
+            hint = " (missed translation? see --suggest in the journal skill)" if (
+                not args.all_projects and any(prompt_eligible(doc) for doc in results)) else ""
+            lines.append("Open with: journal.py read ID" + hint)
         if due:
             # Keep the maintenance notice visible even if a long search result is clipped.
             lines.insert(0, f"Import due: {count} briefs, oldest {oldest:.0f} h. Run: journal.py claim")
@@ -619,6 +762,8 @@ def read(args):
             head += "\nSuperseded: history only. See Links for the note that replaces it."
         parts.append(head + "".join(f"\n## {h}\n{content[h]}" for h in wanted if h in content))
     output = "\n\n".join(parts)
+    if args.suggest and len(args.ids) == 1 and not args.section:
+        suggest_pairs(notes, args.ids[0].strip().upper(), args.suggest)
     size = emit(output, args.chars)
     record_usage("read", len(args.ids), size, started)
 
@@ -1469,23 +1614,44 @@ quando quanto dove perché perche che con del dei della delle degli sul sulla ne
 questo questa quello quella facciamo fare fai dimmi ora ore oggi sta stiamo andando tutto funziona mille""".split())
 
 
-def prompt_terms(prompt):
+def prompt_tokens(prompt, groups):
+    """Keep combining marks. Split unspaced text only at known vocabulary, longest first."""
+    text = unicodedata.normalize("NFC", prompt)
+    joined = ("CJK UNIFIED", "CJK COMPATIBILITY", "HIRAGANA", "KATAKANA", "THAI", "LAO", "KHMER", "MYANMAR")
+    if any(unicodedata.name(c, "").startswith(joined) for c in text):
+        aliases = {word for group in groups for word in group
+                   if len(word) >= 2 and unicodedata.name(word[0], "").startswith(joined)}
+        if aliases:
+            pattern = "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
+            text = re.sub(pattern, r" \g<0> ", text)
+    return "".join(c if word_character(c) else " " for c in text).split()
+
+
+def prompt_terms(prompt, groups):
     """Two distinct terms, or a specific diagnostic such as E42 or ENOENT."""
     if not isinstance(prompt, str) or len(prompt) > 8192 or SECRETS.search(prompt):
         return []
-    tokens = re.findall(r"\b\w{3,64}\b", prompt)
-    terms = [t for t in dict.fromkeys(t.casefold() for t in tokens) if t not in PROMPT_STOP and not t.isdecimal()]
+    tokens = prompt_tokens(prompt, groups)
     for token in tokens:
         if token in errno.errorcode.values() or re.fullmatch(r"[A-Za-z]{1,6}\d{2,6}|ERR_[A-Z0-9_]+", token):
             return [token.casefold()]
+    known = {word for group in groups for word in group}
+    tokens = phrases([folded(t) for t in tokens], known)
+    terms = [t for t in dict.fromkeys(tokens)
+             if t in known or (3 <= len(t) <= 64 and t not in PROMPT_STOP and not t.isdecimal())]
     return terms[:24] if len(terms) >= 2 else []
 
 
-def prompt_matches(docs, terms):
+def prompt_eligible(doc):
+    return (not doc["warnings"] and doc["claim"] and re.fullmatch(r"[A-Z]+-\d+", doc["id"])
+            and (doc["status"] == "Approved" or (doc["status"], doc["confidence"]) == ("Current", "Verified")))
+
+
+def prompt_matches(docs, terms, groups):
     """Require two distinct concepts in one subject, or one exact diagnostic."""
     needed = min(2, len(terms))
-    groups = synonym_groups() if needed == 2 else []
-    slots = list(dict.fromkeys(tuple(slot) for slot in expand(terms, groups)))
+    aliases = {word: tuple(group) for group in groups for word in group} if needed == 2 else {}
+    slots = list(dict.fromkeys(aliases.get(term, (term,)) for term in terms))
     if not slots or len(slots) < needed:
         return []
     # Match longer phrases before their parts and count all aliases of a concept once.
@@ -1494,12 +1660,10 @@ def prompt_matches(docs, terms):
     pattern = re.compile(r"(?<!\w)(?:" + alternatives + r")(?!\w)")
     candidates = []
     for doc in docs:
-        if doc["warnings"] or not doc["claim"] or not re.fullmatch(r"[A-Z]+-\d+", doc["id"]):
-            continue
-        if doc["status"] != "Approved" and (doc["status"], doc["confidence"]) != ("Current", "Verified"):
+        if not prompt_eligible(doc):
             continue
         subjects = [doc["title"], *doc["subjects"]]
-        if any(len({lookup[word] for word in pattern.findall(part.casefold())}) >= needed
+        if any(len({lookup[word] for word in pattern.findall(folded(part))}) >= needed
                for subject in subjects for part in str(subject).split(",")):
             candidates.append(doc)
     if not candidates:
@@ -1554,13 +1718,16 @@ def unseen(ids, client, session):
 def prompt_context(args, event):
     """Suggest at most two new matches. Never pass the prompt to a shell, a log or the model."""
     started = time.perf_counter()
-    terms = prompt_terms(event.get("prompt"))
-    if not terms or args.client == "copilot":
+    if args.client == "copilot":
+        return
+    groups = synonym_groups()
+    terms = prompt_terms(event.get("prompt"), groups)
+    if not terms:
         return
     notes = load_wiki()
     project, _ = current_project(notes)
     docs, _ = documents(notes, project, False, False, "", "")
-    matches = prompt_matches(docs, terms)
+    matches = prompt_matches(docs, terms, groups)
     header = "Journal matches. Check applicability with journal.py read ID."
     lines = {}
     remaining = min(480, args.chars) - len(header)
@@ -2113,8 +2280,13 @@ def main():
     sub.add_argument("--json", action="store_true")
     sub = command("read", read, "open a rule (TST-12), an entry (JRN-34) or a page by name")
     sub.add_argument("ids", nargs="+")
+    sub.add_argument("--suggest", action="append", metavar="TERM=ENGLISH",
+                     help="queue up to two generic equivalents for the keeper while reading one relevant ID")
     sub.add_argument("--section", action="append")
     sub.add_argument("--chars", type=int, default=3600)
+    sub = command("synonyms", synonyms, "list pending generic equivalents or review them during an import")
+    sub.add_argument("--accept", nargs="+", default=[], metavar="TERM=ENGLISH", help="add pending equivalents to synonyms.md")
+    sub.add_argument("--reject", nargs="+", default=[], metavar="TERM=ENGLISH", help="discard these pending pairs")
     sub = command("add", add, "append one brief from stdin: What happened, What to do next time, Evidence")
     sub.add_argument("--author", type=author, metavar="NAME", required=True, help="Claude, Codex, Copilot, another product in one capitalised word, or Owner")
     sub.add_argument("--project", required=True)
