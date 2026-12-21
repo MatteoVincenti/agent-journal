@@ -79,7 +79,7 @@ Skills are read when an agent decides to read them, and that is not every time. 
 
 | Hook | What it does | Cost |
 | --- | --- | --- |
-| Session start | Prints the Approved rules with the most evidence, then the newest verified notes of the project. Draft rules stay out until you approve them; `find` still shows them. Nothing when there is nothing to say. | At most 1,800 characters, about 400 tokens |
+| Session start | Gives the newest verified project note priority, then shows Approved rules with the most evidence and up to two more project notes if they fit. Draft rules remain available through `find`. | At most 1,800 characters, about 400 tokens |
 | After `add` | Uses the printed Brief ID to check quotes against tool output. A match alone cannot establish that the claim is true. Ambiguous results and claimed batches are skipped. | Local text matching |
 | Stop | Once per session, after a long session that recorded no brief (40 lines of transcript, or `JOURNAL_RETRO_LINES`), asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
 
@@ -89,7 +89,7 @@ Skills are read when an agent decides to read them, and that is not every time. 
 | Codex | `~/.codex/hooks.json`; approve the hook with `/hooks` |
 | GitHub Copilot CLI | `~/.copilot/hooks/journal.json` |
 
-Hook errors are silent. Stop can request one follow-up per long session. `JOURNAL_HOOK=off` turns them off. `journal.py context` prints the same briefing by hand.
+The hooks read the current session transcript locally. When Copilot CLI supplies only a session ID after `add`, the hook checks the matching [local event log](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state). Hook errors are silent. Stop can request one follow-up per long session. `JOURNAL_HOOK=off` turns them off. `journal.py context` prints the same briefing by hand.
 
 ## Files
 

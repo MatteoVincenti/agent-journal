@@ -137,7 +137,12 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(3, hooks.count("created: "), hooks)
         for path, event in ((".claude/settings.json", "Stop"), (".codex/hooks.json", "Stop"), (".copilot/hooks/journal.json", "agentStop")):
             text = (self.home / path).read_text(encoding="utf-8")
-            self.assertIn(event, json.loads(text)["hooks"])
+            events = json.loads(text)["hooks"]
+            self.assertIn(event, events)
+            if event == "agentStop":
+                self.assertEqual("bash|powershell", events["postToolUse"][0].get("matcher"))
+            else:
+                self.assertEqual("Bash", events["PostToolUse"][0].get("matcher"))
             self.assertIn(f'python3 \\"{vault}/tools/journal.py\\" hook stop', text)
         self.assertEqual(3, self.follow("add_hooks() {", vault).count("already right: "))
         (self.home / ".codex/hooks.json").write_text("{}", encoding="utf-8")
@@ -235,6 +240,8 @@ class JournalTest(unittest.TestCase):
                              JOURNAL_RETRO_LINES="1").stdout
         self.assertIn("block", stop("skill", {"type": "tool_result", "content": "Write Nothing worth recording if empty."}))
         self.assertIn("block", stop("chat", {"role": "assistant", "content": "Added. 1 briefs waiting, oldest 0 h."}))
+        guide_text = (SKILL / "SETUP.md").read_text(encoding="utf-8")
+        self.assertIn("block", stop("guide", {"type": "tool_result", "content": guide_text}))
         out = json.dumps({"exit_code": 0, "output": "Added. 407 briefs waiting, oldest 0 h. Import due: journal.py claim\n"})
         item = {"type": "custom_tool_call_output", "output": [{"type": "input_text", "text": out}]}
         self.assertFalse(stop("script", {"type": "response_item", "payload": item}))
@@ -265,6 +272,28 @@ class JournalTest(unittest.TestCase):
         page.write_text(page.read_text(encoding="utf-8").replace("scope: All projects", "scope: Quokka builds"),
                         encoding="utf-8")
         self.assertIn("Quokka builds", self.run_tool("context").stdout)
+
+    def test_context_reserves_space_for_a_recent_project_entry(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        text = page.read_text(encoding="utf-8")
+        rule = text[text.index("### TST-1"):text.index("## Evidence")]
+        page.write_text(text.replace("## Evidence", rule.replace("TST-1", "TST-2") + "## Evidence"), encoding="utf-8")
+        first = self.run_tool("context", "--project", "my-app").stdout
+        budget = sum(len(line) for line in first.splitlines(keepends=True)
+                     if line.startswith(("Development journal", "- TST-")))
+        result = self.run_tool("context", "--project", "my-app", "--chars", str(budget)).stdout
+        self.assertIn("JRN-1 Pin the quokka linter [Testing.]: Do it.", result)
+        self.assertIn("TST-1", result)
+        self.assertNotIn("TST-2", result)
+        self.assertLessEqual(len(result), budget)
+        self.assertNotIn("JRN-2", result)
+
+    def test_context_breaks_same_day_ties_by_latest_entry(self):
+        for i in range(3):
+            self.assertEqual(0, self.create(title=f"New finding {i}", projects=["my-app"]).returncode)
+        result = self.run_tool("context", "--project", "my-app").stdout
+        self.assertLess(result.index("JRN-6"), result.index("JRN-5"))
+        self.assertNotIn("JRN-1 ", result)
 
     def test_check_requires_exact_rule_source_and_valid_confidence(self):
         page = self.vault / "wiki/guidelines/Guideline — Testing.md"
@@ -299,7 +328,7 @@ class JournalTest(unittest.TestCase):
 
     def hook(self, *args, text="", **env):
         return subprocess.run([sys.executable, str(TOOL), "hook", *args], input=text, capture_output=True, text=True,
-                              env={**os.environ, "JOURNAL_VAULT": str(self.vault), **env}, cwd=self.home)
+                              env={**os.environ, "JOURNAL_VAULT": str(self.vault), "TMPDIR": str(self.home), **env}, cwd=self.home)
 
     def test_grounding_marks_evidence_the_session_never_showed(self):
         transcript = self.vault / "grounding.jsonl"
@@ -524,6 +553,51 @@ class JournalTest(unittest.TestCase):
                 event.update(tool_input={"cmd": command}, tool_response={"output": result.stdout, "exit_code": 0})
             self.hook("post-tool", "--client", client, text=json.dumps(event))
         self.assertEqual(3, self.inbox.read_text(encoding="utf-8").count("Grounding: 2 of 3"))
+
+    def test_copilot_post_tool_without_transcript_path_checks_only_its_session(self):
+        session = "abc12345-1234-1234-1234-123456789abc"
+        home = self.home / "copilot home"
+        log = home / "session-state" / session / "events.jsonl"
+        log.parent.mkdir(parents=True)
+        receipt = self.run_tool("add", "--author", "Copilot", "--project", "my-app", text=BODY + " `actual result`").stdout
+        event = {"sessionId": session, "toolName": "bash", "toolArgs": {"command": "python3 journal.py add --author Copilot --project my-app"},
+                 "toolResult": {"resultType": "success", "textResultForLlm": receipt}}
+        def post(client="copilot", **extra):
+            return self.hook("post-tool", "--client", client, text=json.dumps({**event, **extra}), COPILOT_HOME=str(home))
+        def write_log(identifier):
+            rows = [{"type": "session.start", "data": {"sessionId": identifier}},
+                    {"type": "tool.execution_complete", "data": {"success": True, "result": {"content": "actual result"}}}]
+            log.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        before = self.tree()
+        post()
+        write_log("another-session")
+        post()
+        write_log(session)
+        post(client="claude")
+        post(sessionId="../session-state/" + session)
+        post(transcriptPath=str(home / "missing.jsonl"))
+        saved = log.rename(log.with_name("elsewhere.jsonl"))
+        log.symlink_to(saved)
+        post()
+        self.assertEqual(before, self.tree())
+        log.unlink()
+        saved.rename(log)
+        post()
+        post()
+        self.assertEqual(1, self.inbox.read_text(encoding="utf-8").count("Grounding: 1 of 1"))
+
+    def test_codex_serialized_shell_result_checks_exit_status_before_using_receipt(self):
+        log = self.vault / "result.jsonl"
+        log.write_text(json.dumps({"type": "function_call_output", "output": "actual result"}), encoding="utf-8")
+        receipt = self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY + " `actual result`").stdout
+        def post(code):
+            event = {"transcript_path": str(log), "tool_input": {"command": "python3 journal.py add --author Codex --project my-app"},
+                     "tool_response": json.dumps({"output": receipt, "metadata": {"exit_code": code}})}
+            self.hook("post-tool", "--client", "codex", text=json.dumps(event))
+        post(1)
+        self.assertNotIn("Grounding:", self.inbox.read_text(encoding="utf-8"))
+        post(0)
+        self.assertIn("Grounding: 1 of 1", self.inbox.read_text(encoding="utf-8"))
 
     def test_usage_counts_pending_hits_and_explicit_retries_without_query_text(self):
         usage = self.vault / "tools/usage.tsv"
