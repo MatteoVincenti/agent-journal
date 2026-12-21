@@ -33,6 +33,7 @@ VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents
 WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
 USAGE = VAULT / "tools" / "usage.tsv"
+QUOTE_SKIPS = VAULT / "tools" / "quote-skips.tsv"
 SYNONYMS = VAULT / "synonyms.md"  # optional: "- package manager: npm, pnpm, yarn", one group per line
 FORMS = "  Forms: "
 CANDIDATES = INBOX / "synonym-candidates.md"
@@ -1963,8 +1964,8 @@ def nudge(event):
     return {"decision": "block", "reason": NUDGE}
 
 
-def add_receipt(event):
-    """Accept only a single receipt from the result of an add, never one from its input."""
+def add_output(event):
+    """Only the output of a successful add can identify a brief."""
     args = event.get("tool_input") or event.get("toolArgs") or {}
     if isinstance(args, str):
         with contextlib.suppress(ValueError):
@@ -1978,10 +1979,49 @@ def add_receipt(event):
                                        or value.get("resultType") == "failure" or value.get("interrupted")
                                        or value.get("exit_code", 0) != 0 or value.get("exitCode", 0) != 0):
             return None
-    text = "\n".join(outputs(result))
-    if len(ADDED.findall(text)) == 1:
-        return receipt_id(text) or None
-    return None
+    return "\n".join(outputs(result))
+
+
+def add_receipt(event):
+    text = add_output(event) or ""
+    return receipt_id(text) if len(ADDED.findall(text)) == 1 else None
+
+
+SKIP_REASONS = {
+    "multiple_receipts": "Run one add per shell call for future briefs.",
+    "transcript_unavailable": "Check the transcript path and session.",
+    "incomplete_log": "The session log did not reach this hook.",
+    "no_tool_output": "No usable tool output was available for comparison.",
+}
+
+
+def receipt_digest(receipt):
+    return hashlib.sha256(receipt.encode("ascii")).hexdigest()
+
+
+def quote_skips():
+    if QUOTE_SKIPS.is_symlink() or not QUOTE_SKIPS.is_file():
+        return {}
+    with contextlib.suppress(OSError):
+        return {key: reason for key, _, reason in (line.partition("\t") for line in load(QUOTE_SKIPS).splitlines())
+                if reason in SKIP_REASONS and re.fullmatch(r"[a-f0-9]{64}", key)}
+    return {}
+
+
+def skipped_quotes(receipts, reason):
+    """Store only recent diagnostic codes. Never change a brief or count a skip as a comparison."""
+    with locked():
+        available = {receipt_id(body) for _, body in split_briefs(load(INBOX / "inbox.md"))[1]
+                     if grounding_result(body) == "missing"}
+        keys = [receipt_digest(r) for r in receipts if r in available]
+        if not keys:
+            return None
+        recent = quote_skips()
+        for key in keys:
+            recent.pop(key, None)
+            recent[key] = reason
+        write(QUOTE_SKIPS, "".join(f"{key}\t{recent[key]}\n" for key in list(recent)[-256:]))
+    return f"Quote check skipped. {SKIP_REASONS[reason]} Check the original evidence. Do not resubmit."
 
 
 def post_tool_transcript(event, client):
@@ -2007,11 +2047,14 @@ def post_tool_transcript(event, client):
 
 def ground(event, client):
     """Attach a quote count only to the exact pending brief printed by a successful add."""
-    receipt = add_receipt(event)
+    output = add_output(event) or ""
+    added = len(ADDED.findall(output))
+    if added > 1:
+        receipts = RECEIPT.findall(output)
+        if len(receipts) == added:
+            return skipped_quotes(receipts, "multiple_receipts")
+    receipt = receipt_id(output) if added == 1 else None
     if not receipt:
-        return None
-    transcript = post_tool_transcript(event, client)
-    if not transcript or not transcript.is_file():
         return None
     path = INBOX / "inbox.md"
 
@@ -2028,14 +2071,25 @@ def ground(event, client):
     evidence = re.split(r"(?m)^Evidence:", body, maxsplit=1)[1]
     evidence = re.split(r"(?m)^(?:Applied|Suggested type|Date|Model|Brief ID):", evidence, maxsplit=1)[0]
     items = list(dict.fromkeys(a or b for a, b in re.findall(r"`([^`\n]{6,200})`|\"([^\"\n]{6,200})\"", evidence)))
-    missing = list(items)
-    for row in transcript_rows(transcript, event, receipt):
-        for text in tool_results(row):
-            if receipt in text or "Evidence:" in text or "What to do next time:" in text:
-                continue
-            missing = [item for item in missing if item not in text]
-        if not missing:
-            break
+    missing, compared = list(items), False
+    try:
+        transcript = post_tool_transcript(event, client)
+        if not transcript or not transcript.is_file():
+            return skipped_quotes([receipt], "transcript_unavailable")
+        for row in transcript_rows(transcript, event, receipt):
+            for text in tool_results(row):
+                if not text.strip() or receipt in text or "Evidence:" in text or "What to do next time:" in text:
+                    continue
+                compared = True
+                missing = [item for item in missing if item not in text]
+            if not missing:
+                break
+    except TimeoutError:
+        return skipped_quotes([receipt], "incomplete_log")
+    except (OSError, ValueError):
+        return skipped_quotes([receipt], "transcript_unavailable")
+    if items and not compared:
+        return skipped_quotes([receipt], "no_tool_output")
     line = (f"Grounding: {len(items) - len(missing)} of {len(items)} quoted items found in the session" if items
             else "Grounding: nothing quoted to check")
     # Scanning can be slow. Recheck under the writer lock in case of a claim or another hook.
@@ -2136,13 +2190,15 @@ def review_briefs():
             yield from split_briefs(load(path))[1]
 
 
-def brief_counts(project):
+def brief_counts(project, selected=None):
     counts = dict(with_id=0, legacy=0, invalid_id=0, duplicates=0)
     grounding = dict(complete=0, partial=0, zero=0, missing=0, unquoted=0, invalid=0)
     applied, legacy_applied = dict(held=0, failed=0), dict(held=0, failed=0)
     receipts = {}
     for header, body in review_briefs():
         if not (belongs(header, project) or belongs(header, ALL)):
+            continue
+        if selected and selected not in body:
             continue
         outcomes = {(key, result.split(":", 1)[0]) for key, result in
                     re.findall(r"^Applied: ([A-Z]+-[0-9]+) (held|failed:[ \t]+\S.*)[ \t]*$", body, re.M)}
@@ -2166,6 +2222,12 @@ def brief_counts(project):
             elif previous not in ("missing", result):
                 result = "invalid"
         receipts[receipt] = result, outcomes
+    if selected:
+        if selected not in receipts:
+            die("No matching receipt for this project. Check the original add. Do not resubmit.")
+        outcome = receipts[selected][0]
+        reason = quote_skips().get(receipt_digest(selected), "unknown") if outcome == "missing" else None
+        return dict(id=selected, grounding=outcome, reason=reason)
     counts["with_id"] = len(receipts)
     missing = []
     for receipt, (result, outcomes) in receipts.items():
@@ -2174,11 +2236,19 @@ def brief_counts(project):
             missing.append(receipt)
         for _, outcome in outcomes:
             applied[outcome] += 1
+    skips = quote_skips()
     return dict(briefs=counts, grounding=grounding, missing_grounding=sorted(missing),
+                grounding_skips={r: skips.get(receipt_digest(r), "unknown") for r in sorted(missing)},
                 applied=applied, legacy_applied=legacy_applied)
 
 
 VERSION_NUMBER = r"[vV]?([0-9]+(?:\.[0-9]+)+)"
+
+
+def nonempty_receipt(value):
+    if not re.fullmatch(r"[a-f0-9]{32}", value):
+        raise argparse.ArgumentTypeError("use the 32 hexadecimal characters from Brief ID")
+    return value
 
 
 def tool_argument(value):
@@ -2251,7 +2321,14 @@ def review(args):
     actual = {name.casefold(): (name, version) for name, version in args.tool if version}
     ignored = sum(version is None for _, version in args.tool)
     with locked(read_only=True):  # A claim or archive must not move a batch between the two directory scans.
-        briefs = brief_counts(project)
+        briefs = brief_counts(project, args.receipt)
+    if args.receipt:
+        reason = briefs["reason"]
+        line = f"Quote check: {briefs['grounding']}."
+        if reason:
+            line += f" Reason: {reason}. {SKIP_REASONS.get(reason, 'Check the hook settings.')} Do not resubmit."
+        emit(json.dumps(briefs) if args.json else line)
+        return
     report = dict(project=project, as_of=today, ignored_tools=ignored, searches=search_counts(),
                   **briefs, **review_entries(notes, project, today, actual))
     if args.json:
@@ -2274,7 +2351,9 @@ def review_text(report):
     for label, key in (("Applied", "applied"), ("Legacy Applied", "legacy_applied")):
         lines.append(label + ": " + ", ".join(f"{n} {name}" for name, n in report[key].items()))
     if report["missing_grounding"]:
-        lines.append("Missing Grounding for Brief ID: " + ", ".join(report["missing_grounding"]))
+        for receipt, reason in report["grounding_skips"].items():
+            lines.append(f"Missing Grounding for Brief ID: {receipt} ({reason}). {SKIP_REASONS.get(reason, '')}".rstrip())
+        lines.append("Check original evidence. Never resubmit a saved brief just to trigger the hook.")
     lines.append("Anonymous searches across the vault (retries cannot be linked to earlier searches)")
     for op in ("find", "retry"):
         sample = report["searches"][op]
@@ -2417,6 +2496,7 @@ def main():
     command("stats", stats, "counts of notes and of tool use")
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
+    sub.add_argument("--receipt", metavar="ID", type=nonempty_receipt, help="show the quote check for one visible Brief ID")
     sub.add_argument("--json", action="store_true")
     sub.add_argument("--tool", type=tool_argument, action="append", default=[], metavar="NAME=VERSION",
                      help="compare a known dotted version with recorded tools (repeat for other tools)")
