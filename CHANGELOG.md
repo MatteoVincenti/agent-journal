@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- The setup guide now uses a separate clone for updates. Reinstalling the skill globally could replace local edits before review. Setup also preserves edited templates that still contain the vault placeholder.
 - The session briefing now gives the newest verified project entry room before global rules fill the character budget. On the same date, higher entry numbers come first.
 - The post-tool hook reads JSON-encoded shell results in Codex and checks the exit status. When Copilot CLI supplies only a session ID, it checks that session's local event log. Reading the setup guide's example output no longer suppresses the stop reminder.
 - Copilot CLI can send a hook before earlier tool results reach disk. The journal now waits up to one second for the matching event before reporting missing quotes or requesting a follow-up.
@@ -24,7 +25,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [1.2.0-rc.1] - 2026-12-19
 
-A release candidate, for testing and feedback. Install it with `npx skills add MatteoVincenti/agent-journal@v1.2.0-rc.1 -g -a claude-code -a codex`; the stable release is still 1.1.0.
+This candidate was prepared for testing on the development branch. It has no published tag. The latest published version is [1.1.0](https://github.com/MatteoVincenti/agent-journal/releases/tag/v1.1.0).
 
 ### Changed
 
@@ -88,8 +89,8 @@ A release candidate, for testing and feedback. Install it with `npx skills add M
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.2.0-rc.1...HEAD
-[1.2.0-rc.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.1.0...v1.2.0-rc.1
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.1.0...HEAD
+[1.2.0-rc.1]: https://github.com/MatteoVincenti/agent-journal/commit/4af36bb1fe919d9e655e2d7e76b48002217f93df
 [1.1.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/MatteoVincenti/agent-journal/releases/tag/v1.0.0

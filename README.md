@@ -17,19 +17,17 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 
 ## Set it up with your agent
 
-Install the skill:
+**Already have a journal or a `journal` skill?** [Update it from a separate clone](#update-an-existing-journal). Running the install command again can overwrite the configured skill before you see a diff.
+
+For a **first installation**, use the published [v1.1.0 release](https://github.com/MatteoVincenti/agent-journal/releases/tag/v1.1.0). You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
 npx skills add MatteoVincenti/agent-journal@v1.1.0 -g -a claude-code -a codex
 ```
 
-A release candidate, `v1.2.0-rc.1`, is open for testing: it adds the hooks, the grounding of briefs and the better search described below. Install it with the same command and `@v1.2.0-rc.1`, and tell us what you find in an [issue](https://github.com/MatteoVincenti/agent-journal/issues/new/choose) or a pull request. Use 1.1.0 for daily work until 1.2.0 is out.
+This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent still needs to create the journal and connect the clients.
 
-The [review command and expiry checks](#review-the-evidence) are in development for 1.2. They require a checkout with the [Unreleased changes](CHANGELOG.md#unreleased). Neither published tag above includes them.
-
-GitHub Copilot CLI reads the same folder, `~/.agents/skills`, so it needs no option of its own. The tag after `@` is a [release](https://github.com/MatteoVincenti/agent-journal/releases). Always install a release: `main` can hold changes that are not published yet.
-
-Then give your agent this prompt:
+Give your agent the following prompt.
 
 ```text
 Set up a development journal that my coding agents share.
@@ -39,7 +37,30 @@ Never overwrite a file of mine, and show me any change to my global instruction 
 Finish with the report of step 7.
 ```
 
-`npx skills` is a tool of another publisher and sends anonymous usage data; set `DISABLE_TELEMETRY=1` to turn it off, or clone this repository instead. The skill alone does nothing until the setup has created the journal. Read the files before you install them: a skill runs with the permissions of your agent.
+`npx skills` is a third-party tool. Set `DISABLE_TELEMETRY=1` to turn off anonymous usage reporting. To skip `npx`, clone the release as shown below and point the setup prompt at the clone's `skills/journal/SETUP.md`. Review the files first. A skill runs with the permissions of your agent.
+
+## Update an existing journal
+
+Check the installed version with `python3 "/path/to/your/journal/tools/journal.py" --version`. If you already have the latest [published release](https://github.com/MatteoVincenti/agent-journal/releases), you can keep it. For an older version, download the target tag into a new temporary directory. This keeps local edits and the path to your vault available for comparison.
+
+```bash
+work="$(mktemp -d)" &&
+git clone --depth 1 --branch v1.1.0 https://github.com/MatteoVincenti/agent-journal "$work/agent-journal" &&
+printf 'Use this guide: %s\n' "$work/agent-journal/skills/journal/SETUP.md"
+```
+
+Give your agent the printed path and this prompt.
+
+```text
+Update my existing journal from this clone. Read its SETUP.md and the files it lists.
+Use the clone as the source for "Update it". Skip any global skill install command.
+Keep my vault, notes, pending briefs and client settings. Show me the differences
+and wait for approval before replacing files. Preserve my local changes.
+Skip the demo. Check the installed version and run journal.py check.
+Report what changed. After verification, remove the temporary clone and its empty parent directory.
+```
+
+**Version 1.2 is in development.** The [hooks](#hooks), quote checks, search retries, [review command and expiry checks](#review-the-evidence) described below require the development code. The version string `1.2.0-rc.1` identifies a test build. There is no published tag for it. See the [changelog](CHANGELOG.md#unreleased) for details.
 
 ## How it works
 
