@@ -17,7 +17,7 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 
 ## Set it up with your agent
 
-**Already have a journal or a `journal` skill?** [Update it from a separate clone](#update-an-existing-journal). Running the install command again can overwrite the configured skill before you see a diff.
+If you already have a journal, follow [Update an existing journal](#update-an-existing-journal).
 
 For a **first installation**, use the published [v1.1.0 release](https://github.com/MatteoVincenti/agent-journal/releases/tag/v1.1.0). You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
@@ -25,7 +25,7 @@ For a **first installation**, use the published [v1.1.0 release](https://github.
 npx skills add MatteoVincenti/agent-journal@v1.1.0 -g -a claude-code -a codex
 ```
 
-This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent still needs to create the journal and connect the clients.
+This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
 
 Give your agent the following prompt.
 
@@ -37,27 +37,20 @@ Never overwrite a file of mine, and show me any change to my global instruction 
 Finish with the report of step 7.
 ```
 
-`npx skills` is a third-party tool. Set `DISABLE_TELEMETRY=1` to turn off anonymous usage reporting. To skip `npx`, clone the release as shown below and point the setup prompt at the clone's `skills/journal/SETUP.md`. Review the files first. A skill runs with the permissions of your agent.
+`npx skills` is a third-party tool. Set `DISABLE_TELEMETRY=1` to turn off anonymous usage reporting. You can also [clone a release](skills/journal/SETUP.md#step-2-get-the-files) and use its `skills/journal/SETUP.md`. Review the files first. A skill runs with the permissions of your agent.
 
 ## Update an existing journal
 
-Check the installed version with `python3 "/path/to/your/journal/tools/journal.py" --version`. If you already have the latest [published release](https://github.com/MatteoVincenti/agent-journal/releases), you can keep it. For an older version, download the target tag into a new temporary directory. This keeps local edits and the path to your vault available for comparison.
+Check the installed version with `python3 "/path/to/your/journal/tools/journal.py" --version`. When a newer [release](https://github.com/MatteoVincenti/agent-journal/releases) is available, run the [same install command](#set-it-up-with-your-agent) once with the new tag.
 
-```bash
-work="$(mktemp -d)" &&
-git clone --depth 1 --branch v1.1.0 https://github.com/MatteoVincenti/agent-journal "$work/agent-journal" &&
-printf 'Use this guide: %s\n' "$work/agent-journal/skills/journal/SETUP.md"
-```
-
-Give your agent the printed path and this prompt.
+`npx` replaces the files in the skill folder, including `SKILL.md` and the procedures in `references/`. Keep your notes and settings in the vault and client configuration. The vault still runs the previous script until your agent completes the update. Give it this prompt.
 
 ```text
-Update my existing journal from this clone. Read its SETUP.md and the files it lists.
-Use the clone as the source for "Update it". Skip any global skill install command.
-Keep my vault, notes, pending briefs and client settings. Show me the differences
-and wait for approval before replacing files. Preserve my local changes.
-Skip the demo. Check the installed version and run journal.py check.
-Report what changed. After verification, remove the temporary clone and its empty parent directory.
+I installed the new skill with npx. Read ~/.agents/skills/journal/SETUP.md
+and the files it lists. Follow "Update it" using that folder as the source.
+Reuse my existing vault path and clients. Skip the demo.
+Show me the changes to existing vault and client files before applying them.
+Check the version of the script in the vault, run its check command and report the result.
 ```
 
 **Version 1.2 is in development.** The [hooks](#hooks), quote checks, search retries, [review command and expiry checks](#review-the-evidence) described below require the development code. The version string `1.2.0-rc.1` identifies a test build. There is no published tag for it. See the [changelog](CHANGELOG.md#unreleased) for details.
