@@ -577,23 +577,26 @@ class JournalTest(unittest.TestCase):
         found = self.run_tool("find", "delete", "branch", cwd=folder).stdout
         self.assertIn("JRN-4", found)
         self.assertIn("--suggest", found)
+        self.assertIn("--language", found)
         for _ in range(2):
-            result = self.run_tool("read", "JRN-4", "--suggest", "ramo=branch", "--suggest", "elimino=delete", cwd=folder)
+            result = self.run_tool("read", "JRN-4", "--language", "IT", "--suggest", "ramo=branch",
+                                   "--suggest", "elimino=delete", cwd=folder)
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertIn("JRN-4", result.stdout)
-        self.assertCountEqual(["- ramo=branch", "- elimino=delete"], queue.read_text(encoding="utf-8").splitlines())
+        self.assertEqual("- it:ramo=branch\n- it:elimino=delete\n", queue.read_text(encoding="utf-8"))
         self.assertEqual(before, active.read_bytes())
         self.assertEqual("", self.configured_hook("claude", "UserPromptSubmit", event))
         self.assertIn("Nothing to claim", self.run_tool("claim", "--force").stdout)
         self.assertIn("No recorded note", self.run_tool("find", "elimino", "ramo", cwd=folder).stdout)
         self.assertNotIn("ramo", self.run_tool("stats").stdout)
-        self.assertIn("ramo=branch", self.run_tool("synonyms").stdout)
+        self.assertEqual("it:ramo=branch\nit:elimino=delete\n", self.run_tool("synonyms").stdout)
         self.run_tool("add", "--author", "Owner", "--project", "my-app", text=BODY)
         self.assertIn("claimed ", self.run_tool("claim", "--force").stdout)
-        result = self.run_tool("synonyms", "--accept", "ramo=branch", "elimino=delete")
+        result = self.run_tool("synonyms", "--accept", "it:ramo=branch", "it:elimino=delete")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertFalse(queue.exists())
         self.assertTrue(active.read_bytes().startswith(before))
+        self.assertNotIn("it:", active.read_text(encoding="utf-8"))
         self.assertIn("JRN-4", self.run_tool("find", "elimino", "ramo", cwd=folder).stdout)
         for client in ("codex", "claude"):
             self.assertIn("JRN-4", self.configured_hook(client, "UserPromptSubmit", event))
@@ -601,9 +604,53 @@ class JournalTest(unittest.TestCase):
         self.run_tool("read", "JRN-4", "--suggest", "ramo=branch", cwd=folder)
         self.assertFalse(queue.exists())
         usage = (self.vault / "tools/usage.tsv").read_text(encoding="utf-8")
-        for word in ("ramo", "elimino", "private-marker", "branch"):
+        for word in ("ramo", "elimino", "private-marker", "branch", "it"):
             self.assertNotIn(word, usage)
         self.assertNotIn(b"private-marker", b"".join(self.tree().values()))
+
+    def test_synonym_language_distinguishes_reviews_and_preserves_legacy_pairs(self):
+        queue = self.vault / "inbox/synonym-candidates.md"
+        queue.write_text("- motif=pattern\n", encoding="utf-8")
+        for code in ("pt", "es", "PT", "spa"):
+            result = self.run_tool("read", "TST-1", "--suggest", "filtro=filter", "--language", code)
+            self.assertEqual(0, result.returncode, result.stderr)
+        expected = "motif=pattern\npt:filtro=filter\nes:filtro=filter\nspa:filtro=filter\n"
+        self.assertEqual(expected, self.run_tool("synonyms").stdout)
+        before = self.tree()
+        for wrong in ("filtro=filter", "fr:filtro=filter", "it:motif=pattern"):
+            self.assertNotEqual(0, self.run_tool("synonyms", "--accept", wrong).returncode)
+            self.assertEqual(before, self.tree())
+        self.assertEqual(0, self.run_tool("synonyms", "--reject", "spa:filtro=filter").returncode)
+        self.assertEqual("- motif=pattern\n- pt:filtro=filter\n- es:filtro=filter\n", queue.read_text(encoding="utf-8"))
+        result = self.run_tool("synonyms", "--accept", "pt:filtro=filter", "es:filtro=filter",
+                               "--forms", "filtro{|s}", "--reject", "motif=pattern")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse(queue.exists())
+        active = (self.vault / "synonyms.md").read_text(encoding="utf-8")
+        self.assertEqual(1, active.count("- filter: filtro\n  Forms: filtro{|s}\n"))
+        self.assertIn("TST-1", self.run_tool("find", "filtros", "wombat").stdout)
+
+    def test_synonym_language_cannot_hide_conflicts_or_carry_free_text(self):
+        suggest = ("read", "TST-1", "--suggest", "filtro=filter")
+        before = self.tree()
+        self.assertNotEqual(0, self.run_tool("read", "TST-1", "--language", "pt").returncode)
+        self.assertEqual(before, self.tree())
+        for bad in ("", "i", "private-marker", "pt-BR", "pt:es", "it\n", "ıT", "Kk", "123", "a b"):
+            result = self.run_tool(*suggest, "--language", bad)
+            self.assertNotEqual(0, result.returncode)
+            self.assertNotIn("private-marker", result.stdout + result.stderr)
+            self.assertEqual(before, self.tree())
+        self.assertEqual(0, self.run_tool(*suggest, "--language", "pt").returncode)
+        self.run_tool("read", "TST-1", "--language", "es", "--suggest", "filtro=pattern")
+        before = self.tree()
+        self.assertNotEqual(0, self.run_tool("synonyms", "--accept", "pt:filtro=filter").returncode)
+        self.assertEqual(before, self.tree())
+        queue = self.vault / "inbox/synonym-candidates.md"
+        for invalid in ("- :filtro=filter\n", "- private-marker:filtro=filter\n", "- pt:es:filtro=filter\n"):
+            queue.write_text(invalid, encoding="utf-8")
+            self.assertNotEqual(0, self.run_tool("synonyms").returncode)
+            self.assertNotEqual(0, self.run_tool(*suggest, "--language", "pt").returncode)
+            self.assertEqual(invalid, queue.read_text(encoding="utf-8"))
 
     def test_synonyms_handle_scripts_without_spaces_marks_and_mixed_languages(self):
         self.assertEqual(0, self.create(title="Delete a local branch", projects=["All projects"]).returncode)

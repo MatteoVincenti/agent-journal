@@ -37,6 +37,7 @@ SYNONYMS = VAULT / "synonyms.md"  # optional: "- package manager: npm, pnpm, yar
 FORMS = "  Forms: "
 CANDIDATES = INBOX / "synonym-candidates.md"
 MAX_CANDIDATES = 32
+LANGUAGE_CODE = re.compile(r"[A-Za-z]{2,3}")
 ALL = "All projects"
 NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
 def setting(name, default):
@@ -510,11 +511,25 @@ def candidate_pair(value):
     return alias, english
 
 
+def review_candidate(value):
+    """Keep the language in the review key, including an empty code for older queues."""
+    language, sep, term = value.rpartition(":")
+    if sep and not LANGUAGE_CODE.fullmatch(language):
+        return None
+    pair = candidate_pair(term)
+    return (language.lower(), pair) if pair else None
+
+
+def candidate_text(language, pair):
+    prefix = language + ":" if language else ""
+    return prefix + "=".join(pair)
+
+
 def pending_pairs():
     if not inside(CANDIDATES).exists():
         return []
     lines = load(CANDIDATES).splitlines()
-    pairs = [candidate_pair(line[2:]) for line in lines if line.startswith("- ")]
+    pairs = [review_candidate(line[2:]) for line in lines if line.startswith("- ")]
     if None in pairs or len(pairs) != len(lines) or len(pairs) > MAX_CANDIDATES:
         die("Check the format of inbox/synonym-candidates.md before changing it.")
     return pairs
@@ -522,7 +537,7 @@ def pending_pairs():
 
 def save_pairs(pairs):
     if pairs:
-        write(CANDIDATES, "".join(f"- {alias}={english}\n" for alias, english in pairs))
+        write(CANDIDATES, "".join(f"- {candidate_text(*item)}\n" for item in pairs))
     else:
         inside(CANDIDATES).unlink()
 
@@ -538,7 +553,7 @@ def private_names(notes, project):
     return private
 
 
-def suggest_pairs(notes, key, values):
+def suggest_pairs(notes, key, values, language):
     """Use a normal read to queue generic vocabulary, never a question or a note reference."""
     project, _ = current_project(notes)
     docs, _ = documents(notes, project, False, False, "", "")
@@ -553,13 +568,13 @@ def suggest_pairs(notes, key, values):
         before = len(pairs)
         for value in values[:2]:
             pair = candidate_pair(value)
-            if not pair or pair in pairs or len(pairs) >= MAX_CANDIDATES:
+            if not pair or (language, pair) in pairs or len(pairs) >= MAX_CANDIDATES:
                 continue
             alias, english = pair
             if alias in known or any(phrase in private or private.intersection(phrase.split()) for phrase in pair):
                 continue
             if any(re.search(rf"\b{english}\b", subject) for subject in subjects):
-                pairs.append(pair)
+                pairs.append((language, pair))
         if len(pairs) > before:
             save_pairs(pairs)
 
@@ -615,21 +630,24 @@ def synonyms(args):
     with locked(read_only=not (args.accept or args.reject or args.forms)):
         pairs = pending_pairs()
         if not (args.accept or args.reject or args.forms):
-            for alias, english in pairs:
-                print(f"{alias}={english}")
+            for item in pairs:
+                print(candidate_text(*item))
             return
-        accept = {candidate_pair(value) for value in args.accept}
-        reject = {candidate_pair(value) for value in args.reject}
+        accept = {review_candidate(value) for value in args.accept}
+        reject = {review_candidate(value) for value in args.reject}
         if accept & reject or not (accept | reject).issubset(pairs):
             die("Choose only pending pairs, each for one decision. Run journal.py synonyms again.")
-        for alias, english in accept:
-            if any(a == alias and e != english and (a, e) not in reject for a, e in pairs):
+        # Searches share one dictionary. A code can guide morphology but cannot resolve competing meanings.
+        translations = {pair for _, pair in accept}
+        retained = {pair for _, pair in set(pairs) - reject}
+        for alias, english in translations:
+            if any(a == alias and e != english for a, e in retained):
                 die("One term has competing translations. Reject ambiguous pairs before accepting it.")
-        pending = {alias for alias, _ in pairs} - {alias for alias, _ in accept}
+        pending = {pair[0] for _, pair in pairs} - {alias for alias, _ in translations}
         if any(pending.intersection(word_forms(pattern)) for pattern in args.forms):
             die("A family includes a pending or rejected term. Review it separately or omit that form.")
         if accept or args.forms:
-            add_synonyms(accept, args.forms)
+            add_synonyms(translations, args.forms)
         if accept or reject:
             save_pairs([pair for pair in pairs if pair not in (accept | reject)])
         print(f"Accepted {len(accept)}, rejected {len(reject)}.")
@@ -764,7 +782,7 @@ def find(args):
         if not matched and not args.all_projects:
             lines.append(f"No project page for {project!r}: shown are its waiting briefs and the notes for all projects. Another name: --project NAME.")
         if results:
-            hint = " (missed translation? see --suggest in the journal skill)" if (
+            hint = " (missed translation? see --suggest and --language in the skill)" if (
                 not args.all_projects and any(prompt_eligible(doc) for doc in results)) else ""
             lines.append("Open with: journal.py read ID" + hint)
         if due:
@@ -776,6 +794,8 @@ def find(args):
 
 
 def read(args):
+    if args.language is not None and (not args.suggest or not LANGUAGE_CODE.fullmatch(args.language)):
+        die("Use --language with --suggest and a two- or three-letter language code.")
     started = time.perf_counter()
     today = dt.date.today().isoformat()
     notes = load_wiki()
@@ -824,7 +844,7 @@ def read(args):
         parts.append(head + "".join(f"\n## {h}\n{content[h]}" for h in wanted if h in content))
     output = "\n\n".join(parts)
     if args.suggest and len(args.ids) == 1 and not args.section:
-        suggest_pairs(notes, args.ids[0].strip().upper(), args.suggest)
+        suggest_pairs(notes, args.ids[0].strip().upper(), args.suggest, (args.language or "").lower())
     size = emit(output, args.chars)
     record_usage("read", len(args.ids), size, started)
 
@@ -2340,11 +2360,13 @@ def main():
     sub.add_argument("ids", nargs="+")
     sub.add_argument("--suggest", action="append", metavar="TERM=ENGLISH",
                      help="queue up to two generic equivalents for the keeper while reading one relevant ID")
+    sub.add_argument("--language", metavar="CODE",
+                     help="question language for these suggestions, e.g. it. Omit when uncertain")
     sub.add_argument("--section", action="append")
     sub.add_argument("--chars", type=int, default=3600)
     sub = command("synonyms", synonyms, "list pending generic equivalents or review them during an import")
-    sub.add_argument("--accept", nargs="+", default=[], metavar="TERM=ENGLISH", help="add pending equivalents to synonyms.md")
-    sub.add_argument("--reject", nargs="+", default=[], metavar="TERM=ENGLISH", help="discard these pending pairs")
+    sub.add_argument("--accept", nargs="+", default=[], metavar="[CODE:]TERM=ENGLISH", help="add pending equivalents to synonyms.md")
+    sub.add_argument("--reject", nargs="+", default=[], metavar="[CODE:]TERM=ENGLISH", help="discard these pending pairs")
     sub.add_argument("--forms", nargs="+", default=[], metavar="FAMILY",
                      help="add literal forms of an accepted term, e.g. 'elimin{o|are|a|ato}' or 'ram{o|i}'")
     sub = command("add", add, "append one brief from stdin: What happened, What to do next time, Evidence")
