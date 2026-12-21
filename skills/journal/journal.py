@@ -1780,7 +1780,15 @@ def unseen(ids, client, session):
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or info.st_mode & 0o077:
                 return ids
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # Concurrent hooks share this cache. Give a short write time to finish, but never wait indefinitely.
+            for attempt in range(4):
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if attempt == 3:
+                        return ids
+                    time.sleep(0.002 * (2 ** attempt))
             previous = cache.read(256 * 33).decode("ascii").splitlines()
             fresh = [key for key, value in keys.items() if value not in previous]
             if fresh:

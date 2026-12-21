@@ -1,8 +1,10 @@
 """Tests for journal.py on an invented journal. Run: python3 -m unittest discover -s tests"""
 import datetime as dt
+import fcntl
 import json
 import os
 import re
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -874,6 +876,23 @@ class JournalTest(unittest.TestCase):
             before = self.inbox.read_bytes()
             self.assertIn("JRN-", self.hook("prompt", text=event, TMPDIR=directory).stdout)
             self.assertEqual(before, self.inbox.read_bytes())
+
+    def test_prompt_cache_handles_short_contention_and_gives_up_on_a_busy_lock(self):
+        with unittest.mock.patch.dict(os.environ, {"JOURNAL_VAULT": str(self.vault)}):
+            unseen = runpy.run_path(str(TOOL))["unseen"]
+        ids = ["JRN-3"]
+        with tempfile.TemporaryDirectory(dir=self.home) as directory, \
+                unittest.mock.patch.object(tempfile, "gettempdir", return_value=directory):
+            # Another hook releases its lock just after our first attempt.
+            with unittest.mock.patch.object(fcntl, "flock", side_effect=[BlockingIOError(), None]):
+                self.assertEqual(ids, unseen(ids, "codex", "one"))
+            self.assertEqual([], unseen(ids, "codex", "one"))
+            # A stalled writer must not hold up the prompt or corrupt the earlier record.
+            with unittest.mock.patch.object(fcntl, "flock", side_effect=[BlockingIOError()] * 10) as lock:
+                self.assertEqual(ids, unseen(ids, "codex", "two"))
+                self.assertTrue(all(call.args[1] & fcntl.LOCK_NB for call in lock.call_args_list))
+            self.assertEqual([], unseen(ids, "codex", "one"))
+            self.assertEqual(ids, unseen(ids, "codex", "two"))
 
     def test_context_reserves_space_for_a_recent_project_entry(self):
         page = self.vault / "wiki/guidelines/Guideline — Testing.md"
