@@ -147,10 +147,10 @@ HOOKS = {
                          "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("post-tool", "claude"), "timeout": 10}]}],
                          "Stop": [{"hooks": [{"type": "command", "command": run("stop", "claude"), "timeout": 10}]}]}},
     "codex": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "codex"), "timeout": 10}]}],
-                        "PostToolUse": [{"hooks": [{"type": "command", "command": run("post-tool", "codex"), "timeout": 10}]}],
+                        "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("post-tool", "codex"), "timeout": 10}]}],
                         "Stop": [{"hooks": [{"type": "command", "command": run("stop", "codex"), "timeout": 10}]}]}},
     "copilot": {"version": 1, "hooks": {"sessionStart": [{"type": "command", "bash": run("session-start", "copilot"), "timeoutSec": 10}],
-                                        "postToolUse": [{"type": "command", "bash": run("post-tool", "copilot"), "timeoutSec": 10}],
+                                        "postToolUse": [{"matcher": "bash|powershell", "type": "command", "bash": run("post-tool", "copilot"), "timeoutSec": 10}],
                                         "agentStop": [{"type": "command", "bash": run("stop", "copilot"), "timeoutSec": 10}]}},
 }
 (vault / "setup" / "hooks").mkdir()
@@ -231,8 +231,8 @@ section() {
 
 Without hooks, an agent reads the journal and closes a session only when it remembers to. Three hooks make it automatic in Claude Code, Codex and GitHub Copilot CLI:
 
-- At session start, `journal.py hook session-start` prints the Approved rules with the most evidence and the newest verified notes of the project, never a Draft, at most 1,800 characters (about 400 tokens). It prints nothing when there is nothing to say.
-- After a successful `add`, the post-tool hook needs the command, one Brief ID in the tool result and a readable transcript. It checks quotes against recognized tool results, skips missing or ambiguous receipts and leaves claimed batches untouched. A match can come from echoed text. Review the source before trusting it. In Claude Code the hook reports the number of unmatched quotes. Codex and Copilot may start Python on every tool call.
+- At session start, `journal.py hook session-start` gives priority to the newest verified project note. It then fits Approved rules with the most evidence and up to two more verified project notes into 1,800 characters (about 400 tokens). Draft rules stay out. It prints nothing when there is nothing to say.
+- The post-tool hook runs on shell commands. After a successful `add`, it needs the command, one Brief ID in the tool result and a readable transcript. It checks quotes against recognized tool results, skips missing or ambiguous receipts and leaves claimed batches untouched. A match can come from echoed text. Review the source before trusting it. In Claude Code the hook reports the number of unmatched quotes.
 - At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief: 40 lines of transcript, or the number in `JOURNAL_RETRO_LINES`. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
 
 Hook errors are silent. Stop can request one follow-up. `JOURNAL_HOOK=off` in the environment turns them off. Ask the user whether they want them, and for which clients; try the briefing first with `python3 "$VAULT/tools/journal.py" context`. After a yes, run this block with the same three answers. It creates missing files only, like the block above.
@@ -344,7 +344,9 @@ From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and th
 
 ## What the tool touches
 
-`journal.py` reads and writes only the journal folder. It runs `git` in the current folder to recognise the project. `projects --refresh` also runs `gh`, which asks GitHub for the current name of a repository. Nothing else uses the network. The variable `JOURNAL_VAULT` points the tool to another journal.
+`journal.py` keeps notes and usage counts in the journal folder. It runs `git` in the current folder to recognise the project. `projects --refresh` also runs `gh`, which asks GitHub for the current name of a repository. Nothing else uses the network. The variable `JOURNAL_VAULT` points the tool to another journal.
+
+The post-tool and stop hooks read the session transcript locally. The [Copilot CLI post-tool event](https://docs.github.com/en/copilot/reference/hooks-reference) can omit the transcript path. After a successful `add`, the hook then checks [`session-state/<sessionId>/events.jsonl`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state) under `COPILOT_HOME` or `~/.copilot`. It skips a missing log, a link or a mismatched session header. The stop hook creates an empty marker in the system temporary directory to avoid asking twice.
 
 ## Remove it
 

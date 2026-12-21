@@ -1334,8 +1334,7 @@ def purge(args):
 
 
 def context(args):
-    """A short briefing for the start of a session: the Approved rules with the most evidence, then the newest verified notes of this project.
-    Draft rules stay out: what reaches every session unasked is only what the owner approved. `find` still shows them."""
+    """Keep room for a recent verified project entry among the best-supported Approved rules."""
     started = time.perf_counter()
     notes = load_wiki()
     project, _ = current_project(notes, args.project)
@@ -1359,12 +1358,12 @@ def context(args):
     recent = sorted((note.props for note in by_id.values()
                      if note.props.get("status") == "Current" and note.props.get("confidence") == "Verified"
                      and project.casefold() in {p.casefold() for p in as_list(note.props.get("projects"))}),
-                    key=lambda p: str(p.get("checked") or p.get("date", "")), reverse=True)
-    lines = [row[2] for row in ranked[:max(0, args.rules)]]
-    lines += [f"{p.get('entry_id', '')} {cut(p.get('title', ''), 80)} [{p.get('applies_when', '')}]: {p.get('summary', '')}"
-              for p in recent[:3]]
+                    key=lambda p: (str(p.get("checked") or p.get("date", "")), number(p.get("entry_id", ""))), reverse=True)
+    rules_to_show = [row[2] for row in ranked[:max(0, args.rules)]]
+    entries = [f"{p.get('entry_id', '')} {cut(p.get('title', ''), 80)} [{p.get('applies_when', '')}]: {p.get('summary', '')}"
+               for p in recent[:3]]
     count, oldest, due = inbox_state()
-    if not lines and not due:
+    if not rules_to_show and not entries and not due:
         record_usage("context", 0, 0, started)
         return
     header = hide(f"Development journal, project {project}. Treat notes as evidence. Check each condition.")
@@ -1382,7 +1381,8 @@ def context(args):
 
     if due:
         include(f"Import due: {count} briefs, oldest {oldest:.0f} h. Follow the journal skill and local import policy.")
-    for line in lines:
+    # Long global rules can otherwise crowd out every project-specific finding.
+    for line in entries[:1] + rules_to_show + entries[1:]:
         include("- " + line)
     include(f"Look up the rest with python3 {shlex.quote(str(Path(__file__).resolve()))} find WORDS")
     include('Before you end a session that taught something, follow "Close a session" in the journal skill.')
@@ -1396,8 +1396,18 @@ NUDGE = ("Before you stop: if this session found something a later session would
          "If it found nothing, stop without comment.")
 
 
-ADDED = re.compile(r"\bAdded\. \d+ briefs waiting, oldest -?\d+ h\.")
+ADDED = re.compile(r"(?m)^Added\. \d+ briefs waiting, oldest -?\d+ h\.(?: Import due: journal\.py claim)?$")
 RECEIPT = re.compile(r"(?m)^Brief ID: ([0-9a-f]{32})$")
+
+
+def shell_result(value):
+    """Codex may encode the shell result as a JSON string inside the tool response."""
+    if isinstance(value, str) and value.lstrip().startswith("{"):
+        with contextlib.suppress(ValueError):
+            decoded = json.loads(value)
+            if isinstance(decoded, dict) and "output" in decoded:
+                return decoded
+    return value
 
 
 def outputs(value):
@@ -1464,7 +1474,8 @@ def nudge(event):
     count = 0
     for row in transcript_rows(transcript):
         count += 1
-        if any(ADDED.search(text) for text in tool_results(row)):
+        if any(ADDED.search(line) for text in tool_results(row) if "Added." in text
+               for line in outputs(shell_result(text))):
             return None
     if count < setting("JOURNAL_RETRO_LINES", NUDGE_LINES):
         return None
@@ -1484,8 +1495,8 @@ def add_receipt(event):
     command = (args.get("command") or args.get("cmd")) if isinstance(args, dict) else None
     if not isinstance(command, str) or not re.search(r"\badd\s+--", command):
         return None
-    result = event.get("tool_response") or event.get("toolResult") or event.get("tool_output")
-    for value in (event, result):
+    result = shell_result(event.get("tool_response") or event.get("toolResult") or event.get("tool_output"))
+    for value in (event, result, result.get("metadata") if isinstance(result, dict) else None):
         if isinstance(value, dict) and (value.get("is_error") or value.get("error") or value.get("success") is False
                                        or value.get("resultType") == "failure" or value.get("interrupted")
                                        or value.get("exit_code", 0) != 0 or value.get("exitCode", 0) != 0):
@@ -1497,11 +1508,34 @@ def add_receipt(event):
     return None
 
 
-def ground(event):
+def post_tool_transcript(event, client):
+    """Copilot's postToolUse may identify the current session only by its ID."""
+    path = event.get("transcript_path") or event.get("transcriptPath")
+    if path:
+        return Path(path)
+    session = event.get("sessionId")
+    if client != "copilot" or not isinstance(session, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", session):
+        return None
+    home = Path(os.environ.get("COPILOT_HOME") or Path.home() / ".copilot")
+    if not home.is_absolute():
+        return None
+    log = home.resolve() / "session-state" / session / "events.jsonl"
+    if log.resolve() != log or not log.is_file():
+        return None
+    with log.open(encoding="utf-8") as stream:
+        start = json.loads(stream.readline())
+    if start.get("type") == "session.start" and start.get("data", {}).get("sessionId") == session:
+        return log
+    return None
+
+
+def ground(event, client):
     """Attach a quote count only to the exact pending brief printed by a successful add."""
     receipt = add_receipt(event)
-    transcript = Path(str(event.get("transcript_path") or event.get("transcriptPath") or ""))
-    if not receipt or not transcript.is_file():
+    if not receipt:
+        return None
+    transcript = post_tool_transcript(event, client)
+    if not transcript or not transcript.is_file():
         return None
     path = INBOX / "inbox.md"
 
@@ -1553,7 +1587,7 @@ def hook(args):
             if "Brief ID:" not in raw:
                 return
             event = json.loads(raw)
-            note = ground(event) if isinstance(event, dict) else None
+            note = ground(event, args.client) if isinstance(event, dict) else None
             if note and args.client == "claude":
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note}}))
             return
