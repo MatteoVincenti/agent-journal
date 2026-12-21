@@ -56,7 +56,9 @@ This is a supervised conversion. There is no automatic conversion for arbitrary 
 
 ## Step 2. Get the files
 
-Use the folder of the skill if it was installed with `npx skills add` (`~/.agents/skills/journal`). Otherwise clone the release into a new temporary folder with `git clone --depth 1 --branch v1.1.0 https://github.com/MatteoVincenti/agent-journal` and use its `skills/journal`. Do not install from `main`: it can hold changes that are not released. Set two variables: `SRC` is the folder that holds this guide, `VAULT` is the answer to question 1. Write both paths in full, because `~` does not expand inside quotes. An agent's shell may forget variables between two calls, so put these lines before every block below. A block stops at once if one is missing.
+For a first installation with `npx skills add`, use `~/.agents/skills/journal`. For an update, always use a separate clone. Running the installer over an existing skill can replace the configured files and erase local edits before you compare them.
+
+To get a clean copy, run `git clone --depth 1 --branch v1.1.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide (`agent-journal/skills/journal` in the clone) and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
 
 ```bash
 SRC="/absolute/path/of/the/folder/with/this/guide"
@@ -189,7 +191,8 @@ CODEX=yes
 COPILOT=yes
 S="${VAULT:?}/setup"
 put() {
-  if [ -f "$2" ] && grep -q '^J="{{VAULT}}/tools/journal.py"$' "$2"; then cp "$1" "$2"; echo "filled in: $2"
+  if [ -f "$2" ] && [ ! -L "$2" ] && grep -q '^J="{{VAULT}}/tools/journal.py"$' "$2" &&
+     cmp -s "$2" "${SRC:?}/${1#"$S"/}"; then cp "$1" "$2"; echo "filled in: $2"
   elif [ -e "$2" ] || [ -L "$2" ]; then cmp -s "$1" "$2" && echo "already right: $2" || echo "EXISTS, not changed: $2"
   else mkdir -p "$(dirname "$2")"; cp "$1" "$2"; echo "created: $2"; fi
 }
@@ -295,7 +298,7 @@ cd / && rmdir "$DEMO" "$(dirname "$DEMO")"
 
 Expected:
 
-1. `Added. 1 briefs waiting, oldest 0 h.`
+1. `Added. 1 briefs waiting, oldest 0 h.` followed by `Brief ID:` and the receipt.
 2. `Brief refused: missing 'Evidence:'.`
 3. `Brief refused: it holds text that looks like a credential. Describe it without the value.`
 4. `1`
@@ -333,11 +336,11 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 ## Update it
 
-1. Find the newest version on the [releases page](https://github.com/MatteoVincenti/agent-journal/releases) and read what changed. `python3 "$VAULT/tools/journal.py" --version` prints the one in use. Get the new files with the install command and the new tag, for example `npx skills add MatteoVincenti/agent-journal@vX.Y.Z -g -a claude-code -a codex`, or with a new clone of that tag.
-2. Compare `journal.py` with `$VAULT/tools/journal.py`, and copy it after the user has seen what changed.
-3. Repeat steps 4 and 5, but not step 6. They put the paths back into the files of the skill and print `EXISTS` for each file that differs from the new version. Keep the working folder until the next point is done.
-4. For each of those files show the difference and ask. Keep the user's own changes, such as the table "Domains and topics" in `SCHEMA.md`. Then remove the working folder with the last block of step 5.
-5. Run `python3 "$VAULT/tools/journal.py" check`.
+1. Use the existing vault path and client choices. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Compare the version with the [published releases](https://github.com/MatteoVincenti/agent-journal/releases) and read what changed. Stop if the target is already installed. Confirm any downgrade with the owner.
+2. Use a separate clone of the target tag as in step 2. Read its guide and the files it lists. Set `SRC` to the clone's `skills/journal` and keep `VAULT` unchanged. Skip the global installer, step 3 and the demo in step 6. The demo would claim pending briefs.
+3. Run step 4 to prepare files in `$VAULT/setup`. Compare `$SRC/journal.py` with `$VAULT/tools/journal.py` and the prepared files with their destinations in step 5. Show the differences before replacing anything. Preserve local changes, including the domain table in `SCHEMA.md`, the skill, both procedures, agent profiles, instructions and unrelated hooks.
+4. After approval, update the vault's script and follow step 5 for the selected clients. Resolve each `EXISTS` or `MERGE` using the agreed changes. If a previous install also left copies of `SETUP.md`, `journal.py`, `SCHEMA.md` or `instructions.md` in the skill folder, compare those with the clone and update them after approval. Keep the configured skill and procedures pointed at the vault's script.
+5. Verify the installed version and run `python3 "$VAULT/tools/journal.py" check`. Check the skill paths, client profiles and any enabled hooks. Report what changed. Once verification passes, remove the working folder with the last block of step 5 and clean up the temporary clone.
 
 From 1.1 to the next release: step 5 prints `EXISTS` for the agent files, which no longer list tools so that the keeper and the curator can use web search and MCP tools, and for the section in the global instruction files, which is now a short core. Show the user each difference and replace after a yes. The hooks are new: offer them as step 5 says. Entries and briefs stay valid. `confirmed`, `models`, `valid_until` and `Grounding:` lines are optional. No migration or backfill is required.
 

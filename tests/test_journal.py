@@ -1232,6 +1232,28 @@ class JournalTest(unittest.TestCase):
         self.run_tool("links", "--write")
         self.assertIn("- Domain: [[Domain — Testing]]", page.read_text(encoding="utf-8"))
 
+    def test_update_from_a_clone_preserves_custom_files_and_pending_briefs(self):
+        home = self.home / "existing installation"
+        skill = home / ".agents/skills/journal"
+        shutil.copytree(SKILL, skill)
+        custom = {}
+        for name in ("SKILL.md", "references/keeper.md", "references/curator.md"):
+            path = skill / name
+            # An interrupted install can leave the placeholder in a file the owner has edited.
+            custom[path] = path.read_text(encoding="utf-8") + "\nKeep this local edit.\n"
+            path.write_text(custom[path], encoding="utf-8")
+        self.assertEqual(0, self.run_tool("add", "--author", "Owner", "--project", "existing", text=BODY).returncode)
+        pending = self.inbox.read_bytes()
+        self.follow("<<'FILL'", self.vault, HOME=str(home))
+        shown = self.follow("put() {", self.vault, HOME=str(home))
+        for path, content in custom.items():
+            self.assertIn(f"EXISTS, not changed: {path}", shown)
+            self.assertEqual(content, path.read_text(encoding="utf-8"))
+            prepared = self.vault / "setup" / path.relative_to(skill)
+            self.assertIn(str(self.vault / "tools/journal.py"), prepared.read_text(encoding="utf-8"))
+        self.assertEqual(pending, self.inbox.read_bytes())
+        self.assertEqual(0, self.run_tool("check").returncode)
+
     def test_the_guide_run_twice_says_where_to_go(self):
         env = {**os.environ, "HOME": str(self.home), "VAULT": str(self.vault), "SRC": str(SKILL)}
         blocks = re.findall(r"(?ms)^```bash\n(.*?)^```", (SKILL / "SETUP.md").read_text(encoding="utf-8"))
