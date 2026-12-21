@@ -12,7 +12,7 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 - One folder of notes outside your repositories, wherever you choose. You can open it with Obsidian or any editor, and manage it as you like; [Obsidian or Notion?](docs/obsidian-or-notion.md) explains when each is worth it.
 - One Python script, standard library only. No server, no database file, no embeddings.
 - One skill in the open [Agent Skills](https://agentskills.io/specification) format, with ready agent and hook files for Claude Code, Codex and GitHub Copilot CLI. Other clients can follow the same procedures without them.
-- Optional hooks open a session with the best rules, suggest notes as the topic changes, check a new brief's evidence and remind a long session to record what it taught.
+- Optional hooks suggest relevant notes when you ask a question, check a new brief's evidence and remind a long session to record what it taught.
 - Two agents: the keeper imports notes, the curator proposes rules. No file names a model, so each client uses its own.
 
 ## Set it up with your agent
@@ -69,7 +69,7 @@ Check the version of the script in the vault, run its check command and report t
 3. When the work teaches something, it proposes a short brief. After you approve it, `add` puts the brief in the inbox.
 4. When enough briefs wait, the keeper turns them into notes with evidence, confidence and links.
 5. The curator reviews a domain when enough notes apply everywhere, a new note contradicts a rule or a source expires. Search shows changed rules as Draft until you approve them.
-6. Briefs say whether advice held when someone tried it. The keeper checks the evidence and sends failed rules to the curator. The next session opens with the best-supported Approved rules whose sources are still valid.
+6. Briefs say whether advice held when someone tried it. The keeper checks the evidence and sends failed rules to the curator. Future questions can bring up Approved rules whose sources are still valid.
 
 Notes of other projects stay hidden unless the agent asks for them. Deleting a project removes its notes after a dry run that lists them. The instructions tell the agent to ask you first; the tool cannot check that it did.
 
@@ -78,7 +78,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | You want to | Use |
 | --- | --- |
 | Look something up before a task | `journal.py find WORDS`, then `read ID` |
-| Have every session start with the best rules | the hooks for Claude Code, Codex and Copilot CLI (step 5 of [SETUP.md](skills/journal/SETUP.md)), or `journal.py context` |
+| Request a project briefing | `journal.py context` shows recent verified project entries and the best-supported Approved rules in up to 1,800 characters |
 | Find notes relevant to a new question | the optional `UserPromptSubmit` hook for Codex and Claude Code, or `journal.py find` in any client |
 | Record what a session taught | "Close a session" in the skill: at most three briefs, recorded after your yes; the stop hook asks for it once per long session |
 | Tell the journal a rule worked or failed | an `Applied: TST-12 held` line in the next brief |
@@ -86,8 +86,6 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
 | Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) (unreleased) |
-
-Only the rules that matter reach the start of a session, under a fixed size: a journal that floods the context costs more than the mistakes it prevents.
 
 Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
 
@@ -116,18 +114,21 @@ Use `--tool` once per known tool version. The command compares dotted numbers fo
 
 ## Hooks
 
-Setup installs the hooks you choose and preserves existing settings. You can enable prompt matching independently of the session briefing.
+**The journal sends no briefing when a session opens or resumes.** The first useful question starts a local search in Codex and Claude Code. Later questions can surface different notes. Run `journal.py context` when you want an overview.
 
 | Hook | What it does | Cost |
 | --- | --- | --- |
-| Session start | Gives the newest verified project note priority, then shows Approved rules with the most evidence and up to two more project notes if they fit. Draft rules remain available through `find`. | At most 1,800 characters, about 400 tokens |
 | Prompt submission in Codex and Claude Code | Suggests up to two relevant IDs with titles and conditions. Skips common greetings, acknowledgements, weak matches and recently shown IDs. | Local search. Zero extra context when silent, at most 480 characters per match list |
 | After `add` | Uses the printed Brief ID to check quotes against tool output. A match alone cannot establish that the claim is true. Ambiguous results and claimed batches are skipped. | Local text matching |
 | Stop | Once per session, after a long session that recorded no brief (40 lines of transcript, or `JOURNAL_RETRO_LINES`), asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
 
-For example, `OK, thanks` adds nothing. A question about `git worktree` can surface a verified note even halfway through a session. The hook looks for two distinct terms together in a title, keyword or tool name, or a specific error code such as `E42`. It considers only Current, Verified entries for this project or all projects, and Approved rules with eligible sources. Expired advice stays out. Use `find` for broader searches.
+For example, `OK, thanks` adds nothing. A question about `git worktree` can surface a verified note. A later question about SQLite can bring up a different one. Returning to Git in the same session skips the IDs already shown.
 
-The [Codex](https://developers.openai.com/codex/hooks/) and [Claude Code](https://code.claude.com/docs/en/hooks#userpromptsubmit) hooks receive the prompt on standard input. The journal runs no model and saves no prompt text. A small temporary file holds hashes to suppress repeats within a session. `journal.py stats` reports prompt searches and output size separately. [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference#userpromptsubmitted--userpromptsubmit) discards output from this event in file-based hooks, so it keeps the other three hooks.
+The hook looks for two distinct terms together in a title, keyword or tool name, or a specific error code such as `E42`. Aliases from `synonyms.md` count as one term. Matches that cover more of the question take priority. The hook considers only Current, Verified entries for this project or all projects, and Approved rules with eligible sources. Expired advice stays out. Use `find` for broader searches.
+
+The [Codex](https://developers.openai.com/codex/hooks/) and [Claude Code](https://code.claude.com/docs/en/hooks#userpromptsubmit) hooks receive the prompt on standard input. The journal runs no model and saves no prompt text. A small temporary file holds hashes to suppress repeats within a session. `journal.py stats` reports prompt searches and output size separately. [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference#userpromptsubmitted--userpromptsubmit) discards output from this event in file-based hooks. It uses `find` for non-trivial tasks and keeps the quote check and stop reminder.
+
+When updating an earlier test build, follow [Update it](skills/journal/SETUP.md#update-it) to remove the journal's old startup command. The updated tool silently accepts that command while older configurations still reference it.
 
 Run **one `add` per shell tool call**. When one result contains two receipts, the hook skips both. Check the original IDs before retrying a write. A missing check alone is no reason to submit the brief again.
 
@@ -137,7 +138,7 @@ Run **one `add` per shell tool call**. When one result contains two receipts, th
 | Codex | `~/.codex/hooks.json`; approve the hook with `/hooks` |
 | GitHub Copilot CLI | `~/.copilot/hooks/journal.json` |
 
-The post-tool and stop hooks read the current session transcript locally. When Copilot CLI supplies only a session ID after `add`, the hook checks the matching [local event log](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state). Hook errors are silent. Stop can request one follow-up per long session. `JOURNAL_HOOK=off` turns them off. `journal.py context` prints the same briefing by hand.
+The post-tool and stop hooks read the current session transcript locally. When Copilot CLI supplies only a session ID after `add`, the hook checks the matching [local event log](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state). Hook errors are silent. Stop can request one follow-up per long session. `JOURNAL_HOOK=off` turns them off.
 
 ## Files
 

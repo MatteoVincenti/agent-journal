@@ -18,11 +18,11 @@ Run it from the project's folder: the Git remote or the folder name selects the 
 
 Each session feeds the next one. Do your part and leave the rest to the tool and the two agents.
 
-1. **Start.** A hook may show a briefing or suggest IDs for the current question. Check the scope of each suggestion. Skip journal work for trivial questions. Before a non-trivial task, `find` what applies.
+1. **Start.** Wait for the question. Skip journal work for trivial questions. A prompt hook may suggest relevant IDs. Check each suggestion's scope before using it. Before a non-trivial task, `find` what applies. Use `context` only when the owner asks for a briefing.
 2. **Work.** Follow the rules that apply. When you apply one, note whether it held.
 3. **Close.** Propose what the session taught, and record it after the owner's yes (see "Close a session").
 4. **Import.** When the tool prints "Import due", the keeper turns briefs into notes and strengthens or questions the notes they report on.
-5. **Consolidate.** The curator turns notes that apply everywhere into rules marked Draft. Only the owner approves them, and only approved rules reach the briefing at the start of a session.
+5. **Consolidate.** The curator turns notes that apply everywhere into rules marked Draft. Only the owner approves them. Only Approved rules can appear in prompt suggestions or a requested briefing.
 6. **Evolve.** When approved rules describe a procedure that keeps coming back, propose a skill for it. Nothing is generated without the owner's yes (see "Evolve a skill").
 
 ## Find and read
