@@ -144,13 +144,20 @@ The post-tool and stop hooks read the current session transcript locally. When C
 
 You can ask in any language. The prompt hook matches known words locally. A new translation can miss the first time. For example, an Italian question such as “Come elimino un ramo?” may miss an English note titled “Delete a local branch”.
 
-For a non-trivial task the agent already searches in English. When that search recovers a useful match, the agent can include up to two generic equivalents in its usual `read` call.
+For a non-trivial task the agent already searches in English. When that search recovers a useful match, the agent can include up to two generic equivalents and the language of the question in its usual `read` call.
 
 ```bash
-python3 "/path/to/your/journal/tools/journal.py" read JRN-34 --suggest 'elimino=delete' --suggest 'ramo=branch'
+python3 "/path/to/your/journal/tools/journal.py" read JRN-34 --language it --suggest 'elimino=delete' --suggest 'ramo=branch'
 ```
 
-The private queue at `inbox/synonym-candidates.md` holds up to 32 distinct pairs. The agent must leave out names, private terms and the rest of the question. Run `journal.py synonyms` to see what is waiting. To opt out, tell the agent to omit `--suggest`.
+The agent already sees the question and supplies its two- or three-letter language code when it can identify the language. It omits `--language` when unsure. Run `journal.py synonyms` to see what the keeper receives.
+
+```text
+it:elimino=delete
+it:ramo=branch
+```
+
+The private queue at `inbox/synonym-candidates.md` holds up to 32 distinct suggestions. Only the generic terms and optional code go into the queue. The journal saves no question text. Names and private terms stay out. To opt out, tell the agent to omit `--suggest`.
 
 The keeper checks the pairs at the next regular import. Accepted terms join `synonyms.md` and work across projects. Rejected terms leave the queue. Once both pairs above are accepted, the same question can surface the English note. The hook still requires two distinct concepts or a diagnostic code. It recognizes known terms even in continuous text such as `删除分支` when `删除` and `分支` are in the dictionary.
 
@@ -158,7 +165,7 @@ The extra work is a few words in an existing tool call and a batch review. The h
 
 #### Learning word forms
 
-The keeper can include common grammatical forms when it first accepts a translation. For example, after seeing only `elimino` and `ramo`, it can save the following groups in `synonyms.md`.
+Two languages can share a spelling and use different inflections. The code helps the keeper choose forms in the language of the question. It disappears when the keeper reviews the suggestion. Pairs without a code still work. For the Italian example, the keeper can save these groups in `synonyms.md`.
 
 ```text
 - delete: elimino

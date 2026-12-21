@@ -23,6 +23,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
+- `read --language` lets the agent send a short language code with generic translation suggestions. The keeper can choose inflections for that language without receiving the question. Existing suggestions and dictionaries still work.
 - The keeper can record common inflections with `synonyms --forms` when accepting a translation or extending an existing group. Both prompt suggestions and `find` recognize the forms as one concept and skip duplicate proposals.
 - Agents can suggest generic equivalents from questions in any language during a normal `read`. The keeper reviews them with `synonyms` at the next import. Only accepted terms affect searches. Prompt matching now handles combining marks and known words in scripts without spaces.
 - Codex and Claude Code can look up a question locally with `UserPromptSubmit`. The hook skips casual replies and suggests at most two new matches within 480 characters. `stats` reports the number of searches and the size of the extra context.
