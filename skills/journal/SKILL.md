@@ -88,7 +88,7 @@ When `find` or `add` prints "Import due":
 python3 "$J" claim
 ```
 
-Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet. `claim --force` imports what waits now.
+Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet. `claim --force` imports what waits now. Confirm that the keeper recorded one decision for each brief with `archive --decisions`. Use `decisions <archived file>` to resolve an apparent gap. Leave unknown outcomes open. If `claim` reports an interrupted archive, inspect the saved decisions and use `archive <claimed file> --resume` before claiming again. Check the ingest log for a missing line. Never repeat the original entry writes.
 
 When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background once per domain with the full text in parentheses. Pass through entry counts, contradictions and requests such as `Testing (review TST-12 source JRN-34)` even below the consolidation threshold. The curator handles contradictions and reviews suspended rules. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply. If it answers with an `EVOLVE:` line, follow "Evolve a skill".
 

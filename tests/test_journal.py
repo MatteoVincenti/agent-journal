@@ -1557,6 +1557,97 @@ class JournalTest(unittest.TestCase):
     def claimed(self):
         return self.run_tool("claim", "--force").stdout.split("claimed ", 1)[1].strip()
 
+    def test_archive_records_all_37_decisions_including_groups_and_legacy_briefs(self):
+        for i in range(16):
+            with self.inbox.open("a", encoding="utf-8") as f:
+                f.write(f"\n## Brief 2026-01-01T10:00Z Owner my-app\nLegacy case {i}\n")
+        for i in range(21):
+            self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY + f" sample {i}")
+        claimed = Path(self.claimed())
+        original = claimed.read_bytes()
+        briefs = re.split(r"(?m)(?=^## Brief )", original.decode())[1:]
+        template = self.run_tool("decisions", str(claimed), "--json")
+        self.assertEqual(0, template.returncode, template.stderr)
+        rows = json.loads(template.stdout)
+        self.assertEqual(37, len(rows))
+        self.assertTrue(all(r["action"] == "unknown" for r in rows))
+        self.assertEqual(16, sum(r["id"] is None for r in rows))
+        for i in range(32):
+            indices = [i, 32 + i] if i < 2 else [i]
+            result = self.create(title=f"Sample {i}", projects=["my-app"], briefs=[briefs[n] for n in indices])
+            self.assertEqual(0, result.returncode, result.stderr)
+            for n in indices:
+                rows[n].update(action="group" if i < 2 else "new", entries=[f"JRN-{4+i}"], reason="New evidence.")
+        for row in rows[34:36]:
+            row.update(action="update", entries=["JRN-1"], reason="Confirmed the existing note.")
+        rows[-1].update(action="drop", reason="Repeated the existing procedure.")
+        result = self.run_tool("archive", str(claimed), "--decisions", text=json.dumps(rows))
+        self.assertEqual(0, result.returncode, result.stderr)
+        archive, = (self.vault / "raw/briefs").glob("*.md")
+        self.assertEqual(original, archive.read_bytes())
+        self.assertEqual(rows, json.loads(self.run_tool("decisions", str(archive), "--json").stdout))
+        self.assertIn("37. drop", self.run_tool("decisions", archive.name).stdout)
+        self.assertEqual(0, self.run_tool("check").returncode)
+        self.assertIn("Nothing to claim", self.run_tool("claim", "--force").stdout)
+        archive.write_bytes(original.replace(b"Legacy case 4", b"Legacy case 5"))
+        self.assertNotEqual(0, self.run_tool("decisions", archive.name).returncode)
+        self.assertIn("bad-decisions", self.run_tool("check").stdout)
+
+    def test_archive_validates_before_requeue_and_purge_preserves_other_decisions(self):
+        for project in ("zebra-tool", "my-app"):
+            self.run_tool("add", "--author", "Codex", "--project", project, text=BODY)
+        path = self.claimed()
+        result = self.run_tool("decisions", path, "--json")
+        self.assertEqual(0, result.returncode, result.stderr)
+        first, second = json.loads(result.stdout)
+        first.update(action="drop", reason="Duplicate.")
+        second.update(action="defer", reason="Need the original report.")
+        before = self.tree()
+        invalid = [dict(second, position=1), dict(second, id=first["id"]), dict(second, reason=" "),
+                   dict(second, action="update", entries=["JRN-923"]), dict(second, action="update"),
+                   dict(second, action="drop", entries=["JRN-1"]), dict(second, action="unknown"),
+                   dict(second, reason="ghp_" + "a1" * 15), dict(second, reason="two\nlines")]
+        for data in ([first], [first, second, second], [first, None], *([first, item] for item in invalid)):
+            result = self.run_tool("archive", path, "--decisions", text=json.dumps(data))
+            self.assertNotEqual(0, result.returncode)
+            self.assertEqual(before, self.tree())
+        result = self.run_tool("archive", path, "--decisions", text=json.dumps([first, second]))
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(1, self.inbox.read_text(encoding="utf-8").count(second["id"]))
+        self.assertEqual(0, self.purge().returncode)
+        archive, = (self.vault / "raw/briefs").glob("*.md")
+        kept = json.loads(self.run_tool("decisions", str(archive), "--json").stdout)
+        self.assertEqual([second], kept)
+        self.assertNotIn(first["id"], "".join(p.read_text(encoding="utf-8") for p in (self.vault / "raw").rglob("*.md")))
+        self.assertEqual(0, self.run_tool("check").returncode)
+
+    def test_interrupted_archive_resumes_without_a_second_deferred_copy(self):
+        self.run_tool("add", "--author", "Owner", "--project", "my-app", text=BODY)
+        path = self.claimed()
+        row, = json.loads(self.run_tool("decisions", path, "--json").stdout)
+        row.update(action="defer", reason="Waiting for evidence.")
+        fail_move = """
+import os, runpy, sys
+def stop(*args):
+    raise OSError("interrupted rename")
+os.rename = stop
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        result = subprocess.run([sys.executable, "-B", "-c", fail_move, str(TOOL), "archive", path, "--decisions"],
+                                env={**os.environ, "JOURNAL_VAULT": str(self.vault)}, cwd=self.home,
+                                input=json.dumps([row]), text=True, capture_output=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertTrue(Path(path).exists())
+        self.assertIn(row["id"], self.inbox.read_text(encoding="utf-8"))
+        self.assertIn("--resume", self.run_tool("claim", "--force").stderr)
+        result = self.run_tool("archive", path, "--resume")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(1, self.inbox.read_text(encoding="utf-8").count(row["id"]))
+        self.assertEqual(0, self.run_tool("check").returncode)
+        self.assertFalse(Path(path).exists())
+        self.assertNotEqual(0, self.run_tool("archive", path, "--resume").returncode)
+
     def test_archive_keeps_the_briefs_of_an_import_word_for_word(self):
         self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY + " only-an-update")
         path = self.claimed()
@@ -1565,6 +1656,9 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         kept = list((self.vault / "raw/briefs").glob("briefs-*.md"))
         self.assertEqual([text], [item.read_bytes() for item in kept])
+        unknown, = json.loads(self.run_tool("decisions", kept[0].name, "--json").stdout)
+        self.assertEqual("unknown", unknown["action"])
+        self.assertEqual([], unknown["entries"])
         self.assertIn(f"[[{kept[0].stem}]]", result.stdout)
         self.assertFalse(Path(path).exists())
         self.assertEqual(0, self.run_tool("check").returncode, self.run_tool("check").stdout)
