@@ -146,9 +146,11 @@ run = lambda event, client: f'python3 "{tool}" hook {event} --client {client}'
 start = "startup|resume|clear|compact"
 HOOKS = {
     "claude": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "claude"), "timeout": 10}]}],
+                         "UserPromptSubmit": [{"hooks": [{"type": "command", "command": run("prompt", "claude"), "timeout": 3}]}],
                          "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("post-tool", "claude"), "timeout": 10}]}],
                          "Stop": [{"hooks": [{"type": "command", "command": run("stop", "claude"), "timeout": 10}]}]}},
     "codex": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "codex"), "timeout": 10}]}],
+                        "UserPromptSubmit": [{"hooks": [{"type": "command", "command": run("prompt", "codex"), "timeout": 3}]}],
                         "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("post-tool", "codex"), "timeout": 10}]}],
                         "Stop": [{"hooks": [{"type": "command", "command": run("stop", "codex"), "timeout": 10}]}]}},
     "copilot": {"version": 1, "hooks": {"sessionStart": [{"type": "command", "bash": run("session-start", "copilot"), "timeoutSec": 10}],
@@ -232,13 +234,14 @@ section() {
 
 ### Hooks: the loop without relying on memory
 
-Without hooks, an agent reads the journal and closes a session only when it remembers to. Three hooks make it automatic in Claude Code, Codex and GitHub Copilot CLI:
+Claude Code and Codex support four optional hooks. GitHub Copilot CLI supports the session briefing, quote check and stop reminder. Its [file-based prompt hook](https://docs.github.com/en/copilot/reference/hooks-reference#userpromptsubmitted--userpromptsubmit) discards the output.
 
 - At session start, `journal.py hook session-start` gives priority to the newest verified project note. It then fits Approved rules with the most evidence and up to two more verified project notes into 1,800 characters (about 400 tokens). It skips Draft rules, entries past their deadline or with a malformed deadline, and rules citing those entries. When a deadline blocks advice, the briefing asks for `review`.
+- At `UserPromptSubmit`, `journal.py hook prompt` reads the question locally from standard input. It skips common greetings and acknowledgements, possible credentials and prompts over 8,192 characters. It looks for two distinct terms together in a title, keyword or tool name, or a specific diagnostic such as `E42`. It returns up to two references within 480 characters, drawn from Approved rules and visible Current, Verified entries with valid dates. A miss adds no context. Use `find` for broader searches.
 - The post-tool hook runs on shell commands. After a successful `add`, it needs the command, one Brief ID in the tool result and a readable transcript. It checks quotes against recognized tool results, skips missing or ambiguous receipts and leaves claimed batches untouched. A match can come from echoed text. Review the source before trusting it. In Claude Code the hook reports the number of unmatched quotes.
 - At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief: 40 lines of transcript, or the number in `JOURNAL_RETRO_LINES`. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
 
-Hook errors are silent. Stop can request one follow-up. `JOURNAL_HOOK=off` in the environment turns them off. Ask the user whether they want them, and for which clients; try the briefing first with `python3 "$VAULT/tools/journal.py" context`. After a yes, run this block with the same three answers. It creates missing files only, like the block above.
+Hook errors are silent. Stop can request one follow-up. `JOURNAL_HOOK=off` in the environment turns them off. Try the briefing with `python3 "$VAULT/tools/journal.py" context`. Ask the user which hooks they want for each client. Remove unselected events from the generated files in `$VAULT/setup/hooks/` before running the block. Set a client to `no` here if it should have no hooks. The block creates missing files only.
 
 ```bash
 (
@@ -258,7 +261,9 @@ add_hooks() {
 )
 ```
 
-For each `MERGE` line, show the user both files, add the entries of `hooks` to theirs after a yes, and keep every hook they already have. Codex runs a new hook only after the user approves it with `/hooks`. Claude Code and Copilot read the change in a new session.
+For each `MERGE` line, show the user both files. After a yes, add only missing journal commands under each event and keep every other hook and setting. If a journal command for the same event changed, replace it once after review. Codex runs a new hook only after the user approves it with `/hooks`. Check the status of `UserPromptSubmit` separately. Claude Code and Copilot read the change in a new session.
+
+To check prompt matching, start a fresh session in a project folder. Use two distinctive words from a verified entry title missing from the briefing. Check the ID in the hook output, then repeat the question and try a greeting. Both should add no journal context. `python3 "$VAULT/tools/journal.py" stats` shows aggregate `prompt` calls and output characters. Greetings skipped before search leave no row.
 
 ### Another client
 
@@ -349,6 +354,8 @@ From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and th
 ## What the tool touches
 
 `journal.py` keeps notes and usage counts in the journal folder. It runs `git` in the current folder to recognise the project. `projects --refresh` also runs `gh`, which asks GitHub for the current name of a repository. Nothing else uses the network. The variable `JOURNAL_VAULT` points the tool to another journal.
+
+Prompt matching reads no transcript and saves no prompt text. When the client supplies a session ID, the briefing and prompt hooks keep up to 256 hashes of client, session and delivered note ID in a private `journal-seen-*` file per vault in the system temporary directory. Repeats are possible if the file is unavailable, removed or full. It is safe to remove.
 
 The post-tool and stop hooks read the session transcript locally. The [Copilot CLI post-tool event](https://docs.github.com/en/copilot/reference/hooks-reference) can omit the transcript path. After a successful `add`, the hook then checks [`session-state/<sessionId>/events.jsonl`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state) under `COPILOT_HOME` or `~/.copilot`. It skips a missing log, a link or a mismatched session header.
 
