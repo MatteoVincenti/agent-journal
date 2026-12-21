@@ -67,11 +67,16 @@ consolidated_into: "[[Guideline — Git and branches]]"
 tools:
   - "bash 3.2"
 checked: 2026-12-18
+valid_until: 2027-03-31
 confirmed: 3
 ---
 ```
 
 `status` is `Current`, `Superseded`, or `Consolidated`. `confidence` is `Verified`, `Observed`, or `Unverified`. `entry_type` is `Lesson`, `Reusable solution`, `Research`, `Experiment`, `Decision`, or `Milestone`. `consolidated_into` is the wikilink of the guideline when the status is Consolidated, and is omitted otherwise. `tools` lists the tools and versions the finding was proved on, and `checked` is the date of the latest evidence. Both are optional: set them on new and updated entries, and do not fill them in from memory on old ones. `models` lists the models that wrote the briefs, as their clients name them, when the briefs say so; it is optional and never inferred from `author`. `confirmed` counts the dates on which a session applied the entry and it held (`Applied: JRN-34 held` in a brief); it is absent until the first one, and removed when What to do changes, because it counts confirmations of the claim as it is. `find` shows it as "held 3x". `raw` is the wikilink of the immutable source.
+
+`valid_until` is optional. Use a real calendar date in `YYYY-MM-DD` format only when evidence sets a deadline. The entry is valid through that local day. Without a deadline, age alone never expires a note. `checked` records a successful verification and does not extend the deadline. The keeper updates it only from new evidence.
+
+The briefing excludes entries past their deadline or with an invalid deadline. It also excludes a rule when any entry on its Sources line has such a deadline, including Consolidated entries. `find` and `read` show warnings so the evidence remains available for review. Use `find --all-status` to include Consolidated entries. Leave an expired rule source in place until the curator reviews it.
 
 A guideline:
 
@@ -214,6 +219,8 @@ A domain can have several guideline pages. Continue its rule numbering across th
 - **author**: the product that wrote the brief, as one capitalised word (Claude, Codex, Copilot), or Owner, as the brief header says. The product names the author because a model name changes every few months; the model, when known, goes in **models**.
 - **models**: the `Model:` lines of the grouped briefs, without repeats. Omit it when no brief has one.
 - **date**: the date of the finding.
+- **tools** and **checked** give the tool versions tested and the date of the last successful verification. Omit unknown values.
+- **valid_until** gives the last day the evidence applies, if known. Never assign a default lifetime.
 
 A guideline's properties are the ones in its frontmatter above. The curator writes `Draft`; only the owner sets `Approved`.
 
@@ -225,15 +232,23 @@ Every command runs as `python3 tools/journal.py <command>` and has `--help`. The
 
 **Synonyms.** `synonyms.md` in the vault, optional, holds groups of words that mean the same in a search, one per line: `- package manager: npm, pnpm, yarn`. `find` treats a query word, or a pair of words, as matching any word of its group. The keeper adds a group when a brief and a note name the same thing in other words. A group holds words that mean the same thing, never related subjects.
 
-**Record.** `add` appends one brief to `inbox/inbox.md`. A brief starts with `## Brief <UTC timestamp YYYY-MM-DDTHH:MMZ> <author> <project>` and has the lines `What happened:`, `What to do next time:`, `Evidence:`, `Suggested type:` and `Date:`, plus `Model:` when the agent gave `--model`. The tool assigns a random `Brief ID` and prints it with the receipt. Keep the ID when copying the brief. Older briefs without an ID remain valid. The tool refuses text that looks like a credential.
+**Record.** `add` appends one brief to `inbox/inbox.md`. Run only one `add` per shell tool call so the hook receives an unambiguous receipt. A brief starts with `## Brief <UTC timestamp YYYY-MM-DDTHH:MMZ> <author> <project>` and has the lines `What happened:`, `What to do next time:`, `Evidence:`, `Suggested type:` and `Date:`, plus `Model:` when the agent gave `--model`. The tool assigns a random `Brief ID` and prints it with the receipt. Keep the ID when copying the brief. Older briefs without an ID remain valid. The tool refuses text that looks like a credential.
+
+**Review.** `review` reads the current project or `--project NAME` and knowledge shared with all projects. It writes nothing, including usage records. It uses a shared lock while reading batches if the journal already has a lock file. `--json` returns the same report.
+
+- `entries` counts visible entries and gives totals for Current entries with tools, missing or invalid verification dates and recorded confirmations. `recheck` lists Current entries and active rules' sources that need attention. `suspended_rules` identifies the affected Approved or Draft rules and the source IDs to review. Retired rules stay out.
+- `--tool "Codex CLI=0.180.0"` compares the supplied version with `tools` values such as `Codex CLI 0.179.0`. Repeat it for other tools. Names ignore case and extra spaces. Versions use dotted decimal components with an optional leading `v`. A match with any recorded version suffices. Unknown formats are skipped. The comparison never executes commands or changes eligibility.
+- `briefs` counts unique receipts in the inbox, claimed and interrupted batches and `raw/briefs/`. Copies in `raw/entries/` are excluded. It separates duplicate copies, legacy briefs without IDs and malformed or ambiguous IDs. `grounding` classifies each unique receipt as complete, partial, zero matches, missing, unquoted or invalid. Conflicting results are invalid. `missing_grounding` lists the IDs with no result.
+- `applied` counts distinct `Applied: ID held` and `Applied: ID failed: reason` reports per receipt. `legacy_applied` counts these separately for briefs without IDs. These are reports by sessions. The keeper verifies them before updating entries.
+- `searches` reports calls and empty results for `find` and `retry` across the vault. The anonymous log cannot identify which calls belong to the same project or session.
 
 **Ingest.** `claim` renames the inbox to `inbox/importing-<timestamp>-<random>.md` when it holds at least 40 briefs or the oldest is at least 72 hours old (the environment variables `JOURNAL_IMPORT_BRIEFS` and `JOURNAL_IMPORT_HOURS` change these numbers), and takes over an import that stopped more than one hour ago. The keeper imports the claimed file: `new` creates an entry with its number, raw note, links, hubs and index row. `archive` then moves the claimed file to `raw/briefs/`, which keeps the original of every brief, also of one that only updated a note. The keeper does not edit a guideline or the body of a Consolidated entry.
 
 **Promote.** An entry that holds in two or more projects lists them all in `projects`. `stats` prints them on a `PROMOTE:` line, and the owner decides whether each holds for all projects, for projects that use a given technology (`applies_when` names it), or only for the projects listed. Different choices in different projects on the same subject are separate entries, not a contradiction.
 
-**Consolidate.** The curator writes the rules of one domain, then `consolidate <IDs> --into "<guideline>"` marks the entries. `stats` lists the domains with at least 20 entries to consolidate (`JOURNAL_CONSOLIDATE_ENTRIES` changes the number). The keeper adds the domain of every rule that a new entry contradicts, and the curator settles that contradiction at once, without waiting for 20 entries.
+**Consolidate.** The curator writes the rules of one domain, then `consolidate <IDs> --into "<guideline>"` marks the entries. `stats` lists the domains with at least 20 entries to consolidate (`JOURNAL_CONSOLIDATE_ENTRIES` changes the number). The keeper adds the domain of every contradicted or suspended rule to `CONSOLIDATE:` and the session passes each request to the curator regardless of the count.
 
-**Lint.** `check` reports missing fields, rule sources that do not exist, duplicate numbers and bodies, broken or one-sided links, diagrams that disagree with Links, incomplete rules, index gaps and text that looks like a credential. Two Current entries that contradict each other need a reader: the keeper and the curator look for them in the notes they handle.
+**Lint.** `check` reports missing fields, invalid `checked` and `valid_until` dates, rule sources that do not exist, duplicate numbers and bodies, broken or one-sided links, diagrams that disagree with Links, incomplete rules, index gaps and text that looks like a credential. Expired dates remain valid data. Two Current entries that contradict each other need a reader: the keeper and the curator look for them in the notes they handle.
 
 **Delete a project.** Only the owner decides it, in words, after seeing the list. A missing folder, a 404, a private or archived repository or a network failure is never a reason. `purge --project <name>` is a dry run that prints the list and a code. The code proves that the notes did not change since the dry run; asking the owner is up to the agent. `purge ... --confirm <code>` deletes the project's entries, raw notes, hub, briefs, index and log lines, removes the links to them, and checks that no file of the vault names the project. Lines that start with LOOK show similar names and zip archives, which a person must judge. The code stops working when any of those notes changes. A note shared with other projects is kept only when it stands without naming the project. No list of deleted projects is kept.
 

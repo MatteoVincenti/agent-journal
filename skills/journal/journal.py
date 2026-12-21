@@ -210,10 +210,14 @@ def inside(path):
 
 
 @contextlib.contextmanager
-def locked():
-    """One writer at a time. The system releases the lock if the process dies."""
-    with open(os.open(inside(VAULT / "tools" / ".journal.lock"), os.O_RDWR | os.O_CREAT, 0o644), "r+") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+def locked(*, read_only=False):
+    """One writer or multiple readers. A review of a journal without a lock file never creates one."""
+    path = inside(VAULT / "tools" / ".journal.lock")
+    if read_only and not path.exists():
+        yield None
+        return
+    with (path.open("rb") if read_only else open(os.open(path, os.O_RDWR | os.O_CREAT, 0o644), "r+")) as handle:
+        fcntl.flock(handle, fcntl.LOCK_SH if read_only else fcntl.LOCK_EX)
         yield handle
 
 
@@ -345,12 +349,51 @@ def source_problem(note):
     return None
 
 
+def visible_entry(note, project):
+    return any(p.casefold() in (project.casefold(), ALL.casefold()) for p in as_list(note.props.get("projects")))
+
+
+def eligible_rules(guide, notes):
+    """Keep structural checks independent of freshness so explicit searches can still explain a suspension."""
+    for rule, title, body in rules(guide):
+        if "(Retired" in title:
+            continue
+        names = source_names(body)
+        if names and not any(source_problem(notes.get(name)) for name in names):
+            yield rule, title, body, [notes[name] for name in names]
+
+
+def expiry_issue(note, today):
+    if "valid_until" in note.props:
+        deadline = note.props["valid_until"]
+        if not valid_date(deadline):
+            return "invalid_valid_until"
+        if deadline < today:  # Both are ISO calendar dates. The last day is included.
+            return "expired"
+    return None
+
+
+def expiry_warnings(entries, today):
+    warnings = []
+    for note in entries:
+        issue = expiry_issue(note, today)
+        if issue:
+            reason = f"expired (valid_until {note.props['valid_until']})" if issue == "expired" else "has an invalid valid_until date"
+            warnings.append(f"{short(note.name)} {reason}. Recheck before use.")
+    return warnings
+
+
+def entry_date(props):
+    return props["checked"] if props.get("checked") and valid_date(props["checked"]) else props.get("date", "")
+
+
 def rule_scope(props, lines):
     return " / ".join(dict.fromkeys(filter(None, (props.get("scope"), lines.get("Applies to")))))
 
 
 def documents(notes, project, every_project, every_status, kind, domain):
     """Yield searchable documents and count those hidden because of their project."""
+    today = dt.date.today().isoformat()
     hidden = []
     result = []
     for note in notes.values():
@@ -358,19 +401,15 @@ def documents(notes, project, every_project, every_status, kind, domain):
         if domain and str(props.get("domain", "")).casefold() != domain.casefold():
             continue
         if note.kind == "guidelines" and kind != "entries" and props.get("status") in ("Approved", "Draft"):
-            for rule, title, body in rules(note):
-                if "(Retired" in title:
-                    continue
-                names = source_names(body)
-                if not names or any(source_problem(notes.get(name)) for name in names):
-                    continue
-                cited = [notes[name].props for name in names]
+            for rule, title, body, sources in eligible_rules(note, notes):
+                cited = [source.props for source in sources]
                 keys = " ".join(f"{p.get('title')} {p.get('keywords')} {p.get('applies_when')}" for p in cited)
                 lines = dict(re.findall(r"^- ([A-Z][a-z ]+): (.*)$", body, re.M))
                 result.append(dict(
                     id=rule, kind="rule", title=title, keys=keys, status=props["status"],
                     claim=lines.get("Do", ""), when=rule_scope(props, lines), confidence="",
                     date=props.get("last_consolidated", ""), projects=[props.get("scope", "")],
+                    warnings=expiry_warnings(sources, today),
                     text=re.sub(r"^- Sources?:.*$", "", body, flags=re.M)))
         elif note.kind == "entries" and kind != "rules":
             if props.get("status") != "Current" and not every_status:
@@ -379,9 +418,10 @@ def documents(notes, project, every_project, every_status, kind, domain):
                 id=short(note.name), kind="entry", title=props.get("title", ""), status=props.get("status", ""),
                 keys=f"{props.get('keywords')} {props.get('applies_when')} {' '.join(as_list(props.get('tools')))}",
                 claim=props.get("summary", ""), when=props.get("applies_when", ""), confidence=props.get("confidence", ""),
-                date=props.get("checked") or props.get("date", ""), projects=as_list(props.get("projects")),
-                confirmed=str(props.get("confirmed", "")), text=section(note.text, "What to do"))
-            visible = every_project or {p.casefold() for p in document["projects"]} & {project.casefold(), ALL.casefold()}
+                date=entry_date(props), projects=as_list(props.get("projects")),
+                confirmed=str(props.get("confirmed", "")), text=section(note.text, "What to do"),
+                warnings=expiry_warnings([note], today))
+            visible = every_project or visible_entry(note, project)
             (result if visible else hidden).append(document)
     return result, hidden
 
@@ -487,8 +527,7 @@ def find(args):
     pending = []
     for path, match, body in (() if args.domain or args.kind == "rules" else waiting_briefs()):
         if args.all_projects or belongs(match, project) or belongs(match, ALL):
-            receipt = RECEIPT.search(body)
-            pending.append(dict(brief=match[0][3:], file=path.name, id=receipt[1] if receipt else "",
+            pending.append(dict(brief=match[0][3:], file=path.name, id=receipt_id(body) or "",
                                 title="", keys="", claim="", text=RECEIPT.sub("", body)))
     briefs = [{"brief": b["brief"], "file": b["file"], "id": b["id"], "text": cut(b["text"], 220),
                "matched_words": b["matched"], "query_words": b["words"]} for b in rank(pending, terms, args.limit)]
@@ -496,6 +535,7 @@ def find(args):
     if args.json:
         fields = ("id", "kind", "title", "status", "confidence", "date", "projects", "claim", "when")
         output = json.dumps({"project": project, "results": [{**{k: r[k] for k in fields}, "matched_words": r["matched"], "query_words": r["words"],
+                                                               **({"warnings": r["warnings"]} if r["warnings"] else {}),
                                                                **({"confirmed": int(r["confirmed"])} if r.get("confirmed", "").isdigit() else {})} for r in results],
                              "hidden_in_other_projects": len(elsewhere), "briefs": briefs,
                              "inbox": {"briefs": count, "oldest_hours": round(oldest), "claim_due": due}}, ensure_ascii=False)
@@ -505,7 +545,9 @@ def find(args):
             held = f"held {r['confirmed']}x" if r.get("confirmed", "").isdigit() else ""
             partial = f"partial: {r['matched']} of {r['words']} words" if r["matched"] < r["words"] else ""
             facts = ", ".join(filter(None, (partial, r["status"], r["confidence"], held, r["date"], "; ".join(r["projects"]))))
-            lines += [f"{r['id']} {cut(r['title'], 130)} [{facts}]", f"  {cut(r['claim'], 240)}", f"  When: {cut(r['when'], 150)}"]
+            lines.append(f"{r['id']} {cut(r['title'], 130)} [{facts}]")
+            lines.extend(f"  Warning: {warning}" for warning in r["warnings"])
+            lines += [f"  {cut(r['claim'], 240)}", f"  When: {cut(r['when'], 150)}"]
         if not results:
             lines.append("No recorded note matches.")
         for b in briefs:
@@ -527,17 +569,23 @@ def find(args):
 
 def read(args):
     started = time.perf_counter()
+    today = dt.date.today().isoformat()
     notes = load_wiki()
     entries = {short(note.name): note for note in notes.values() if note.kind == "entries"}
     ruled = {rule: (note, title, body) for note in notes.values() if note.kind == "guidelines" for rule, title, body in rules(note)}
+
+    def rule_warnings(body):
+        return expiry_warnings((notes[name] for name in source_names(body) if name in notes), today)
+
     parts = []
     for key in args.ids:
         key = Path(key).stem.strip() if key.endswith(".md") else key.strip()
         rule = key.upper()
         if rule in ruled and not args.section:
             note, title, body = ruled[rule]
+            warnings = "".join(f"Warning: {warning}\n" for warning in rule_warnings(body))
             body = re.sub(r"\[\[(JRN-\d+)[^\]]*\]\]", r"\1", body)
-            parts.append(f"{rule} {title} [{note.props.get('status')}, {note.name}]\n{body}")
+            parts.append(f"{rule} {title} [{note.props.get('status')}, {note.name}]\n{warnings}{body}")
             continue
         note = ruled[rule][0] if rule in ruled else entries.get(short(key.upper() if key.upper().startswith("JRN-") else key)) or notes.get(key)
         if note is None:
@@ -549,12 +597,20 @@ def read(args):
         if missing and args.section:
             die(f"No section {missing[0]!r} in {note.name}. Available: {', '.join(filter(None, content))}")
         props = note.props
-        facts = [props.get("status"), props.get("confidence"), props.get("checked") or props.get("date"), "; ".join(as_list(props.get("projects")))]
+        facts = [props.get("status"), props.get("confidence"), entry_date(props), "; ".join(as_list(props.get("projects")))]
         facts += [f"tools {', '.join(as_list(props['tools']))}"] if props.get("tools") else []
         head = f"{short(note.name)} {props.get('title', '')} [{', '.join(filter(None, facts))}]"
-        replaced = [rule for rule, (_, _, body) in ruled.items() if f"[[{note.name}]]" in body or f"[[{note.name}|" in body]
-        if props.get("status") == "Consolidated" and replaced:
-            head += f"\nConsolidated: follow {', '.join(replaced)} instead."
+        if note.kind == "entries":
+            head += "".join(f"\nWarning: {warning}" for warning in expiry_warnings([note], today))
+        elif note.kind == "guidelines":
+            for rule_id, _, body in rules(note):
+                if rule_id == rule or "Rules" in wanted:
+                    head += "".join(f"\nWarning: {rule_id} source {warning}" for warning in rule_warnings(body))
+        if props.get("status") == "Consolidated":
+            replaced = [key for key, (_, title, body) in ruled.items()
+                        if "(Retired" not in title and note.name in source_names(body) and not rule_warnings(body)]
+            if replaced:
+                head += f"\nConsolidated: follow {', '.join(replaced)} instead."
         elif props.get("status") == "Superseded":
             head += "\nSuperseded: history only. See Links for the note that replaces it."
         parts.append(head + "".join(f"\n## {h}\n{content[h]}" for h in wanted if h in content))
@@ -846,6 +902,8 @@ def new(args):
         die(f"Entry refused: {', '.join(lists)} are lists of strings, and every other value is a string.")
     if not re.fullmatch(AUTHOR, str(data["author"])) or not all(valid_date(data[key]) for key in ("date", "checked") if data.get(key)):
         die("Entry refused: author is one capitalised word, such as Claude, Codex, Copilot or Owner, and dates are YYYY-MM-DD.")
+    if "valid_until" in data and not valid_date(data["valid_until"]):
+        die("Entry refused: valid_until must be a calendar date in YYYY-MM-DD format.")
     if not all(len(item) <= 60 and re.fullmatch(NAME_OF_MODEL, item) for item in data.get("models") or []):
         die("Entry refused: models are names of models in letters, digits and . _ : / + -, at most 60 characters each.")
     if any(UNFIT.search(item) for item in [*as_list(data.get("domain")), *data["topics"], *data["projects"]]):
@@ -891,7 +949,7 @@ def new(args):
         front += [f"domain: {plain(data['domain'])}"] if data.get("domain") else []
         for field in ("topics", "projects", "tools", "models"):
             front += [f"{field}:", *(f"  - {plain(item)}" for item in data[field])] if data.get(field) else []
-        front += [f"checked: {data['checked']}"] if data.get("checked") else []
+        front += [f"{field}: {data[field]}" for field in ("checked", "valid_until") if data.get(field)]
         front += [f"{field}: {value(' '.join(data[field].split()))}" for field in ("summary", "keywords", "applies_when")]
         front += [f'raw: "[[{key}]]"', "---"]
         headings = ("What to do", "What happened", "Context", "Evidence", "History")
@@ -944,6 +1002,8 @@ def consolidate(args):
                 die(f"Refused: {key} is not a Current or Consolidated entry.")
             if source_problem(note):
                 die(f"Refused: {key} must be Verified or Observed and apply to All projects.")
+            if expiry_issue(note, dt.date.today().isoformat()):
+                die(f"Refused: recheck {key} and its valid_until before consolidation.")
             if note.name not in cited:
                 die(f"Refused: no active rule of {args.into} cites {key}.")
             old = notes.get(home(note)) if note.props["status"] == "Consolidated" else None
@@ -1002,6 +1062,9 @@ def inspect(args):
             found.append(("no-domain", key))
         if "confirmed" in props and not re.fullmatch(r"[1-9]\d{0,3}", str(props["confirmed"])):
             found.append(("bad-confirmed", f"{key}: confirmed is a whole number from 1, or absent"))
+        for field in ("checked", "valid_until"):
+            if field in props and not valid_date(props[field]):
+                found.append(("bad-date", f"{key}: {field} must be YYYY-MM-DD"))
     seen = {}
     for note in entries:
         seen.setdefault(short(note.name), []).append(note.name)
@@ -1338,32 +1401,33 @@ def context(args):
     started = time.perf_counter()
     notes = load_wiki()
     project, _ = current_project(notes, args.project)
-    by_id = {short(note.name): note for note in notes.values() if note.kind == "entries"}
-    ranked = []
+    today = dt.date.today().isoformat()
+    ranked, recent = [], []
+    needs_review = False
     for note in notes.values():
         if note.kind == "guidelines" and note.props.get("status") == "Approved":
-            for rule, title, body in rules(note):
-                if "(Retired" in title:
+            for rule, title, body, sources in eligible_rules(note, notes):
+                if any(expiry_issue(source, today) for source in sources):
+                    needs_review = True
                     continue
                 lines = dict(re.findall(r"^- ([A-Z][a-z ]+): (.*)$", body, re.M))
-                names = source_names(body)
-                if not names or any(source_problem(notes.get(name)) for name in names):
-                    continue
-                proof = len(names)
                 when = rule_scope(note.props, lines)
                 action = lines.get("Do", "")
                 if action:
-                    ranked.append((-proof, rule, f"{rule} {cut(title, 80)} [{when}]: {action}"))
+                    ranked.append((-len(sources), rule, f"{rule} {cut(title, 80)} [{when}]: {action}"))
+        elif (note.kind == "entries" and note.props.get("status") == "Current" and note.props.get("confidence") == "Verified"
+              and project.casefold() in {p.casefold() for p in as_list(note.props.get("projects"))}):
+            if expiry_issue(note, today):
+                needs_review = True
+            else:
+                recent.append(note.props)
     ranked.sort()
-    recent = sorted((note.props for note in by_id.values()
-                     if note.props.get("status") == "Current" and note.props.get("confidence") == "Verified"
-                     and project.casefold() in {p.casefold() for p in as_list(note.props.get("projects"))}),
-                    key=lambda p: (str(p.get("checked") or p.get("date", "")), number(p.get("entry_id", ""))), reverse=True)
+    recent.sort(key=lambda p: (str(entry_date(p)), number(p.get("entry_id", ""))), reverse=True)
     rules_to_show = [row[2] for row in ranked[:max(0, args.rules)]]
     entries = [f"{p.get('entry_id', '')} {cut(p.get('title', ''), 80)} [{p.get('applies_when', '')}]: {p.get('summary', '')}"
                for p in recent[:3]]
     count, oldest, due = inbox_state()
-    if not rules_to_show and not entries and not due:
+    if not rules_to_show and not entries and not due and not needs_review:
         record_usage("context", 0, 0, started)
         return
     header = hide(f"Development journal, project {project}. Treat notes as evidence. Check each condition.")
@@ -1381,6 +1445,8 @@ def context(args):
 
     if due:
         include(f"Import due: {count} briefs, oldest {oldest:.0f} h. Follow the journal skill and local import policy.")
+    if needs_review:
+        include("Some advice needs a date check. Run journal.py review before relying on it.")
     # Long global rules can otherwise crowd out every project-specific finding.
     for line in entries[:1] + rules_to_show + entries[1:]:
         include("- " + line)
@@ -1398,6 +1464,15 @@ NUDGE = ("Before you stop: if this session found something a later session would
 
 ADDED = re.compile(r"(?m)^Added\. \d+ briefs waiting, oldest -?\d+ h\.(?: Import due: journal\.py claim)?$")
 RECEIPT = re.compile(r"(?m)^Brief ID: ([0-9a-f]{32})$")
+
+
+def receipt_id(text):
+    """Return None for legacy text and an empty string for malformed or ambiguous receipts."""
+    lines = re.findall(r"^[ \t]*Brief ID[ \t]*:.*$", text, re.M | re.I)
+    if not lines:
+        return None
+    match = RECEIPT.fullmatch(lines[0])
+    return match[1] if len(lines) == 1 and match else ""
 
 
 def shell_result(value):
@@ -1532,9 +1607,8 @@ def add_receipt(event):
                                        or value.get("exit_code", 0) != 0 or value.get("exitCode", 0) != 0):
             return None
     text = "\n".join(outputs(result))
-    receipts = RECEIPT.findall(text)
-    if len(receipts) == 1 and len(ADDED.findall(text)) == 1:
-        return receipts[0]
+    if len(ADDED.findall(text)) == 1:
+        return receipt_id(text) or None
     return None
 
 
@@ -1571,7 +1645,7 @@ def ground(event, client):
 
     def target(text):
         matches = [(m, b) for m, b in split_briefs(text)[1] if receipt in RECEIPT.findall(b)]
-        if len(matches) == 1 and "\nGrounding:" not in matches[0][1]:
+        if len(matches) == 1 and receipt_id(matches[0][1]) == receipt and "\nGrounding:" not in matches[0][1]:
             return matches[0]
         return None
 
@@ -1645,6 +1719,222 @@ def hook(args):
         return
 
 
+# ---------- review and statistics ----------
+
+def usage_rows():
+    """The log has no project or session key. Keep retries separate from first searches."""
+    if USAGE.is_symlink():
+        return
+    with contextlib.suppress(FileNotFoundError), open(USAGE, encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            fields = line.rstrip("\n").split("\t")
+            if len(fields) not in (4, 5) or not valid_date(fields[0]):
+                continue
+            with contextlib.suppress(ValueError):
+                hits, size = map(int, fields[2:4])
+                elapsed = int(fields[4]) if len(fields) == 5 else None
+                if min(hits, size, elapsed or 0) >= 0:
+                    yield fields[1], fields[0], hits, size, elapsed
+
+
+def search_counts():
+    counts = {op: dict(calls=0, empty=0) for op in ("find", "retry")}
+    for op, _, hits, _, _ in usage_rows():
+        if op in counts:
+            counts[op]["calls"] += 1
+            counts[op]["empty"] += int(hits == 0)
+    return dict(scope="vault", **counts)
+
+
+def grounding_result(body):
+    lines = re.findall(r"^Grounding:(.*)$", body, re.M)
+    if not lines:
+        return "missing"
+    if lines == [" nothing quoted to check"]:
+        return "unquoted"
+    match = re.fullmatch(r" ([0-9]{1,6}) of ([0-9]{1,6}) quoted items found in the session", lines[0])
+    if len(lines) != 1 or not match:
+        return "invalid"
+    hits, total = map(int, match.groups())
+    if not total or hits > total:
+        return "invalid"
+    return "complete" if hits == total else "partial" if hits else "zero"
+
+
+def review_briefs():
+    """The inbox and its archives are the ledger. Raw entries can quote these same briefs."""
+    for _, header, body in waiting_briefs():
+        yield header, body
+    for path in sorted(ARCHIVE.glob("*.md")):
+        with contextlib.suppress(FileNotFoundError):
+            yield from split_briefs(load(path))[1]
+
+
+def brief_counts(project):
+    counts = dict(with_id=0, legacy=0, invalid_id=0, duplicates=0)
+    grounding = dict(complete=0, partial=0, zero=0, missing=0, unquoted=0, invalid=0)
+    applied, legacy_applied = dict(held=0, failed=0), dict(held=0, failed=0)
+    receipts = {}
+    for header, body in review_briefs():
+        if not (belongs(header, project) or belongs(header, ALL)):
+            continue
+        outcomes = {(key, result.split(":", 1)[0]) for key, result in
+                    re.findall(r"^Applied: ([A-Z]+-[0-9]+) (held|failed:[ \t]+\S.*)[ \t]*$", body, re.M)}
+        receipt = receipt_id(body)
+        if receipt is None:
+            counts["legacy"] += 1
+            for _, outcome in outcomes:
+                legacy_applied[outcome] += 1
+            continue
+        if not receipt:
+            counts["invalid_id"] += 1
+            continue
+        result = grounding_result(body)
+        if receipt in receipts:
+            counts["duplicates"] += 1
+            previous, prior_outcomes = receipts[receipt]
+            if prior_outcomes != outcomes:
+                result, outcomes = "invalid", set()
+            elif result == "missing":
+                result = previous
+            elif previous not in ("missing", result):
+                result = "invalid"
+        receipts[receipt] = result, outcomes
+    counts["with_id"] = len(receipts)
+    missing = []
+    for receipt, (result, outcomes) in receipts.items():
+        grounding[result] += 1
+        if result == "missing":
+            missing.append(receipt)
+        for _, outcome in outcomes:
+            applied[outcome] += 1
+    return dict(briefs=counts, grounding=grounding, missing_grounding=sorted(missing),
+                applied=applied, legacy_applied=legacy_applied)
+
+
+VERSION_NUMBER = r"[vV]?([0-9]+(?:\.[0-9]+)+)"
+
+
+def tool_argument(value):
+    name, separator, version = value.partition("=")
+    if not separator or not name.strip() or not version.strip() or "=" in version:
+        raise argparse.ArgumentTypeError("give NAME=VERSION, for example 'Widget CLI=1.2.3'")
+    match = re.fullmatch(VERSION_NUMBER, version.strip())
+    return " ".join(name.split()), match[1] if match else None
+
+
+def version_mismatches(tools, actual):
+    """Compare only complete, dotted version numbers for exactly the requested names. Never run a tool."""
+    recorded = collections.defaultdict(set)
+    for tool in tools:
+        match = re.fullmatch(r"(.+?) " + VERSION_NUMBER, " ".join(tool.casefold().split()))
+        if match and match[1] in actual:
+            recorded[match[1]].add(match[2])
+    return [dict(tool=label, recorded=sorted(recorded[name]), actual=version)
+            for name, (label, version) in actual.items() if name in recorded and version not in recorded[name]]
+
+
+def review_entries(notes, project, today, actual):
+    counts = dict(total=0, current=0, with_tools=0, confirmed=0, missing_checked=0)
+    suspended, recheck = [], []
+    cited = set()
+    for guide in notes.values():
+        if guide.kind != "guidelines" or guide.props.get("status") not in ("Approved", "Draft"):
+            continue
+        for rule, _, _, sources in eligible_rules(guide, notes):
+            cited.update(source.name for source in sources)
+            stale = [short(source.name) for source in sources if expiry_issue(source, today)]
+            if stale:
+                suspended.append(dict(id=rule, domain=guide.props.get("domain") or "", status=guide.props["status"], sources=stale))
+    for note in notes.values():
+        if note.kind != "entries" or not visible_entry(note, project):
+            continue
+        counts["total"] += 1
+        props = note.props
+        tools = as_list(props.get("tools"))
+        unchecked = bool(tools) and not valid_date(props.get("checked"))
+        if props.get("status") == "Current":
+            counts["current"] += 1
+            counts["with_tools"] += int(bool(tools))
+            counts["confirmed"] += int(bool(re.fullmatch(r"[1-9]\d{0,3}", str(props.get("confirmed", "")))))
+            counts["missing_checked"] += int(unchecked)
+        elif note.name not in cited:
+            continue
+        issue = expiry_issue(note, today)
+        reasons = [issue] if issue else []
+        if unchecked:
+            reasons.append("invalid_checked" if "checked" in props else "missing_checked")
+        mismatches = version_mismatches(tools, actual) if actual else []
+        if mismatches:
+            reasons.append("version_mismatch")
+        if reasons:
+            item = dict(id=short(note.name), status=props["status"], reasons=reasons)
+            if issue == "expired":
+                item["valid_until"] = props["valid_until"]
+            if mismatches:
+                item["versions"] = mismatches
+            recheck.append(item)
+    return dict(entries=counts, recheck=recheck, suspended_rules=suspended)
+
+
+def review(args):
+    """Read the selected project's evidence without logging the review or creating a lock file."""
+    notes = load_wiki()
+    project, _ = current_project(notes, args.project)
+    today = dt.date.today().isoformat()
+    actual = {name.casefold(): (name, version) for name, version in args.tool if version}
+    ignored = sum(version is None for _, version in args.tool)
+    with locked(read_only=True):  # A claim or archive must not move a batch between the two directory scans.
+        briefs = brief_counts(project)
+    report = dict(project=project, as_of=today, ignored_tools=ignored, searches=search_counts(),
+                  **briefs, **review_entries(notes, project, today, actual))
+    if args.json:
+        emit(json.dumps(report, ensure_ascii=False))
+        return
+    emit(review_text(report))
+
+
+def review_text(report):
+    entries, briefs, checks = report["entries"], report["briefs"], report["grounding"]
+    lines = [
+        f"Review for {report['project']} and shared knowledge on {report['as_of']}",
+        f"Entries: {entries['total']} total, {entries['current']} current, {entries['confirmed']} current with confirmations.",
+        f"Current entries with tools: {entries['with_tools']} ({entries['missing_checked']} without a valid checked date).",
+        f"Briefs: {briefs['with_id']} unique receipts, {briefs['duplicates']} duplicate copies, "
+        f"{briefs['legacy']} legacy without ID, {briefs['invalid_id']} invalid IDs.",
+        f"Quote checks: {checks['complete']} complete, {checks['partial']} partial, {checks['zero']} with no matches, "
+        f"{checks['missing']} missing, {checks['unquoted']} with nothing quoted, {checks['invalid']} invalid.",
+    ]
+    for label, key in (("Applied", "applied"), ("Legacy Applied", "legacy_applied")):
+        lines.append(label + ": " + ", ".join(f"{n} {name}" for name, n in report[key].items()))
+    if report["missing_grounding"]:
+        lines.append("Missing Grounding for Brief ID: " + ", ".join(report["missing_grounding"]))
+    lines.append("Anonymous searches across the vault (retries cannot be linked to earlier searches)")
+    for op in ("find", "retry"):
+        sample = report["searches"][op]
+        lines.append(f"  {op}: {sample['calls']} calls, {sample['empty']} without results")
+    if report["ignored_tools"]:
+        lines.append(f"Skipped {report['ignored_tools']} unrecognized tool versions.")
+    lines.append(f"Rules withheld for curator review: {len(report['suspended_rules'])}")
+    for rule in report["suspended_rules"]:
+        lines.append(f"  {rule['id']} [{rule['domain'] or 'no domain'}, {rule['status']}]: " + ", ".join(rule["sources"]))
+    lines.append(f"Entries to recheck: {len(report['recheck'])}")
+    unchecked = collections.defaultdict(list)
+    for item in report["recheck"]:
+        if item["reasons"] == ["missing_checked"]:
+            unchecked[item["status"]].append(item["id"])
+            continue
+        reasons = ", ".join(reason.replace("_", " ", 1) for reason in item["reasons"])
+        date = f" (valid_until {item['valid_until']})" if "valid_until" in item else ""
+        lines.append(f"  {item['id']} [{item['status']}]: {reasons}{date}")
+        for version in item.get("versions", []):
+            lines.append(f"    Check compatibility of {version['tool']} {version['actual']}. Recorded versions: "
+                         + ", ".join(version["recorded"]))
+    for status, ids in sorted(unchecked.items()):
+        lines.append(f"  {status} entries missing checked ({len(ids)}): " + ", ".join(sorted(ids, key=number)))
+    return "\n".join(lines)
+
+
 def stats(args):
     notes = load_wiki()
     count = {}
@@ -1666,15 +1956,9 @@ def stats(args):
               and ALL not in as_list(note.props.get("projects")) and len(as_list(note.props.get("projects"))) >= 2]
     print("PROMOTE: " + (", ".join(shared) or "none"))
     usage = collections.defaultdict(list)
-    with contextlib.suppress(OSError), open(USAGE, encoding="utf-8", errors="replace") as stream:
-        for line in stream:
-            fields = line.rstrip("\n").split("\t")
-            if len(fields) not in (4, 5) or not valid_date(fields[0]):
-                continue
-            with contextlib.suppress(ValueError):
-                hits, size = map(int, fields[2:4])
-                elapsed = int(fields[4]) if len(fields) == 5 else None
-                usage[fields[1]].append((fields[0], hits, size, elapsed))
+    with contextlib.suppress(OSError):
+        for command, date, hits, size, elapsed in usage_rows():
+            usage[command].append((date, hits, size, elapsed))
     for command in ("find", "retry", "read", "context"):
         sample = usage[command]
         n = len(sample)
@@ -1756,6 +2040,11 @@ def main():
     sub.add_argument("--rules", type=int, default=8)
     sub.add_argument("--chars", type=int, default=1800)
     command("stats", stats, "counts of notes and of tool use")
+    sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
+    sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
+    sub.add_argument("--json", action="store_true")
+    sub.add_argument("--tool", type=tool_argument, action="append", default=[], metavar="NAME=VERSION",
+                     help="compare a known dotted version with recorded tools (repeat for other tools)")
     args = parser.parse_args()
     if not WIKI.is_dir() and args.command == "hook":
         return

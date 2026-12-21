@@ -25,6 +25,8 @@ npx skills add MatteoVincenti/agent-journal@v1.1.0 -g -a claude-code -a codex
 
 A release candidate, `v1.2.0-rc.1`, is open for testing: it adds the hooks, the grounding of briefs and the better search described below. Install it with the same command and `@v1.2.0-rc.1`, and tell us what you find in an [issue](https://github.com/MatteoVincenti/agent-journal/issues/new/choose) or a pull request. Use 1.1.0 for daily work until 1.2.0 is out.
 
+The [review command and expiry checks](#review-the-evidence) are in development for 1.2. They require a checkout with the [Unreleased changes](CHANGELOG.md#unreleased). Neither published tag above includes them.
+
 GitHub Copilot CLI reads the same folder, `~/.agents/skills`, so it needs no option of its own. The tag after `@` is a [release](https://github.com/MatteoVincenti/agent-journal/releases). Always install a release: `main` can hold changes that are not published yet.
 
 Then give your agent this prompt:
@@ -50,10 +52,10 @@ Finish with the report of step 7.
 
 1. The agent runs `find` with the tools, the error and the subject. It gets single rules and notes, not whole files.
 2. It opens only what applies with `read`.
-3. When the work teaches something, it records a short brief with `add`. The brief waits in an inbox.
+3. When the work teaches something, it proposes a short brief. After you approve it, `add` puts the brief in the inbox.
 4. When enough briefs wait, the keeper turns them into notes with evidence, confidence and links.
-5. When enough notes apply everywhere, or a new note contradicts a rule, the curator writes a Draft of the rules. The search shows them marked as Draft until you approve them.
-6. Briefs say whether a rule held when it was applied. What holds is confirmed; what fails goes back to the curator. Approved rules with the most evidence open the next session, through a hook.
+5. The curator reviews a domain when enough notes apply everywhere, a new note contradicts a rule or a source expires. Search shows changed rules as Draft until you approve them.
+6. Briefs say whether advice held when someone tried it. The keeper checks the evidence and sends failed rules to the curator. The next session opens with the best-supported Approved rules whose sources are still valid.
 
 Notes of other projects stay hidden unless the agent asks for them. Deleting a project removes its notes after a dry run that lists them. The instructions tell the agent to ask you first; the tool cannot check that it did.
 
@@ -68,20 +70,46 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Record one finding now | `journal.py add` |
 | Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
+| Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) (unreleased) |
 
 Only the rules that matter reach the start of a session, under a fixed size: a journal that floods the context costs more than the mistakes it prevents.
 
 Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
 
+## Review the evidence
+
+Run the journal's script from your project folder. Use the same path to `journal.py` as for `find`.
+
+```bash
+python3 /path/to/journal/tools/journal.py review
+python3 /path/to/journal/tools/journal.py review --project my-app --json
+python3 /path/to/journal/tools/journal.py review --tool "Codex CLI=0.180.0"
+```
+
+`review` reads the current project's notes and briefs plus those shared with all projects. It leaves the vault unchanged and starts no service. The text and JSON reports cover the same evidence.
+
+| Report | How to use it |
+| --- | --- |
+| Quote checks | Inspect the listed Brief IDs for missing hook results. Complete, partial and zero matches count literal quotes found in tool output. Briefs with nothing quoted or an invalid result have separate counts. |
+| Applied | Compare reports that advice held or failed. The journal counts a receipt once across the inbox, claimed batches and archives. Older briefs without an ID have separate totals. |
+| Entries and rules | Recheck expired advice, tools without a verification date and known version differences. The report names each affected rule and the sources the curator needs to review. |
+| Searches | See how many first searches and retries returned nothing. Counts cover the whole vault, including with `--project`. The anonymous log cannot tie a retry to a search or a project. |
+
+An entry can have an optional `valid_until` date in [its frontmatter](skills/journal/SCHEMA.md#frontmatter). For example, `valid_until: 2027-03-31` includes March 31 in local time. From April 1 the briefing skips the entry and any rule that cites it. A malformed deadline also keeps the advice out of the briefing. `find` and `read` still show a warning. Use `find --all-status` to see a consolidated source. Entries without a deadline stay valid regardless of age. Existing journals need no migration.
+
+Use `--tool` once per known tool version. The command compares dotted numbers for the same tool name without running any tool named in a note. A difference calls for a compatibility check. It leaves confidence and the briefing unchanged.
+
 ## Hooks
 
-Skills are read when an agent decides to read them, and that is not every time. The hooks make the two moments that matter automatic. The setup installs them only after you agree, and never overwrites a file of yours.
+The hooks run at session start, after a shell tool call and at session end. Setup installs them only after you agree and preserves existing settings.
 
 | Hook | What it does | Cost |
 | --- | --- | --- |
 | Session start | Gives the newest verified project note priority, then shows Approved rules with the most evidence and up to two more project notes if they fit. Draft rules remain available through `find`. | At most 1,800 characters, about 400 tokens |
 | After `add` | Uses the printed Brief ID to check quotes against tool output. A match alone cannot establish that the claim is true. Ambiguous results and claimed batches are skipped. | Local text matching |
 | Stop | Once per session, after a long session that recorded no brief (40 lines of transcript, or `JOURNAL_RETRO_LINES`), asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
+
+Run **one `add` per shell tool call**. When one result contains two receipts, the hook skips both. Check the original IDs before retrying a write. A missing check alone is no reason to submit the brief again.
 
 | Client | File |
 | --- | --- |
@@ -110,7 +138,7 @@ The hooks read the current session transcript locally. When Copilot CLI supplies
 python3 -m unittest discover -s tests
 ```
 
-They cover search, refused credentials, parallel writers, links, the hooks of the three clients, and a deletion that is interrupted at each write and then run again.
+They cover search, refused credentials, parallel writers, links, simulated hooks for the three clients, expiry, project isolation, read-only review and a deletion that is interrupted at each write and then run again.
 
 ## Versions
 

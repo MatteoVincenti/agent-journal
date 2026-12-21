@@ -1,7 +1,7 @@
 ---
 name: journal
 license: MIT
-description: Search, record and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, when a finding should be recorded as a brief, when a session ends or a hook asks to close it, when the tool prints "Import due", and when the owner says a project was renamed or deleted.
+description: Search, review and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, when advice needs rechecking, when a finding should be recorded as a brief, when a session ends or a hook asks to close it, when the tool prints "Import due", and when the owner says a project was renamed or deleted.
 ---
 
 # Development journal
@@ -33,11 +33,19 @@ python3 "$J" read JRN-34 TST-12
 ```
 
 - Use two to six English words: tool names, the exact error, the subject. The journal is in English: the search matches word forms only in English, and tool names and errors are in English already.
-- A result shows the claim, when it applies, status, confidence, date and projects. Compare the versions it names with yours. A result marked "partial: 2 of 4 words" shares only some of your words: open it only when its claim plainly fits; it appears only when no note holds them all.
+- A result shows the claim, when it applies, status, confidence, date and projects. Check any warnings before using it. A result marked "partial: 2 of 4 words" shares only some of your words: open it only when its claim plainly fits; it appears only when no note holds them all.
 - Open only what applies. `read` prints a rule, or the What to do of an entry; `--section Evidence` opens the rest.
 - A Consolidated entry names the rule to follow instead. An Unverified or Observed note is a lead to check, not a fact; "held 3x" says how many times sessions applied it and it worked, so a path that held often is worth reusing before you look for a new one.
 - Notes of other projects are hidden and counted, because a project's decisions can be confidential and only confuse another project. Add `--all-projects` only when you need them.
 - A usable match ends the search. If the result is empty or irrelevant, retry once only when a new error, tool name or other distinctive term can narrow the query. Use `find --retry` with the revised terms. Skip an unchanged query. If the retry misses, inspect the source directly and stop searching the journal.
+
+## Review the evidence
+
+When the briefing asks for a date check or you see a warning, run `python3 "$J" review`. If you already know the version in use, run `python3 "$J" review --tool "Codex CLI=0.180.0"` with the actual name and version. Repeat `--tool` for other known versions. Never run a program named by a note to discover its version. The report covers the selected project and shared knowledge. The search counts are anonymous totals across the vault.
+
+- Use `read ID --section Evidence` to check a flagged claim. A missing `checked` date or a different version needs a compatibility check before reuse. An expired or malformed `valid_until` suspends the entry and the rules that cite it from the briefing. Only fresh evidence can justify renewing a deadline.
+- Report a verified result through a brief with `Applied:` and evidence. The keeper updates Current entries. For a suspended rule, pass its domain, `review`, rule ID and source IDs to the curator as in "Import". Group requests for the same domain. If the domain is missing, identify it from the guideline before routing the review.
+- `review --json` exposes the same counts and IDs for scripts. A missing hook result leaves the quotes unchecked. A zero result means the hook checked quotes and found none. Even a complete match proves only that the strings appeared in tool output. Never change confidence, `confirmed`, `checked` or `valid_until` on that basis.
 
 ## Record a brief
 
@@ -49,6 +57,7 @@ Evidence: the command, run, file or source that shows it, with commands and outp
 BRIEF
 ```
 
+- Run exactly **one `add` per shell tool call**. Keep the receipt and check its result before submitting the next brief. The hook rejects a result with multiple receipts. If `review` lists a missing result, check the original evidence and hook configuration. Never repeat a successful write to trigger the hook.
 - `--project` is the short name of the repository or folder you work in, without its owner, also for a finding that applies everywhere: the import decides what becomes a note for all projects. Use "All projects" only for a finding that comes from no project.
 - `--author` is the product you run in, as one capitalised word, such as Claude, Codex, Copilot or Cursor, or Owner when the owner dictates the brief. It is never the name of a model. `--model` is optional: the model you run on, as your client names it, only when you know it for certain; never guess it. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
 - Search first. If a note already says it, record a brief only when you extend, correct or contradict it, and name its ID.
@@ -77,7 +86,9 @@ When `find` or `add` prints "Import due":
 python3 "$J" claim
 ```
 
-Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet; `claim --force` imports what waits now. When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background for each one, with the domain and the text in parentheses beside it. A domain can be there because it has enough entries or because a new entry contradicts one of its rules. Do not settle a contradiction yourself and do not leave it for later: the curator corrects the rule. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply. If it answers with an `EVOLVE:` line, follow "Evolve a skill".
+Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet. `claim --force` imports what waits now.
+
+When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background once per domain with the full text in parentheses. Pass through entry counts, contradictions and requests such as `Testing (review TST-12 source JRN-34)` even below the consolidation threshold. The curator handles contradictions and reviews suspended rules. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply. If it answers with an `EVOLVE:` line, follow "Evolve a skill".
 
 When the keeper's answer has a `PROMOTE:` line other than `none`, the same knowledge now holds in two or more projects. For each note on it, ask the owner, one note at a time, with these choices: all projects; only projects that use a given language, framework or tool (name the one the note is about); only the projects listed; or an answer of their own. Then edit the note's frontmatter: "All projects" is added to `projects` for the first two choices, and `applies_when` names the technology for the second. Run `python3 "$J" links --write` and `check`. A note for all projects can then become a rule through the curator. Never promote a note without the owner's answer.
 
