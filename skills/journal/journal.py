@@ -800,22 +800,29 @@ def rank_slots(base, docs, slots, limit):
     base.execute("create virtual table d using fts5(title, keys, claim, text, tokenize='porter unicode61')")
     base.executemany("insert into d(rowid, title, keys, claim, text) values (?,?,?,?,?)",
                      [(i, *(d[k].encode("utf-8", "replace").decode() for k in ("title", "keys", "claim", "text"))) for i, d in enumerate(docs)])
-    coverage, usable = {}, []
+    coverage, focus = collections.Counter(), collections.Counter()
+    usable = []
     for slot in slots:
         phrase = " OR ".join('"' + word.replace('"', "") + '"' for word in slot)
         rows = base.execute("select rowid from d where d match ?", (phrase,)).fetchall()
         if rows:
             usable.append(f"({phrase})")
-        for (row,) in rows:
-            coverage[row] = coverage.get(row, 0) + 1
+            coverage.update(row for (row,) in rows)
+            # One hit per concept per field, using the same title-to-claim ratio as BM25 below.
+            for (row,) in base.execute("select rowid from d where title match ?", (phrase,)):
+                focus[row] += 2
+            for (row,) in base.execute("select rowid from d where claim match ?", (phrase,)):
+                focus[row] += 1
     needed = min(2, len(slots))
     if not usable:
         return []
     order = [row for (row,) in base.execute("select rowid from d where d match ? order by bm25(d, 8, 5, 4, 2), rowid", (" OR ".join(usable),))]
     full = [row for row in order if coverage[row] == len(slots)]
-    # A note that holds every word of the query comes first; partial matches are shown only when none does, and are marked.
+    # Show partial matches only when no note covers every concept.
     chosen = full or [row for row in order if coverage[row] >= needed]
-    return [{**docs[row], "matched": coverage[row], "words": len(slots)} for row in chosen][:limit]
+    # At equal coverage, favor the note's own title and advice. Keep BM25 and row order for ties.
+    chosen.sort(key=lambda row: (-coverage[row], -focus[row]))
+    return [{**docs[row], "matched": coverage[row], "words": len(slots)} for row in chosen[:limit]]
 
 
 def cut(value, limit):
@@ -2018,10 +2025,9 @@ def prompt_matches(docs, terms, known):
     if not candidates:
         return []
     with contextlib.closing(sqlite3.connect(":memory:")) as base:
-        hits = rank_slots(base, candidates, slots, len(candidates))
-    # Keep the existing BM25 order among matches with the best query coverage.
-    best = max((hit["matched"] for hit in hits), default=0)
-    return [hit for hit in hits if hit["matched"] == best][:2]
+        hits = rank_slots(base, candidates, slots, 2)
+    # A weaker match should never fill the second suggestion.
+    return hits[:1] if len(hits) == 2 and hits[1]["matched"] < hits[0]["matched"] else hits
 
 
 def prompt_hint(doc, remaining, limit):
