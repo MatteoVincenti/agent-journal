@@ -624,6 +624,67 @@ class JournalTest(unittest.TestCase):
             self.assertEqual("", submit(weak), weak)
         self.assertIn("JRN-4", self.run_tool("find", "शाखा", "हटाएँ").stdout)
 
+    def test_synonym_forms_learn_from_one_observation_and_count_once(self):
+        self.assertEqual(0, self.create(title="Delete a local branch", projects=["All projects"]).returncode)
+        def submit(prompt):
+            return self.hook("prompt", text=json.dumps({"prompt": prompt})).stdout
+        self.run_tool("read", "JRN-4", "--suggest", "elimino=delete", "--suggest", "ramo=branch")
+        self.assertEqual("", submit("Ho eliminato due rami"))
+        result = self.run_tool("synonyms", "--accept", "elimino=delete", "ramo=branch", "--forms",
+                               "elimin{o|are|a|ato|ata|ati|ate|ando}", "ram{o|i}")
+        self.assertEqual(0, result.returncode, result.stderr)
+        for question in ("Come elimino un ramo?", "Eliminare un ramo", "Elimina il ramo", "Ho eliminato due rami",
+                         "Quali rami sono stati eliminati?"):
+            self.assertIn("JRN-4", submit(question), question)
+        for weak in ("elimino eliminare eliminato", "rami branch ramo", "eliminatoria ramo", "elimino ramificazione"):
+            self.assertEqual("", submit(weak), weak)
+        data = json.loads(self.run_tool("find", "elimina", "eliminato", "rami", "--json").stdout)
+        hit = data["results"][0]
+        self.assertEqual(("JRN-4", 2, 2), (hit["id"], hit["matched_words"], hit["query_words"]))
+        self.run_tool("read", "JRN-4", "--suggest", "eliminato=delete", "--suggest", "rami=branch")
+        self.assertEqual("", self.run_tool("synonyms").stdout)
+        self.assertFalse((self.vault / "inbox/synonym-candidates.md").exists())
+
+    def test_synonym_forms_accept_prefix_internal_and_irregular_changes_in_existing_groups(self):
+        self.assertEqual(0, self.create(title="Delete a local branch", projects=["All projects"]).returncode)
+        path = self.vault / "synonyms.md"
+        original = "# Words\n- delete: lösche, حذف, 削除する, supprimer, हटाना\n- branch: Zweig, فرع, ブランチ, branche, शाखा\n"
+        path.write_text(original, encoding="utf-8")
+        patterns = ("lösch{e|en|t|te}", "zweig{|e}", "{ي|ت|}حذف", "{فرع|فروع}", "削除{する|した}",
+                    "supprim{er|e|é}", "branche{|s}", "हटा{ना|एँ}", "शाखा{|एँ}")
+        for _ in range(2):
+            result = self.run_tool("synonyms", "--forms", *patterns)
+            self.assertEqual(0, result.returncode, result.stderr)
+        text = path.read_text(encoding="utf-8")
+        self.assertTrue(all(line in text.splitlines() for line in original.splitlines()))
+        for pattern in patterns:
+            self.assertEqual(1, text.count(pattern))
+        for query in ("Zweige löschen", "يحذف فروع", "ブランチを削除した", "supprime\u0301 branches", "शाखाएँ हटाएँ"):
+            self.assertIn("JRN-4", self.hook("prompt", text=json.dumps({"prompt": query})).stdout, query)
+        self.assertEqual("", self.run_tool("synonyms").stdout)
+
+    def test_synonym_forms_require_a_unique_anchor_and_fail_atomically(self):
+        path = self.vault / "synonyms.md"
+        path.write_text("- filter: filtro\n- pattern: schema\n", encoding="utf-8")
+        self.run_tool("read", "TST-1", "--suggest", "motivo=pattern")
+        before = self.tree()
+        for bad in ("filtr.*", "filtr{o|.*}", "filtr{o|{i|a}}", "missing{o|i}", "{filtro|schema}",
+                    "filtr{o|o}", "filtr{o|i}\n- dictionary", "{filtro|a/b}", "filtr{o|" + "x|" * 34 + "i}"):
+            result = self.run_tool("synonyms", "--accept", "motivo=pattern", "--forms", bad)
+            self.assertNotEqual(0, result.returncode, bad)
+            self.assertEqual(before, self.tree())
+        self.assertEqual(0, self.run_tool("synonyms", "--forms", "filtr{o|i}").returncode)
+        self.assertNotEqual(0, self.run_tool("synonyms", "--forms", "{schema|filtri}").returncode)
+        self.assertNotEqual(0, self.run_tool("synonyms", "--forms", "{schema|motivo}").returncode)
+        self.assertNotEqual(0, self.run_tool("synonyms", "--reject", "motivo=pattern", "--forms", "{schema|motivo}").returncode)
+        self.assertEqual("motivo=pattern\n", self.run_tool("synonyms").stdout)
+        self.assertEqual(0, self.run_tool("synonyms", "--reject", "motivo=pattern").returncode)
+        self.assertIn("TST-1", self.run_tool("find", "filtri", "wombat").stdout)
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write("  Forms: {schema|filtri}\n  Forms: {schema|.*}\n")
+        self.assertNotIn("TST-1", self.run_tool("find", "filtri", "wombat").stdout)
+        self.assertIn("TST-1", self.run_tool("find", "filtro", "wombat").stdout)
+
     def test_synonym_suggestions_require_eligible_subjects_and_short_public_terms(self):
         private = "secretmarker"
         self.assertEqual(0, self.create(title="Delete a local branch", projects=[private]).returncode)
