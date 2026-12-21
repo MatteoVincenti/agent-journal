@@ -13,7 +13,6 @@ import datetime as dt
 import errno
 import fcntl
 import hashlib
-import io
 import json
 import os
 from pathlib import Path
@@ -565,7 +564,8 @@ def find(args):
         if results:
             lines.append("Open with: journal.py read ID")
         if due:
-            lines.append(f"Import due: {count} briefs, oldest {oldest:.0f} h. Run: journal.py claim")
+            # Keep the maintenance notice visible even if a long search result is clipped.
+            lines.insert(0, f"Import due: {count} briefs, oldest {oldest:.0f} h. Run: journal.py claim")
         output = "\n".join(lines)
     size = emit(output, None if args.json else args.chars)
     record_usage("retry" if args.retry else "find", len(results) + len(briefs), size, started)
@@ -1459,7 +1459,6 @@ def context(args):
     text = "\n".join(out)
     print(text)
     record_usage("context", sum(line.startswith("- ") for line in out), len(text) + 1, started)
-    return [line.split()[1] for line in out if line.startswith("- ")]
 
 
 # Filter before opening notes or running Git. Ordinary conversation supplies poor search terms.
@@ -1483,8 +1482,16 @@ def prompt_terms(prompt):
 
 
 def prompt_matches(docs, terms):
-    """Require two words in the same title or keyword. A hit deep in unrelated prose is too weak."""
-    wanted = set(terms)
+    """Require two distinct concepts in one subject, or one exact diagnostic."""
+    needed = min(2, len(terms))
+    groups = synonym_groups() if needed == 2 else []
+    slots = list(dict.fromkeys(tuple(slot) for slot in expand(terms, groups)))
+    if not slots or len(slots) < needed:
+        return []
+    # Match longer phrases before their parts and count all aliases of a concept once.
+    lookup = {alias: i for i, slot in enumerate(slots) for alias in slot}
+    alternatives = "|".join(map(re.escape, sorted(lookup, key=len, reverse=True)))
+    pattern = re.compile(r"(?<!\w)(?:" + alternatives + r")(?!\w)")
     candidates = []
     for doc in docs:
         if doc["warnings"] or not doc["claim"] or not re.fullmatch(r"[A-Z]+-\d+", doc["id"]):
@@ -1492,10 +1499,30 @@ def prompt_matches(docs, terms):
         if doc["status"] != "Approved" and (doc["status"], doc["confidence"]) != ("Current", "Verified"):
             continue
         subjects = [doc["title"], *doc["subjects"]]
-        if any(len(wanted.intersection(re.findall(r"\w+", part.casefold()))) >= min(2, len(wanted))
+        if any(len({lookup[word] for word in pattern.findall(part.casefold())}) >= needed
                for subject in subjects for part in str(subject).split(",")):
             candidates.append(doc)
-    return rank(candidates, terms, 2)
+    if not candidates:
+        return []
+    with contextlib.closing(sqlite3.connect(":memory:")) as base:
+        hits = rank_slots(base, candidates, slots, len(candidates))
+    # Keep the existing BM25 order among matches with the best query coverage.
+    best = max((hit["matched"] for hit in hits), default=0)
+    return [hit for hit in hits if hit["matched"] == best][:2]
+
+
+def prompt_hint(doc, remaining, limit):
+    """Keep the ID, a readable title and the condition together, including any ellipses."""
+    prefix = f"\n- {doc['id']} "
+    room = remaining - len(prefix) - len(" []")
+    title = cut(hide(doc["title"]), limit)
+    scope = cut(hide(doc["when"]), limit)
+    if room < min(len(title), 24) + min(len(scope), 16):
+        return ""
+    # Reserve room for the condition and give the title any space it leaves unused.
+    scope_room = min(len(scope), room // 2, room - min(len(title), 24))
+    title = cut(title, room - scope_room)
+    return f"{prefix}{title} [{cut(scope, room - len(title))}]"
 
 
 def unseen(ids, client, session):
@@ -1538,10 +1565,8 @@ def prompt_context(args, event):
     lines = {}
     remaining = min(480, args.chars) - len(header)
     for doc in matches:
-        title = cut(hide(doc["title"]), 90)
-        scope = cut(hide(doc["when"]), 90)
-        line = f"\n- {doc['id']} {title} [{scope}]"
-        if len(line) <= remaining:
+        line = prompt_hint(doc, remaining, 60 if lines else 90)
+        if line:
             lines[doc["id"]] = line
             remaining -= len(line)
     fresh = unseen(list(lines), args.client, event.get("session_id"))
@@ -1795,25 +1820,14 @@ def hook(args):
             if answer:
                 print(json.dumps(answer))
             return
-        event = {}
-        if not sys.stdin.isatty():
+        # Older installations may still call session-start. Stay silent until a question arrives.
+        if args.event == "prompt" and not sys.stdin.isatty():
             event = json.loads(sys.stdin.read() or "{}")
             if not isinstance(event, dict):
                 return
             if event.get("cwd"):
                 os.chdir(event["cwd"])
-        if args.event == "prompt":
             prompt_context(args, event)
-            return
-        if args.client != "copilot":
-            shown = context(argparse.Namespace(project="", rules=args.rules, chars=args.chars))
-            unseen(shown, args.client, event.get("session_id"))
-            return
-        buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
-            context(argparse.Namespace(project="", rules=args.rules, chars=args.chars))
-        if buffer.getvalue().strip():
-            print(json.dumps({"additionalContext": buffer.getvalue().strip()}))
     except Exception:  # a hook must not break the session that runs it
         return
 
@@ -2133,11 +2147,11 @@ def main():
     sub.add_argument("--project", default="")
     sub.add_argument("--rules", type=int, default=8)
     sub.add_argument("--chars", type=int, default=1800)
-    sub = command("hook", hook, "client hooks for the briefing, prompt matches, quote checks and session close. JOURNAL_HOOK=off disables them")
-    sub.add_argument("event", choices=("session-start", "prompt", "post-tool", "stop"))
+    sub = command("hook", hook, "client hooks for prompt matches, quote checks and session close. JOURNAL_HOOK=off disables them")
+    sub.add_argument("event", choices=("session-start", "prompt", "post-tool", "stop"), help="session-start is a silent compatibility command")
     sub.add_argument("--client", choices=("claude", "codex", "copilot"), default="claude")
-    sub.add_argument("--rules", type=int, default=8)
-    sub.add_argument("--chars", type=int, default=1800)
+    sub.add_argument("--rules", type=int, help=argparse.SUPPRESS)
+    sub.add_argument("--chars", type=int, default=480, help="limit extra prompt context to at most 480 characters")
     command("stats", stats, "counts of notes and of tool use")
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")

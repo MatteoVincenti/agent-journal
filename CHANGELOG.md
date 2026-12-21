@@ -4,15 +4,20 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The journal waits for a question. Setup omits startup hooks for all three clients. Older `hook session-start` commands stay silent. Request the project briefing with `journal.py context`.
+- Prompt matching uses local synonyms, counts aliases once and favors the best coverage of the question. A short character budget can still fit a reference to the top result.
+
 ### Fixed
 
 - The update guide explains how to finish an update after `npx` replaces the skill. Setup restores the vault path in the skill and both procedures, refreshes the client profiles and checks the version of the script in the vault.
-- The session briefing now gives the newest verified project entry room before global rules fill the character budget. On the same date, higher entry numbers come first.
+- The manual briefing now gives the newest verified project entry room before global rules fill the character budget. On the same date, higher entry numbers come first.
 - The post-tool hook reads JSON-encoded shell results in Codex and checks the exit status. When Copilot CLI supplies only a session ID, it checks that session's local event log. Reading the setup guide's example output no longer suppresses the stop reminder.
 - Copilot CLI can send a hook before earlier tool results reach disk. The journal now waits up to one second for the matching event before reporting missing quotes or requesting a follow-up.
 - The generated Codex and Copilot CLI configurations limit the post-tool hook to shell commands so that other tool calls skip Python startup.
 - A delayed post-tool event could mark a different brief and count assistant text as evidence. New briefs have unique receipts. The hook checks recognized tool output only. Quote counts alone no longer qualify a rule.
-- The stop hook now distinguishes tool results from examples in instructions. Session start uses the event folder, keeps rule conditions and respects the character budget. Text limits include the truncation notice.
+- The stop hook now distinguishes tool results from examples in instructions. The briefing keeps rule conditions and respects the character budget. Text limits include the truncation notice.
 - Known remote conflicts no longer expose a project with the same folder name. Consolidation checks the full source link on the Sources line and requires cross-project eligibility. Invalid sources stay out of automatic results.
 - Waiting briefs now use synonyms, coverage ranking and the requested limit. Rule-only and domain filters skip unclassified briefs. Setup distinguishes legacy, installed and new journals and isolates the demo from vault overrides.
 

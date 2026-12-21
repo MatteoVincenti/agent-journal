@@ -143,18 +143,14 @@ AGENTS = {
 }
 tool = str(vault / "tools" / "journal.py")
 run = lambda event, client: f'python3 "{tool}" hook {event} --client {client}'
-start = "startup|resume|clear|compact"
 HOOKS = {
-    "claude": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "claude"), "timeout": 10}]}],
-                         "UserPromptSubmit": [{"hooks": [{"type": "command", "command": run("prompt", "claude"), "timeout": 3}]}],
+    "claude": {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": run("prompt", "claude"), "timeout": 3}]}],
                          "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("post-tool", "claude"), "timeout": 10}]}],
                          "Stop": [{"hooks": [{"type": "command", "command": run("stop", "claude"), "timeout": 10}]}]}},
-    "codex": {"hooks": {"SessionStart": [{"matcher": start, "hooks": [{"type": "command", "command": run("session-start", "codex"), "timeout": 10}]}],
-                        "UserPromptSubmit": [{"hooks": [{"type": "command", "command": run("prompt", "codex"), "timeout": 3}]}],
+    "codex": {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": run("prompt", "codex"), "timeout": 3}]}],
                         "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("post-tool", "codex"), "timeout": 10}]}],
                         "Stop": [{"hooks": [{"type": "command", "command": run("stop", "codex"), "timeout": 10}]}]}},
-    "copilot": {"version": 1, "hooks": {"sessionStart": [{"type": "command", "bash": run("session-start", "copilot"), "timeoutSec": 10}],
-                                        "postToolUse": [{"matcher": "bash|powershell", "type": "command", "bash": run("post-tool", "copilot"), "timeoutSec": 10}],
+    "copilot": {"version": 1, "hooks": {"postToolUse": [{"matcher": "bash|powershell", "type": "command", "bash": run("post-tool", "copilot"), "timeoutSec": 10}],
                                         "agentStop": [{"type": "command", "bash": run("stop", "copilot"), "timeoutSec": 10}]}},
 }
 (vault / "setup" / "hooks").mkdir()
@@ -234,14 +230,13 @@ section() {
 
 ### Hooks: the loop without relying on memory
 
-Claude Code and Codex support four optional hooks. GitHub Copilot CLI supports the session briefing, quote check and stop reminder. Its [file-based prompt hook](https://docs.github.com/en/copilot/reference/hooks-reference#userpromptsubmitted--userpromptsubmit) discards the output.
+The journal waits for a question. Setup registers no startup hook. Claude Code and Codex support the three optional hooks below. GitHub Copilot CLI uses `find` before non-trivial tasks and supports the quote check and stop reminder. Its [file-based prompt hook](https://docs.github.com/en/copilot/reference/hooks-reference#userpromptsubmitted--userpromptsubmit) discards the output.
 
-- At session start, `journal.py hook session-start` gives priority to the newest verified project note. It then fits Approved rules with the most evidence and up to two more verified project notes into 1,800 characters (about 400 tokens). It skips Draft rules, entries past their deadline or with a malformed deadline, and rules citing those entries. When a deadline blocks advice, the briefing asks for `review`.
-- At `UserPromptSubmit`, `journal.py hook prompt` reads the question locally from standard input. It skips common greetings and acknowledgements, possible credentials and prompts over 8,192 characters. It looks for two distinct terms together in a title, keyword or tool name, or a specific diagnostic such as `E42`. It returns up to two references within 480 characters, drawn from Approved rules and visible Current, Verified entries with valid dates. A miss adds no context. Use `find` for broader searches.
+- At `UserPromptSubmit`, `journal.py hook prompt` reads each question locally from standard input. It skips common greetings and acknowledgements, possible credentials and prompts over 8,192 characters. It looks for two distinct terms together in a title, keyword or tool name, or a specific diagnostic such as `E42`. Local synonyms count as one term per group. It favors the best coverage and returns up to two references within 480 characters, drawn from Approved rules and visible Current, Verified entries with valid dates. A miss adds no context.
 - The post-tool hook runs on shell commands. After a successful `add`, it needs the command, one Brief ID in the tool result and a readable transcript. It checks quotes against recognized tool results, skips missing or ambiguous receipts and leaves claimed batches untouched. A match can come from echoed text. Review the source before trusting it. In Claude Code the hook reports the number of unmatched quotes.
 - At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief: 40 lines of transcript, or the number in `JOURNAL_RETRO_LINES`. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
 
-Hook errors are silent. Stop can request one follow-up. `JOURNAL_HOOK=off` in the environment turns them off. Try the briefing with `python3 "$VAULT/tools/journal.py" context`. Ask the user which hooks they want for each client. Remove unselected events from the generated files in `$VAULT/setup/hooks/` before running the block. Set a client to `no` here if it should have no hooks. The block creates missing files only.
+Hook errors are silent. Stop can request one follow-up. `JOURNAL_HOOK=off` in the environment turns them off. Ask the user which hooks they want for each client. Remove unselected events from the generated files in `$VAULT/setup/hooks/` before running the block. Set a client to `no` here if it should have no hooks. The block creates missing files only.
 
 ```bash
 (
@@ -263,7 +258,7 @@ add_hooks() {
 
 For each `MERGE` line, show the user both files. After a yes, add only missing journal commands under each event and keep every other hook and setting. If a journal command for the same event changed, replace it once after review. Codex runs a new hook only after the user approves it with `/hooks`. Check the status of `UserPromptSubmit` separately. Claude Code and Copilot read the change in a new session.
 
-To check prompt matching, start a fresh session in a project folder. Use two distinctive words from a verified entry title missing from the briefing. Check the ID in the hook output, then repeat the question and try a greeting. Both should add no journal context. `python3 "$VAULT/tools/journal.py" stats` shows aggregate `prompt` calls and output characters. Greetings skipped before search leave no row.
+To check prompt matching, start a fresh session in a project folder and send a greeting. Neither step should add journal context. Ask about two distinctive words from a verified entry title and check the ID in the hook output. Ask about a different entry, then repeat the first question. The new topic should surface its own ID and the repeat should add nothing. `python3 "$VAULT/tools/journal.py" stats` shows aggregate `prompt` calls and output characters. Greetings skipped before search leave no row.
 
 ### Another client
 
@@ -332,6 +327,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 ## Daily use
 
 - Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
+- For a project briefing on request, run `python3 "$VAULT/tools/journal.py" context`. It fits the latest verified project entries and the best-supported Approved rules into 1,800 characters. It also reports pending imports and date checks. `find` and `add` continue to report when an import is due.
 - When a briefing or search warns about a date, run `review`. If you know the version in use, include `--tool "NAME=VERSION"`. Inspect the evidence before applying flagged advice.
 - After approval, run one `add` per shell tool call. Use `review` to investigate missing checks without repeating a successful write.
 - When a session ends, or the stop hook asks, the agent follows "Close a session" of the skill: at most three briefs, recorded after the owner says yes.
@@ -344,7 +340,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 1. Recover `VAULT` and the selected clients from the existing global instructions. A freshly installed skill still contains `{{VAULT}}`. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Skip step 3 and the demo in step 6. The demo would claim pending briefs.
 2. Use the target release already downloaded with `npx` or Git. If you still need it, choose a [published tag](https://github.com/MatteoVincenti/agent-journal/releases) with the owner and run the README install command with that tag. Set `SRC` as in [Get the files](#step-2-get-the-files). Read the new guide and the files it lists. Compare `python3 "$SRC/journal.py" --version` with the vault version. Confirm any downgrade with the owner.
 3. Run step 4 even if the versions match. The installer may have restored the placeholders. Compare `$SRC/journal.py` with `$VAULT/tools/journal.py` and the prepared files in `$VAULT/setup` with their destinations in step 5. Show the differences and get approval for replacements.
-4. If the script changed, copy it with `cp "$SRC/journal.py" "$VAULT/tools/journal.py"`. Follow step 5 for the selected clients. Resolve each `EXISTS` or `MERGE` with the agreed changes. Keep the vault's domain table, notes and pending briefs. Preserve unrelated instructions and hooks.
+4. If the script changed, copy it with `cp "$SRC/journal.py" "$VAULT/tools/journal.py"`. Follow step 5 for the selected clients. Resolve each `EXISTS` or `MERGE` with the agreed changes. For an earlier test build, remove only the approved `python3 "$VAULT/tools/journal.py" hook session-start --client CLIENT` command from `SessionStart` or Copilot's `sessionStart`. Keep other commands in the same group. Drop a group or event only if it becomes empty. The updated script silently accepts any remaining legacy startup calls. Keep the vault's domain table, notes and pending briefs. Preserve unrelated instructions and hooks.
 5. Verify that `SKILL.md` and both files in `references/` name `$VAULT/tools/journal.py`, the client profiles point to the installed procedures and any enabled hooks use the vault script. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Report the installed version and results. Remove the working folder with the last block of step 5 and any temporary clone once verification passes.
 
 From 1.1 to the next release: step 5 prints `EXISTS` for the agent files, which no longer list tools so that the keeper and the curator can use web search and MCP tools, and for the section in the global instruction files, which is now a short core. Show the user each difference and replace after a yes. The hooks are new: offer them as step 5 says. Entries and briefs stay valid. `confirmed`, `models`, `valid_until` and `Grounding:` lines are optional. No migration or backfill is required.
@@ -355,7 +351,7 @@ From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and th
 
 `journal.py` keeps notes and usage counts in the journal folder. It runs `git` in the current folder to recognise the project. `projects --refresh` also runs `gh`, which asks GitHub for the current name of a repository. Nothing else uses the network. The variable `JOURNAL_VAULT` points the tool to another journal.
 
-Prompt matching reads no transcript and saves no prompt text. When the client supplies a session ID, the briefing and prompt hooks keep up to 256 hashes of client, session and delivered note ID in a private `journal-seen-*` file per vault in the system temporary directory. Repeats are possible if the file is unavailable, removed or full. It is safe to remove.
+Prompt matching reads no transcript and saves no prompt text. When the client supplies a session ID, the prompt hook keeps up to 256 hashes of client, session and delivered note ID in a private `journal-seen-*` file per vault in the system temporary directory. Repeats are possible if the file is unavailable, removed or full. It is safe to remove.
 
 The post-tool and stop hooks read the session transcript locally. The [Copilot CLI post-tool event](https://docs.github.com/en/copilot/reference/hooks-reference) can omit the transcript path. After a successful `add`, the hook then checks [`session-state/<sessionId>/events.jsonl`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state) under `COPILOT_HOME` or `~/.copilot`. It skips a missing log, a link or a mismatched session header.
 
