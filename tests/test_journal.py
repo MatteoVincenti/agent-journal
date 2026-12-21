@@ -444,6 +444,52 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(1, conflict["invalid"])
         self.assertEqual(1, sum(conflict.values()))
 
+    def test_quote_check_skip_reasons_are_private_and_never_count_as_failed_quotes(self):
+        transcript = self.vault / "events.jsonl"
+        transcript.write_text('{"type":"tool_result","content":"unrelated output"}\n', encoding="utf-8")
+        for client in ("codex", "claude", "copilot"):
+            with self.subTest(client=client):
+                projects = (client + "-first", client + "-second")
+                receipts = [self.run_tool("add", "--author", "Owner", "--project", project,
+                                          text=BODY + ' "private quote"').stdout for project in projects]
+
+                def submit(output, path):
+                    command = {"command": "journal.py add --author Owner"}
+                    event = {"tool_input": command, "tool_response": {"stdout": output}, "transcript_path": str(path)}
+                    if client == "copilot":
+                        event = {"toolArgs": command, "toolResult": {"textResultForLlm": output}, "transcriptPath": str(path)}
+                    if client == "codex":
+                        event["tool_response"] = json.dumps({"output": output, "metadata": {"exit_code": 0}})
+                    self.configured_hook(client, "PostToolUse", event)
+
+                before = self.inbox.read_bytes()
+                submit("".join(receipts), transcript)
+                self.assertEqual(before, self.inbox.read_bytes())
+                for project in projects:
+                    report = self.review("--project", project)
+                    self.assertEqual(1, report["grounding"]["missing"])
+                    self.assertEqual(0, report["grounding"]["zero"])
+                    self.assertEqual({report["missing_grounding"][0]: "multiple_receipts"}, report["grounding_skips"])
+                submit(receipts[0], self.vault / "absent")
+                self.assertIn("transcript_unavailable", self.run_tool("review", "--project", projects[0]).stdout)
+                key = receipts[0].split("Brief ID: ")[1].strip()
+                args = ("--receipt", key, "--project", projects[0])
+                self.assertEqual("transcript_unavailable", self.review(*args)["reason"])
+                self.assertNotEqual(0, self.run_tool("review", "--receipt", key, "--project", projects[1]).returncode)
+                transcript.write_text('{"role":"assistant","content":"private quote"}\n', encoding="utf-8")
+                submit(receipts[0], transcript)
+                self.assertEqual("no_tool_output", self.review(*args)["reason"])
+                transcript.write_text('{"type":"tool_result","content":"unrelated output"}\n', encoding="utf-8")
+                submit(receipts[0], transcript)
+                self.assertEqual(dict(id=key, grounding="zero", reason=None), self.review(*args))
+                report = self.review("--project", projects[0])
+                self.assertEqual(1, report["grounding"]["zero"])
+                self.assertEqual({}, report["grounding_skips"])
+                self.assertEqual(1, self.review("--project", projects[1])["grounding"]["missing"])
+                saved = (self.vault / "tools/quote-skips.tsv").read_text(encoding="utf-8")
+                for private in (*projects, "private quote", str(transcript), receipts[0].split("Brief ID: ")[1].strip()):
+                    self.assertNotIn(private, saved)
+
     def test_receipt_selects_one_brief_and_never_uses_chat_as_proof(self):
         path = self.vault / "session.jsonl"
         path.write_text("\n".join(map(json.dumps, [
@@ -464,7 +510,9 @@ class JournalTest(unittest.TestCase):
         post(first + "Brief ID: malformed\n")
         post(first, tool_response={"stdout": first, "exit_code": 1})
         post(first, tool_input={"command": "cat inbox.md"})
-        self.assertEqual(before, self.tree())
+        after = self.tree()
+        self.assertIn(b"multiple_receipts", after.pop("tools/quote-skips.tsv"))
+        self.assertEqual(before, after)
         self.assertEqual(1, self.review("--project", "my-app")["grounding"]["missing"])
         post(first)
         post(first)
@@ -1246,7 +1294,9 @@ class JournalTest(unittest.TestCase):
         saved = log.rename(log.with_name("elsewhere.jsonl"))
         log.symlink_to(saved)
         post()
-        self.assertEqual(before, self.tree())
+        after = self.tree()
+        self.assertIn(b"transcript_unavailable", after.pop("tools/quote-skips.tsv"))
+        self.assertEqual(before, after)
         log.unlink()
         saved.rename(log)
         post()
@@ -1289,6 +1339,7 @@ class JournalTest(unittest.TestCase):
         append(start({**event, "timestamp": 1233}), start({**event, "toolResult": {"textResultForLlm": "other output"}}))
         self.assertEqual(0, post().returncode)
         self.assertNotIn("Grounding:", self.inbox.read_text(encoding="utf-8"))
+        self.assertEqual(["incomplete_log"], list(self.review("--project", "my-app")["grounding_skips"].values()))
         logged = {**event, "toolResult": {**event["toolResult"], "sessionLog": receipt, "toolTelemetry": {}}}
         timer = threading.Timer(0.25, append, args=(complete("actual result"), start(logged)))
         timer.start()

@@ -59,7 +59,7 @@ Evidence: the command, run, file or source that shows it, with commands and outp
 BRIEF
 ```
 
-- Run exactly **one `add` per shell tool call**. Keep the receipt and check its result before submitting the next brief. The hook rejects a result with multiple receipts. If `review` lists a missing result, check the original evidence and hook configuration. Never repeat a successful write to trigger the hook.
+- Run exactly **one `add` per shell tool call**. Keep the receipt and run `python3 "$J" review --project NAME --receipt ID` in a separate call before submitting another brief. Use the original project and Brief ID. Inspect the reason and the original evidence if the check is missing. The hook skips multiple receipts. Never repeat a successful write to trigger the hook.
 - `--project` is the short name of the repository or folder you work in, without its owner, also for a finding that applies everywhere: the import decides what becomes a note for all projects. Use "All projects" only for a finding that comes from no project.
 - `--author` is the product you run in, as one capitalised word, such as Claude, Codex, Copilot or Cursor, or Owner when the owner dictates the brief. It is never the name of a model. `--model` is optional: the model you run on, as your client names it, only when you know it for certain; never guess it. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
 - Search first. If a note already says it, record a brief only when you extend, correct or contradict it, and name its ID.

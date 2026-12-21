@@ -130,7 +130,7 @@ The [Codex](https://developers.openai.com/codex/hooks/) and [Claude Code](https:
 
 When updating an earlier test build, follow [Update it](skills/journal/SETUP.md#update-it) to remove the journal's old startup command. The updated tool silently accepts that command while older configurations still reference it.
 
-Run **one `add` per shell tool call**. When one result contains two receipts, the hook skips both. Check the original IDs before retrying a write. A missing check alone is no reason to submit the brief again.
+Run **one `add` per shell tool call**. Check `journal.py review --project NAME --receipt ID` before writing the next brief. The report distinguishes multiple receipts, an unavailable transcript, an incomplete log and no usable output. The reason is `unknown` when the hook left no diagnostic. A skipped comparison counts as missing. Zero matches means the hook checked actual output. Never resubmit a saved brief just to retry the check.
 
 | Client | File |
 | --- | --- |

@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- The quote check now distinguishes a missing comparison from zero matches. `review` reports recent skip reasons, including multiple receipts in one shell result.
 - Simultaneous prompt hooks retry a busy cache lock briefly so that a short write by another session no longer causes repeated suggestions.
 - The update guide explains how to finish an update after `npx` replaces the skill. Setup restores the vault path in the skill and both procedures, refreshes the client profiles and checks the version of the script in the vault.
 - The manual briefing now gives the newest verified project entry room before global rules fill the character budget. On the same date, higher entry numbers come first.
