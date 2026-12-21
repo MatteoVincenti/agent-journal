@@ -152,13 +152,15 @@ The post-tool and stop hooks read the current session transcript locally. When C
 
 You can ask in any language. The prompt hook matches known words locally. A new translation can miss the first time. For example, an Italian question such as “Come elimino un ramo?” may miss an English note titled “Delete a local branch”.
 
-For a non-trivial task the agent already searches in English. When that search recovers a useful match, the agent can include up to two generic equivalents and the language of the question in its usual `read` call.
+For a non-trivial task the agent already searches in English. When that search recovers a useful match, the agent can suggest translations in its usual `read` call. It can open several notes together.
 
 ```bash
-python3 "/path/to/your/journal/tools/journal.py" read JRN-34 --language it --suggest 'elimino=delete' --suggest 'ramo=branch'
+python3 "/path/to/your/journal/tools/journal.py" read JRN-34 JRN-35 --language it --suggest 'elimino=delete' --suggest 'ramo=branch'
 ```
 
-The agent already sees the question and supplies its two- or three-letter language code when it can identify the language. It omits `--language` when unsure. Run `journal.py synonyms` to see what the keeper receives.
+The journal checks up to two suggestions per call. It considers only the entries and rules opened by that call that the hook could suggest. Each English term must appear in a title, keyword or tool name. The two terms can come from different notes. A failed read or a request for a specific section queues nothing.
+
+The agent supplies the question's two- or three-letter language code when it can identify the language. It omits `--language` when unsure. Run `journal.py synonyms` to see what the keeper receives.
 
 ```text
 it:elimino=delete
