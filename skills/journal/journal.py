@@ -33,6 +33,7 @@ VERSION = "1.2.0-rc.1"  # The release that this file belongs to: each journal ke
 VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents[1]).resolve()
 WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
+DECISIONS = VAULT / "raw" / "decisions"
 USAGE = VAULT / "tools" / "usage.tsv"
 QUOTE_SKIPS = VAULT / "tools" / "quote-skips.tsv"
 SYNONYMS = VAULT / "synonyms.md"  # optional: "- package manager: npm, pnpm, yarn", one group per line
@@ -1026,11 +1027,16 @@ def add(args):
 
 def claim(args):
     now = dt.datetime.now(dt.timezone.utc)
-    free = (path for path in iter(lambda: INBOX / f"importing-{now:%Y%m%dT%H%MZ}-{random.randrange(10**6):06d}.md", None) if not path.exists())
+    free = (path for path in iter(lambda: INBOX / f"importing-{now:%Y%m%dT%H%MZ}-{random.randrange(10**6):06d}.md", None)
+            if not path.exists() and not decision_file(path).exists() and not archive_file(path).exists())
     claimed = []
     with locked():
         restore_briefs()
-        for path in sorted(INBOX.glob("importing-*.md")):
+        opened = sorted(INBOX.glob("importing-*.md"))
+        for path in opened:
+            if decision_file(path).exists():
+                die(f"Interrupted archive. Check decisions {path.name}, then run archive {path.name} --resume.")
+        for path in opened:
             with contextlib.suppress(ValueError, FileNotFoundError):
                 started = dt.datetime.strptime(path.name.split("-")[1], "%Y%m%dT%H%MZ").replace(tzinfo=dt.timezone.utc)
                 if now - started > dt.timedelta(hours=STALE_IMPORT_HOURS):
@@ -1050,19 +1056,143 @@ def claim(args):
     print("\n".join(f"claimed {path}" for path in claimed) or f"Nothing to claim: {count} briefs, oldest {oldest:.0f} h. An import is due at {CLAIM_COUNT} briefs or {CLAIM_HOURS} h; --force claims them now.")
 
 
+def archive_file(batch):
+    return inside(ARCHIVE / batch.name.replace("importing-", "briefs-", 1))
+
+
+def decision_file(batch):
+    return inside(DECISIONS / re.sub(r"^(?:importing|briefs)-", "decisions-", batch.name))
+
+
+def original(pair):
+    header, body = pair
+    return (header[0] + body).strip()
+
+
+def decision_template(pairs):
+    return [dict(position=n, id=receipt_id(body), action="unknown", entries=[], reason="")
+            for n, (_, body) in enumerate(pairs, 1)]
+
+
+def validate_decisions(rows, pairs, *, recorded=False):
+    """Keep the original positions after a confirmed purge removes part of a mixed batch."""
+    if not isinstance(rows, list) or len(rows) != len(pairs) or not pairs:
+        raise ValueError("Expected one decision per brief, in order.")
+    previous = 0
+    for row, expected in zip(rows, decision_template(pairs)):
+        if not isinstance(row, dict) or row.keys() != expected.keys():
+            raise ValueError("Use the fields from decisions --json.")
+        pos, action, entries, reason = (row[k] for k in ("position", "action", "entries", "reason"))
+        if (type(pos) is not int or pos <= previous or (not recorded and pos != expected["position"])
+                or row["id"] != expected["id"] or row["id"] == ""):
+            raise ValueError(f"Check the position and receipt at row {expected['position']}.")
+        previous = pos
+        if action not in ("new", "group", "update", "drop", "defer"):
+            raise ValueError(f"Unknown decision at position {pos}.")
+        if (not isinstance(reason, str) or not reason.strip() or len(reason) > 400
+                or len(reason.splitlines()) != 1 or not reason.isprintable() or SECRETS.search(reason)):
+            raise ValueError(f"Give a short, single-line reason without credentials at position {pos}.")
+        if (not isinstance(entries, list) or bool(entries) != (action in ("new", "group", "update"))
+                or not all(isinstance(k, str) and re.fullmatch(r"JRN-[0-9]+", k) for k in entries)
+                or len(set(entries)) != len(entries)):
+            raise ValueError(f"Check the related entry IDs at position {pos}.")
+
+
+def validate_targets(rows, pairs):
+    known = {short(p.stem) for p in (WIKI / "entries").glob("JRN-*.md")}
+    sources = {}
+    for row, pair in zip(rows, pairs):
+        for key in row["entries"]:
+            raw = inside(RAW / f"{key}.md")
+            if key not in known or not raw.is_file():
+                raise ValueError(f"Missing destination {key}.")
+            if row["action"] in ("new", "group"):
+                if key not in sources:
+                    sources[key] = [original(b) for b in split_briefs(load(raw))[1]]
+                if original(pair) not in sources[key] or (len(sources[key]) > 1) != (row["action"] == "group"):
+                    raise ValueError(f"Check the original copy and grouping in {key}.")
+
+
+def decision_text(rows, pairs):
+    lines = ["# Import decisions", ""]
+    for row, pair in zip(rows, pairs):
+        digest = hashlib.sha256(original(pair).encode("utf-8", "surrogateescape")).hexdigest()
+        lines.append("- " + json.dumps(dict(row, source=digest), ensure_ascii=False))
+    return "\n".join(lines) + "\n"
+
+
+def saved_decisions(text, pairs):
+    rows = [json.loads(line[2:]) for line in text.splitlines() if line.startswith("- ")]
+    for row in rows:
+        if isinstance(row, dict):
+            row.pop("source", None)
+    validate_decisions(rows, pairs, recorded=True)
+    if decision_text(rows, pairs) != text:
+        raise ValueError("The decisions or original briefs changed.")
+    return rows
+
+
+def decisions(args):
+    name = Path(args.file).name
+    claimed = name.startswith("importing-")
+    batch = inside((INBOX if claimed else ARCHIVE) / name)
+    if not name.startswith(("importing-", "briefs-")) or not name.endswith(".md") or not batch.is_file():
+        die("Name a claimed or archived batch.")
+    with locked(read_only=True):
+        pairs = split_briefs(load(batch))[1]
+        path = decision_file(batch)
+        try:
+            rows = saved_decisions(load(path), pairs) if path.exists() else decision_template(pairs)
+        except ValueError as error:
+            die(f"Invalid decisions: {error}")
+    if args.json:
+        print(hide(json.dumps(rows, ensure_ascii=False)))
+    else:
+        for row in rows:
+            print(hide(f"{row['position']}. {row['action']} {', '.join(row['entries'])} {row['reason']}".rstrip()))
+
+
 def archive(args):
     """Keep the briefs of a finished import in raw/, also those that only updated a note or were dropped."""
     source = INBOX / Path(args.file).name
-    target = ARCHIVE / source.name.replace("importing-", "briefs-", 1)
+    target = archive_file(source)
+    supplied = sys.stdin.read() if args.decisions else None
     with locked():
-        if not source.name.startswith("importing-") or not source.is_file():
+        if not source.name.startswith("importing-") or not source.name.endswith(".md") or not inside(source).is_file():
             die(f"Refused: {source.name} is not a claimed file of the inbox.")
-        if SECRETS.search(load(source)):
+        text = load(source)
+        if SECRETS.search(text):
             die(f"Refused: {source.name} holds text that looks like a credential. Remove the value from the file, then repeat.", 3)
-        inside(ARCHIVE).mkdir(parents=True, exist_ok=True)
+        record = decision_file(target)
         if target.exists():
             die(f"Refused: {target.name} exists.")
-        os.rename(inside(source), inside(target))
+        if supplied is not None or args.resume:
+            pairs = split_briefs(text)[1]
+            try:
+                rows = saved_decisions(load(record), pairs) if args.resume else json.loads(supplied)
+                validate_decisions(rows, pairs)
+                validate_targets(rows, pairs)
+            except ValueError as error:
+                die(f"Refused: {error}")
+            report = decision_text(rows, pairs)
+            if record.exists() and load(record) != report:
+                die("A different decision record exists. Check the interrupted import.")
+            inside(DECISIONS).mkdir(parents=True, exist_ok=True)
+            if not record.exists():
+                write(record, report)
+            deferred = collections.Counter(original(pair) for row, pair in zip(rows, pairs) if row["action"] == "defer")
+            if deferred:
+                inbox = inside(INBOX / "inbox.md")
+                if inbox.exists():
+                    deferred.subtract(original(pair) for pair in split_briefs(load(inbox))[1])
+                for brief in deferred.elements():
+                    append(inbox, "\n" + brief + "\n")
+        elif record.exists():
+            die("Resume this import with --resume.")
+        inside(ARCHIVE).mkdir(parents=True, exist_ok=True)
+        os.rename(source, target)
+    if supplied is None and not args.resume:
+        print("No keeper decisions supplied. Outcomes remain unknown.")
     print(f"Archived. Link it in the line of wiki/log.md: [[{target.stem}]]")
 
 
@@ -1442,6 +1572,12 @@ def inspect(args):
                     issue = source_problem(notes.get(target))
                     if issue and (issue == "missing-source" or "(Retired" not in title):
                         found.append((issue, f"{rule} cites {cut(target, 80)}"))
+    for path in DECISIONS.glob("decisions-*.md"):
+        batch = ARCHIVE / path.name.replace("decisions-", "briefs-", 1)
+        try:
+            saved_decisions(load(path), split_briefs(load(batch))[1])
+        except (ValueError, FileNotFoundError):
+            found.append(("bad-decisions", path.name))
     for path in [*VAULT.glob("wiki/**/*.md"), *VAULT.glob("raw/**/*.md"), *INBOX.glob("*.md")]:
         text = load(path)
         if SECRETS.search(text):
@@ -1625,6 +1761,15 @@ def purge_plan(project, keep, drop):
         others = "".join(m[0] + body for m, body in briefs if not belongs(m, project))
         removed += [m[0][3:] for m, _ in briefs if belongs(m, project)]
         state[path] = head + others if others or not briefs else None
+        record = decision_file(path)
+        if record in old:
+            try:
+                rows = saved_decisions(old[record], briefs)
+            except ValueError:
+                blockers.append(f"Check {record.name} before purging.")
+                continue
+            kept_rows = [row for row, (m, _) in zip(rows, briefs) if not belongs(m, project)]
+            state[record] = decision_text(kept_rows, split_briefs(head + others)[1]) if kept_rows else None
     emptied = {path.stem for path, text in state.items() if text is None and path.parent == ARCHIVE}
     dead = re.compile(r"\[\[(?:[^\]|#]*/)?(?:" + "|".join(map(re.escape, sorted(gone_names | emptied))) + r")(?:\.md)?(?:[#|][^\]]*)?\]\]")
     rows = lambda text: "".join(line + "\n" for line in text.split("\n") if not dead.search(line))[:-1]
@@ -2589,6 +2734,12 @@ def main():
     sub.add_argument("--force", action="store_true", help="claim even below the threshold")
     sub = command("archive", archive, "move a claimed file to raw/briefs when its import is complete")
     sub.add_argument("file")
+    mode = sub.add_mutually_exclusive_group()
+    mode.add_argument("--decisions", action="store_true", help="read one JSON array of keeper decisions from stdin")
+    mode.add_argument("--resume", action="store_true", help="finish an interrupted archive using the saved decisions")
+    sub = command("decisions", decisions, "show decisions for an archived batch or prepare a claimed batch")
+    sub.add_argument("file")
+    sub.add_argument("--json", action="store_true")
     sub = command("new", new, "create an entry from JSON on stdin, with links, hubs and index")
     sub.add_argument("--create-hubs", action="store_true")
     sub = command("links", links_command, "show, or with --write repair, links, diagrams and index")

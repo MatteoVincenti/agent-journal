@@ -24,6 +24,7 @@ Characters `\ / : # ^ [ ] |` are replaced with ` - ` in a filename. Repeated spa
 | --- | --- | --- |
 | Raw entry | `raw/entries/` | `JRN-<number>.md` |
 | Briefs of a finished import | `raw/briefs/` | `briefs-<timestamp>-<random>.md` |
+| Keeper decisions | `raw/decisions/` | `decisions-<timestamp>-<random>.md` |
 | Wiki entry | `wiki/entries/` | `JRN-<number> <title>.md` |
 | Wiki guideline | `wiki/guidelines/` | `Guideline — <title>.md` |
 | Domain hub | `wiki/domains/` | `Domain — <name>.md` |
@@ -259,6 +260,10 @@ Suggestions are separate from briefs, never trigger an import and carry no evide
 - `searches` reports calls and empty results for `find` and `retry` across the vault. The anonymous log cannot identify which calls belong to the same project or session.
 
 **Ingest.** `claim` renames the inbox to `inbox/importing-<timestamp>-<random>.md` when it holds at least 40 briefs or the oldest is at least 72 hours old (the environment variables `JOURNAL_IMPORT_BRIEFS` and `JOURNAL_IMPORT_HOURS` change these numbers), and takes over an import that stopped more than one hour ago. The keeper imports the claimed file: `new` creates an entry with its number, raw note, links, hubs and index row. `archive` then moves the claimed file to `raw/briefs/`, which keeps the original of every brief, also of one that only updated a note. The keeper does not edit a guideline or the body of a Consolidated entry.
+
+Use `decisions <claimed file> --json` to prepare an ordered JSON array and `archive <claimed file> --decisions` to validate it on standard input. Each row has a one-based `position`, original `id` (null for legacy briefs), `action`, `entries` and a short `reason`. Use `new`, `group` or `update` with destination IDs, or `drop` and `defer` with an empty list. The tool checks original copies for new and grouped entries and returns deferred briefs to the inbox.
+
+Each Markdown decision record keeps the rows and a digest of each original brief. `decisions <archive> [--json]` verifies the association and displays the decisions. Older archives and legacy calls without `--decisions` have unknown outcomes. `check` reports invalid records. A confirmed purge removes the matching rows while retaining original positions for the other projects. A matching record on a still-open claim means that the archive was interrupted. Inspect the decisions and run `archive <claimed file> --resume` to finish without reprocessing entries or duplicating deferred briefs. A new claim waits until recovery finishes.
 
 **Promote.** An entry that holds in two or more projects lists them all in `projects`. `stats` prints them on a `PROMOTE:` line, and the owner decides whether each holds for all projects, for projects that use a given technology (`applies_when` names it), or only for the projects listed. Different choices in different projects on the same subject are separate entries, not a contradiction.
 
