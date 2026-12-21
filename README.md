@@ -89,6 +89,12 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 
 Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
 
+## Review rule changes
+
+Before editing a guideline for the first time, the curator preserves its existing approvals with `journal.py approvals "Guideline — Testing" --start`. Unchanged approved rules remain available. New or modified rules wait for your review. Existing Draft pages have no approval history to recover automatically.
+
+Run `journal.py approvals "Guideline — Testing"` to see the differences. To accept only the versions you reviewed, use their IDs and the printed code, for example `journal.py approvals "Guideline — Testing" --approve TST-1 TST-2 --confirm CODE`. If the page changed, review it again. Expired sources still suspend the rules that cite them.
+
 ## Review the evidence
 
 Run the journal's script from your project folder. Use the same path to `journal.py` as for `find`.

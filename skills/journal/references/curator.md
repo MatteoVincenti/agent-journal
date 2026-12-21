@@ -32,7 +32,7 @@ Settle each one in this run, however few entries wait and whether or not the ent
   - **The cause is unclear**: put both under Open points, leave both entries Current, and ask the owner with an `OWNER:` line.
 - A decision of the owner is one whose text says that the owner decided it, whatever its author field says. Between two of them on the same subject the later one holds: narrow or change the older rule to match it, and keep what the later one does not touch.
 - When the entry qualifies (see below), write the rest of what it teaches into this domain's rules in the same run, cite it in Sources and consolidate it. When it does not qualify, name it in Evidence as plain `JRN-<n>`, without a link: `check` refuses an entry that a guideline links and that stays Current.
-- Add a History line and increase `version` by 1. A changed rule sets an Approved guideline back to Draft (see "Review and status").
+- Add a History line and increase `version` by 1. Follow the same per-rule review procedure for contradictions, including runs below the consolidation threshold.
 
 ## Which entries qualify
 
@@ -44,7 +44,7 @@ Settle each one in this run, however few entries wait and whether or not the ent
 
 ## Steps
 
-1. Find the domain's guideline pages in `wiki/guidelines/` whose status is not Superseded, and read their Rules, Open points and History.
+1. Find the domain's guideline pages in `wiki/guidelines/` whose status is not Superseded, and read their Rules, Open points and History. Before the first edit to any legacy page, run `python3 "$J" approvals "Guideline — <title>" --start`. This preserves existing Approved versions and leaves legacy drafts unapproved. Reload the page before editing. Skip this step on a Per-rule page. For a new guideline, create it as Draft and run the same command after writing its first rules.
 2. List the candidates by searching the frontmatter in `wiki/entries/` for the domain and for status Current. Open the ones that qualify: What to do and Evidence.
 3. Group them by subject and write one rule for each group, or a Pitfall when they only describe a mistake. When two claims conflict, settle them by their cause, as "Contradictions" says.
 4. Write the guideline. Rule ids continue the domain's numbering across its pages and are never reused. A withdrawn rule keeps its line as `### ID (Retired YYYY-MM-DD)` with the reason. Every rule has Do, Why, Check, Applies to and Sources, and each source is a wikilink. Evidence keeps what each absorbed entry proved, in a paragraph that starts with its id in bold. Add a History line and increase `version` by 1.
@@ -58,12 +58,12 @@ In every run review the whole guideline, not only what you added.
 - Run `python3 "$J" review --json` and inspect `suspended_rules` for your domain and `recheck` for its cited entries. Supply `--tool "NAME=VERSION"` when you already know the version. Read the original evidence and any related entry the keeper named. A quote match cannot renew a deadline, confirm an application or raise confidence.
 - If an active rule cites an expired source, keep the rule suspended while the evidence is insufficient. Record the unresolved check in Open points. If a version change demonstrably breaks the advice, narrow the conditions, correct the rule or retire it.
 - When fresh qualifying evidence replaces the last citation of a Consolidated entry, retire the original rule with its Sources line intact. Give the replacement a new ID and cite the current evidence. This preserves the link that `check` requires without using expired advice. Record the reason in History, preserve the original entries and their deadlines and follow the normal Draft and approval process.
-- Run `review --json` again after changes and report which requested rules still need evidence. Only a valid set of sources and an Approved guideline can return a rule to the briefing.
+- Run `review --json` again after changes and report which requested rules still need evidence. Each rule needs its own approval and valid sources to return to the briefing.
 - Keep a rule only when its evidence supports it, it is useful beyond the task where it came up, and it is specific enough to act on. Rewrite a vague rule from its entries, merge rules that say the same thing, and retire one that is too narrow, outdated or wrong.
 - A rule states one action. Keep its Do under about 600 characters and move detail to Evidence: an agent reads the rule alone.
 - "Applies to" names the tool, version, operating system or kind of project when the rule is narrower than the guideline's scope.
 - A page over about 100,000 characters is due for a split by tool or kind of project, in a run of its own, with ids, evidence and sources unchanged. Then run `consolidate` with the moved entries and the new page: it moves each one whose old page no longer cites it. `check` reports a `moved-rule` until you do.
-- Leave the status Draft. Only the owner changes it to Approved. When you change a rule of an Approved guideline, set the guideline back to Draft and say which rule changed. Reverse or retire a rule only on evidence that outweighs its own.
+- Preserve `status: Per-rule` and the entire `## Approved versions` section, including during splits. Exclude that section from the page size estimate. Run `python3 "$J" approvals "Guideline — <title>"` after your last edit and report the changed and new IDs. Only the owner may approve a version. Never run `--approve` or copy changed text into the saved versions. Reverse or retire a rule only on evidence that outweighs its own.
 - Never reverse a decision of the owner on other evidence. Only a later decision of the owner changes it (see Contradictions).
 
 ## Rules
