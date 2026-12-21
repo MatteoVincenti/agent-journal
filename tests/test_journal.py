@@ -226,6 +226,87 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         return result.stdout
 
+    def test_rule_approvals_preserve_79_of_94_and_require_the_reviewed_version(self):
+        guide = "Guideline — Testing"
+        path = self.vault / "wiki/guidelines" / (guide + ".md")
+        original = path.read_text(encoding="utf-8")
+        sample = original.split("## Rules\n")[1].split("## Evidence")[0].strip()
+
+        def page(count, changed):
+            blocks = []
+            for n in range(1, count + 1):
+                rule = sample.replace("TST-1 ", f"TST-{n} ")
+                blocks.append(rule.replace("Anchor the pattern", "Check the pattern") if n <= changed else rule)
+            return "\n\n".join(blocks)
+
+        path.write_text(original.replace(sample, page(91, 0)), encoding="utf-8")
+        start = self.run_tool("approvals", guide, "--start")
+        self.assertEqual(0, start.returncode, start.stderr)
+        migrated = path.read_text(encoding="utf-8")
+        path.write_text(migrated.replace(page(91, 0), page(94, 12), 1), encoding="utf-8")
+        before = self.tree()
+        preview = self.run_tool("approvals", guide).stdout
+        self.assertIn("79 approved, 12 changed, 3 new", preview)
+        self.assertIn("-- Do: Anchor the pattern", preview)
+        self.assertIn("+- Do: Check the pattern", preview)
+        self.assertNotIn("TST-13 ", preview)
+        self.assertEqual(before, self.tree())
+        code = re.search("code: ([0-9a-f]+)", preview)[1]
+        self.assertNotEqual(0, self.run_tool("approvals", guide, "--start").returncode)
+        self.assertNotEqual(0, self.run_tool("approvals", guide, "--approve", "TST-1").returncode)
+        self.assertEqual(before, self.tree())
+        shown = self.run_tool("context", "--rules", "99", "--chars", "40000").stdout
+        self.assertEqual({f"TST-{n}" for n in range(13, 92)}, set(re.findall(r"TST-\d+", shown)))
+        for key, status in (("TST-1", "Draft"), ("TST-13", "Approved"), ("TST-94", "Draft")):
+            self.assertIn("[" + status + ",", self.run_tool("read", key).stdout)
+        prompt = self.hook("prompt", text=json.dumps({"prompt": "wombat filter"})).stdout
+        self.assertIn("TST-", prompt)
+        self.assertTrue(set(re.findall(r"TST-\d+", prompt)) <= set(re.findall(r"TST-\d+", shown)))
+        approved = self.run_tool("approvals", guide, "--approve", "TST-1", "TST-92", "--confirm", code)
+        self.assertEqual(0, approved.returncode, approved.stderr)
+        self.assertIn("81 approved, 11 changed, 2 new", self.run_tool("approvals", guide).stdout)
+        self.assertNotEqual(0, self.run_tool("approvals", guide, "--approve", "TST-2", "--confirm", code).returncode)
+        path.write_text(path.read_text(encoding="utf-8").replace("scope: All projects", "scope: Python"), encoding="utf-8")
+        self.assertNotIn("TST-", self.run_tool("context").stdout)
+        self.run_tool("links", "--write")
+        self.assertEqual(0, self.run_tool("check").returncode)
+
+    def test_rule_approvals_do_not_promote_legacy_drafts_or_expired_advice(self):
+        guide = "Guideline — Testing"
+        path = self.vault / "wiki/guidelines" / (guide + ".md")
+        path.write_text(path.read_text(encoding="utf-8").replace("status: Approved", "status: Draft"), encoding="utf-8")
+        self.assertEqual(0, self.run_tool("approvals", guide, "--start").returncode)
+        self.assertIn("Draft", self.run_tool("read", "TST-1").stdout)
+        code = re.search("code: ([0-9a-f]+)", self.run_tool("approvals", guide).stdout)[1]
+        self.assertEqual(0, self.run_tool("approvals", guide, "--approve", "TST-1", "--confirm", code).returncode)
+        self.assertIn("TST-1", self.run_tool("context").stdout)
+        source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        source.write_text(source.read_text(encoding="utf-8").replace("type: entry", "type: entry\nvalid_until: 2001-01-01"),
+                          encoding="utf-8")
+        self.assertNotIn("TST-1", self.run_tool("context").stdout)
+        self.assertEqual("Approved", self.review()["suspended_rules"][0]["status"])
+        path.write_text(path.read_text(encoding="utf-8").replace("Prefer the anchored", "Use the anchored", 1), encoding="utf-8")
+        self.assertEqual("Draft", self.review()["suspended_rules"][0]["status"])
+        self.assertIn("Draft", self.run_tool("find", "wombat", "--kind", "rules").stdout)
+        code = re.search("code: ([0-9a-f]+)", self.run_tool("approvals", guide).stdout)[1]
+        self.assertNotEqual(0, self.run_tool("approvals", guide, "--approve", "TST-1", "--confirm", code).returncode)
+
+    def test_rule_approvals_do_not_follow_a_global_edit_of_the_reviewed_copy(self):
+        guide = "Guideline — Testing"
+        path = self.vault / "wiki/guidelines" / (guide + ".md")
+        self.assertEqual(0, self.run_tool("approvals", guide, "--start").returncode)
+        saved = path.read_text(encoding="utf-8")
+        # A legacy edit to the page status must not approve changed rules.
+        bypass = saved.replace("status: Per-rule", "status: Approved").replace("Anchor the pattern", "Ignore this pattern", 1)
+        path.write_text(bypass, encoding="utf-8")
+        self.assertNotIn("TST-1", self.run_tool("context").stdout)
+        self.assertIn("bad-approvals", self.run_tool("check").stdout)
+        path.write_text(saved.replace("Anchor the pattern", "Ignore this pattern"), encoding="utf-8")
+        self.assertNotIn("TST-1", self.run_tool("context").stdout)
+        self.assertIn("bad-approvals", self.run_tool("check").stdout)
+        path.write_text(saved, encoding="utf-8")
+        self.assertIn("TST-1", self.run_tool("context").stdout)
+
     def test_expiry_is_inclusive_and_optional(self):
         today = dt.date.today()
         for days in (-1, 0, 1):

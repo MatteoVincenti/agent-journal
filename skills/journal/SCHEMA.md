@@ -96,7 +96,7 @@ applies_when: "Rewriting commits in a shared worktree."
 ---
 ```
 
-`kind` is `Policy`, `Guideline`, `Playbook`, or `Reference`. `status` is `Draft`, `Approved`, or `Superseded`.
+`kind` is `Policy`, `Guideline`, `Playbook`, or `Reference`. `status` is `Draft`, `Approved`, `Per-rule`, or `Superseded`.
 
 A hub has `type` of `domain`, `topic`, or `project`, plus `title` and `summary`. A project hub can also have these lists: `repos` (each `owner/name` the repository has had), `repo_ids` (the stable GitHub numbers, which survive a rename, a transfer and a change of visibility) and `aliases` (other names, such as the local folder). They tell the tool which project a session works in.
 
@@ -169,6 +169,8 @@ What to do is the rule, the solution, or the command, and when it applies. A rea
 ## Diagram
 ```
 
+Pages with `status: Per-rule` also have a tool-managed `## Approved versions` section. Each quoted block holds the last approved ID, title, page scope and rule body, including conditions and sources. Maintain the live text under `## Rules` only. A changed scope requires review of all affected rules. A change to history, links or another rule does not. Each block ends with a checksum to detect accidental edits to the saved copy. Restore damaged copies from the owner's last review. The checksum cannot authenticate an editor.
+
 A rule keeps a stable id (`GIT-01`). Do not renumber and do not reuse an id. A withdrawn rule stays in the list with `(Retired YYYY-MM-DD)` after its title.
 
 ```
@@ -222,7 +224,9 @@ A domain can have several guideline pages. Continue its rule numbering across th
 - **tools** and **checked** give the tool versions tested and the date of the last successful verification. Omit unknown values.
 - **valid_until** gives the last day the evidence applies, if known. Never assign a default lifetime.
 
-A guideline's properties are the ones in its frontmatter above. The curator writes `Draft`; only the owner sets `Approved`.
+Before editing a legacy guideline, run `approvals "Guideline — <title>" --start` once. It preserves all active versions on an Approved page and none on a Draft page. An existing Draft page has no reliable record of earlier approvals. New pages start as Draft. Superseded pages remain inactive. Run `links --write` after changing the page status.
+
+Run `approvals "Guideline — <title>"` for the pending differences. With the owner's explicit selection, `approvals "Guideline — <title>" --approve TST-1 TST-2 --confirm CODE` records only the reviewed versions. The code covers the whole page. A changed page, unknown ID or ineligible source stops the write. A rule stays out of automatic suggestions while a source is invalid or expired, even after approval.
 
 ## Operations
 

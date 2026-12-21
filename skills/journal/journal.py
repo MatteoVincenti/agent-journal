@@ -10,6 +10,7 @@ import argparse
 import collections
 import contextlib
 import datetime as dt
+import difflib
 import errno
 import fcntl
 import hashlib
@@ -181,10 +182,12 @@ class Note:
     def __init__(self, path, text):
         self.path, self.text, self.name = path, text, path.stem
         self.kind = path.parent.name
-        self.props = properties(text)
+        self.refresh(text)
 
     def refresh(self, text):
         self.text, self.props = text, properties(text)
+        self.versions = None
+        self.bad_approvals = False
 
 
 def load_wiki():
@@ -358,6 +361,116 @@ def rules(note):
         yield match[1], match[2].strip(), match[3].strip()
 
 
+GUIDE_STATES = ("Approved", "Draft", "Per-rule")
+APPROVALS = "Approved versions"
+
+
+def rule_version(guide, key, title, body):
+    return f"### {key} {title}\nScope: {guide.props.get('scope', '')}\n{body}"
+
+
+def version_code(text):
+    return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:16]
+
+
+def approved_versions(guide):
+    """Keep the last owner-reviewed text as Markdown quotes, outside the live Rules section."""
+    if guide.versions is None:
+        saved = [body for heading, body in blocks(guide.text) if heading == APPROVALS]
+        versions = {}
+        guide.bad_approvals = len(saved) != 1
+        seen = set()
+        for block in saved[0].split("\n\n") if len(saved) == 1 and saved[0] else ():
+            lines = block.split("\n")
+            match = re.fullmatch(r"> ### ([A-Z]+-\d+) .+", lines[0])
+            if not match:
+                guide.bad_approvals = True
+                continue
+            key = match[1]
+            version = "\n".join(line[2:] for line in lines[:-1])
+            if (key in seen or any(not line.startswith("> ") for line in lines)
+                    or lines[-1] != "> Reviewed: " + version_code(version)):
+                guide.bad_approvals = True
+                versions.pop(key, None)
+            else:
+                versions[key] = version
+            seen.add(key)
+        guide.versions = versions
+    return guide.versions
+
+
+def rule_status(guide, key, title, body):
+    status = guide.props.get("status")
+    if status != "Per-rule" and not (status == "Approved" and "\n## Approved versions\n" in guide.text):
+        return status
+    saved = approved_versions(guide).get(key)
+    return "Approved" if saved == rule_version(guide, key, title, body) else "Draft"
+
+
+def with_versions(text, versions):
+    quoted = "\n\n".join("> " + version.replace("\n", "\n> ") + "\n> Reviewed: " + version_code(version)
+                         for version in versions.values())
+    return replace_section(text, APPROVALS, quoted)
+
+
+def approvals(args):
+    """Freeze a legacy page before editing, or review and approve selected versions."""
+    if bool(args.approve) != bool(args.confirm):
+        die("Use --approve with the confirmation code from the reviewed diff.")
+    with locked(read_only=not (args.start or args.approve)):
+        notes = load_wiki()
+        guide = notes.get(args.guide)
+        if not guide or guide.kind != "guidelines" or guide.props.get("status") not in GUIDE_STATES:
+            die("Name an active guideline without its .md extension.")
+        current, seen = {}, set()
+        for key, title, body in rules(guide):
+            if key in seen:
+                die(f"Duplicate rule: {key}")
+            seen.add(key)
+            if "(Retired" not in title:
+                current[key] = rule_version(guide, key, title, body)
+        if args.start:
+            if guide.props["status"] == "Per-rule" or APPROVALS in sections(guide.text):
+                die("Already tracking approvals. Never replace the reviewed versions.")
+            saved = current if guide.props["status"] == "Approved" else {}
+            head, body = split_note(guide.text)
+            head, count = re.subn(r"^status:.*$", "status: Per-rule", head, flags=re.M)
+            if count != 1:
+                die("Expected one guideline status.")
+            write(guide.path, with_versions(head + body, saved))
+            print(f"Tracking {len(saved)} previously approved rules. Run links --write after editing.")
+            return
+        saved = approved_versions(guide)
+        if guide.props["status"] != "Per-rule":
+            die("Run approvals with --start before editing a legacy page.")
+        if guide.bad_approvals:
+            die("Restore the damaged Approved versions section from the last reviewed copy.")
+        pending = {key: value for key, value in current.items() if saved.get(key) != value}
+        code = version_code(guide.name + "\n" + guide.text)
+        if args.approve:
+            if args.confirm != code:
+                die("The page changed. Review the diff again.")
+            today = dt.date.today().isoformat()
+            eligible = {key for key, _, body, sources in eligible_rules(guide, notes)
+                        if all(re.search(rf"^- {part}: \S", body, re.M) for part in ("Do", "Why", "Check"))
+                        and not any(expiry_issue(source, today) for source in sources)}
+            for key in args.approve:
+                if key not in pending or key not in eligible:
+                    die(f"Refused: {key} is not pending with valid sources.")
+            saved.update((key, pending[key]) for key in args.approve)
+            write(guide.path, with_versions(guide.text, saved))
+            print("Approved: " + ", ".join(args.approve))
+            return
+        changed = len(saved.keys() & pending.keys())
+        print(f"{len(current) - len(pending)} approved, {changed} changed, {len(pending) - changed} new.")
+        for key, version in pending.items():
+            diff = difflib.unified_diff(saved.get(key, "").splitlines(), version.splitlines(),
+                                        f"{key} approved", f"{key} draft", lineterm="")
+            print(hide("\n".join(diff)))
+        if pending:
+            print(f"Owner confirmation code: {code}")
+
+
 def source_names(body):
     """Only links on a Sources line count. Keep the whole filename, including the title."""
     lines = "\n".join(re.findall(r"^- Sources?:.*$", body, re.M))
@@ -425,13 +538,13 @@ def documents(notes, project, every_project, every_status, kind, domain):
         props = note.props
         if domain and str(props.get("domain", "")).casefold() != domain.casefold():
             continue
-        if note.kind == "guidelines" and kind != "entries" and props.get("status") in ("Approved", "Draft"):
+        if note.kind == "guidelines" and kind != "entries" and props.get("status") in GUIDE_STATES:
             for rule, title, body, sources in eligible_rules(note, notes):
                 cited = [source.props for source in sources]
                 keys = " ".join(f"{p.get('title')} {p.get('keywords')} {p.get('applies_when')}" for p in cited)
                 lines = dict(re.findall(r"^- ([A-Z][a-z ]+): (.*)$", body, re.M))
                 result.append(dict(
-                    id=rule, kind="rule", title=title, keys=keys, status=props["status"],
+                    id=rule, kind="rule", title=title, keys=keys, status=rule_status(note, rule, title, body),
                     subjects=[p.get("title", "") for p in cited] + [p.get("keywords", "") for p in cited],
                     claim=lines.get("Do", ""), when=rule_scope(props, lines), confidence="",
                     date=props.get("last_consolidated", ""), projects=[props.get("scope", "")],
@@ -812,9 +925,10 @@ def read(args):
         rule = key.upper()
         if rule in ruled and not args.section:
             note, title, body = ruled[rule]
+            status = rule_status(note, rule, title, body)
             warnings = "".join(f"Warning: {warning}\n" for warning in rule_warnings(body))
             body = re.sub(r"\[\[(JRN-\d+)[^\]]*\]\]", r"\1", body)
-            parts.append(f"{rule} {title} [{note.props.get('status')}, {note.name}]\n{warnings}{body}")
+            parts.append(f"{rule} {title} [{status}, {note.name}]\n{warnings}{body}")
             continue
         note = ruled[rule][0] if rule in ruled else entries.get(short(key.upper() if key.upper().startswith("JRN-") else key)) or notes.get(key)
         if note is None:
@@ -1311,6 +1425,12 @@ def inspect(args):
         found.append(("duplicate-rule", rule))
     for note in notes.values():
         if note.kind == "guidelines":
+            if note.props.get("status") == "Per-rule":
+                approved_versions(note)
+                if note.bad_approvals:
+                    found.append(("bad-approvals", note.name))
+            elif note.props.get("status") == "Approved" and APPROVALS in sections(note.text):
+                found.append(("bad-approvals", f"{note.name}: restore status Per-rule"))
             for rule, title, body in rules(note):
                 missing = [part for part in ("Do", "Why", "Check", "Source") if not re.search(rf"^- {part}s?:", body, re.M)]
                 if missing and "(Retired" not in title:
@@ -1636,8 +1756,10 @@ def context(args):
     ranked, recent = [], []
     needs_review = False
     for note in notes.values():
-        if note.kind == "guidelines" and note.props.get("status") == "Approved":
+        if note.kind == "guidelines" and note.props.get("status") in ("Approved", "Per-rule"):
             for rule, title, body, sources in eligible_rules(note, notes):
+                if rule_status(note, rule, title, body) != "Approved":
+                    continue
                 if any(expiry_issue(source, today) for source in sources):
                     needs_review = True
                     continue
@@ -2275,13 +2397,14 @@ def review_entries(notes, project, today, actual):
     suspended, recheck = [], []
     cited = set()
     for guide in notes.values():
-        if guide.kind != "guidelines" or guide.props.get("status") not in ("Approved", "Draft"):
+        if guide.kind != "guidelines" or guide.props.get("status") not in GUIDE_STATES:
             continue
-        for rule, _, _, sources in eligible_rules(guide, notes):
+        for rule, title, body, sources in eligible_rules(guide, notes):
             cited.update(source.name for source in sources)
             stale = [short(source.name) for source in sources if expiry_issue(source, today)]
             if stale:
-                suspended.append(dict(id=rule, domain=guide.props.get("domain") or "", status=guide.props["status"], sources=stale))
+                suspended.append(dict(id=rule, domain=guide.props.get("domain") or "",
+                                      status=rule_status(guide, rule, title, body), sources=stale))
     for note in notes.values():
         if note.kind != "entries" or not visible_entry(note, project):
             continue
@@ -2471,6 +2594,12 @@ def main():
     sub = command("links", links_command, "show, or with --write repair, links, diagrams and index")
     sub.add_argument("--write", action="store_true")
     sub.add_argument("--show", type=int, default=10)
+    sub = command("approvals", approvals, "review changes since the owner last approved each rule")
+    sub.add_argument("guide", help="guideline file name without .md")
+    mode = sub.add_mutually_exclusive_group()
+    mode.add_argument("--start", action="store_true", help="preserve the current approval status before editing a legacy page")
+    mode.add_argument("--approve", nargs="+", metavar="ID", help="accept only the selected rules after owner review")
+    sub.add_argument("--confirm", metavar="CODE", help="code from the reviewed diff")
     sub = command("consolidate", consolidate, "mark entries as absorbed by a guideline that cites them")
     sub.add_argument("ids", nargs="+")
     sub.add_argument("--into", required=True, help="guideline file name without .md")

@@ -98,6 +98,10 @@ The two agents follow [references/keeper.md](references/keeper.md) and [referenc
 
 No file here names a model: an agent uses the one that its client chooses. When the client lets you choose at launch, take a cheaper model that copies text exactly for the keeper, and one with sound judgement for the curator.
 
+## Review a rule change
+
+Run `python3 "$J" approvals "Guideline — <title>"` after the curator finishes. Show the owner the new rules and the differences for changed ones. Leave unchanged approvals in place. Only on the owner's explicit choice of IDs, run `python3 "$J" approvals "Guideline — <title>" --approve ID [ID ...] --confirm CODE` with the code from that review. If the code expires, show the new diff and ask again. Never infer approval from a successful import or a request to edit rules.
+
 ## Evolve a skill
 
 A skill is worth generating when Approved rules describe a procedure of several steps that sessions keep repeating, such as a release, a migration or a debugging routine. The curator proposes one with an `EVOLVE:` line; the owner can also ask for one. Draft rules, notes and Unverified claims are never a source.

@@ -334,7 +334,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 - When a session ends, or the stop hook asks, the agent follows "Close a session" of the skill: at most three briefs, recorded after the owner says yes.
 - In a brief, an `Applied:` line says whether a rule or note held. The keeper confirms what holds and sends what fails to the curator.
 - When the tool prints "Import due", it runs `claim` and launches the keeper.
-- When the keeper prints `CONSOLIDATE:` with a domain, launch the curator for that domain with any contradictions and source reviews. A suspended rule needs review even below the consolidation threshold. The curator leaves changed rules in Draft. Only the owner sets `status: Approved`.
+- When the keeper prints `CONSOLIDATE:` with a domain, launch the curator for that domain with any contradictions and source reviews. A suspended rule needs review even below the consolidation threshold. The curator preserves approved versions before editing. Only the owner selects which new or changed rules to approve. Follow the skill's per-rule review procedure.
 
 ## Update it
 
