@@ -327,6 +327,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 ## Daily use
 
 - Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
+- If an English search recovers a useful match missed in another language, the agent follows the skill's `read --suggest` guidance. The keeper reviews the pairs during the next regular import.
 - For a project briefing on request, run `python3 "$VAULT/tools/journal.py" context`. It fits the latest verified project entries and the best-supported Approved rules into 1,800 characters. It also reports pending imports and date checks. `find` and `add` continue to report when an import is due.
 - When a briefing or search warns about a date, run `review`. If you know the version in use, include `--tool "NAME=VERSION"`. Inspect the evidence before applying flagged advice.
 - After approval, run one `add` per shell tool call. Use `review` to investigate missing checks without repeating a successful write.
@@ -352,6 +353,8 @@ From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and th
 `journal.py` keeps notes and usage counts in the journal folder. It runs `git` in the current folder to recognise the project. `projects --refresh` also runs `gh`, which asks GitHub for the current name of a repository. Nothing else uses the network. The variable `JOURNAL_VAULT` points the tool to another journal.
 
 Prompt matching reads no transcript and saves no prompt text. When the client supplies a session ID, the prompt hook keeps up to 256 hashes of client, session and delivered note ID in a private `journal-seen-*` file per vault in the system temporary directory. Repeats are possible if the file is unavailable, removed or full. It is safe to remove.
+
+Only `read` with `--suggest` queues generic term pairs from a question in `inbox/synonym-candidates.md`. This file appears on the first suggestion and disappears when the keeper finishes reviewing all pairs. Accepted terms go in the vault's existing `synonyms.md`. Keep that file during updates. To opt out, tell the agent to omit `--suggest`. No new hook or service is required.
 
 The post-tool and stop hooks read the session transcript locally. The [Copilot CLI post-tool event](https://docs.github.com/en/copilot/reference/hooks-reference) can omit the transcript path. After a successful `add`, the hook then checks [`session-state/<sessionId>/events.jsonl`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state) under `COPILOT_HOME` or `~/.copilot`. It skips a missing log, a link or a mismatched session header.
 
