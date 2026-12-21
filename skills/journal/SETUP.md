@@ -135,9 +135,9 @@ for name in ("SCHEMA.md", "SKILL.md", "instructions.md", "references/keeper.md",
     (vault / "setup" / name).write_text(text, encoding="utf-8")
 AGENTS = {
     "keeper": ("Imports a claimed batch of development journal briefs into the journal as entries. Launch it in the background with the path that `journal.py claim` printed. "
-               "It warns when an entry contradicts a rule and reports the domains that need the curator."),
+               "It reports contradictions and rules with expired sources to the curator through CONSOLIDATE."),
     "curator": ("Consolidates the entries of one development journal domain into rules of its guideline, or reviews that guideline. Launch it in the background for each domain that journal-keeper reports, "
-                "with the domain name and the contradictions named beside it, or with the domain name and 'review'. It corrects a rule that a newer entry contradicts."),
+                "with the domain and any contradictions or source reviews named beside it. It checks the evidence and leaves changed rules in Draft."),
 }
 tool = str(vault / "tools" / "journal.py")
 run = lambda event, client: f'python3 "{tool}" hook {event} --client {client}'
@@ -231,7 +231,7 @@ section() {
 
 Without hooks, an agent reads the journal and closes a session only when it remembers to. Three hooks make it automatic in Claude Code, Codex and GitHub Copilot CLI:
 
-- At session start, `journal.py hook session-start` gives priority to the newest verified project note. It then fits Approved rules with the most evidence and up to two more verified project notes into 1,800 characters (about 400 tokens). Draft rules stay out. It prints nothing when there is nothing to say.
+- At session start, `journal.py hook session-start` gives priority to the newest verified project note. It then fits Approved rules with the most evidence and up to two more verified project notes into 1,800 characters (about 400 tokens). It skips Draft rules, entries past their deadline or with a malformed deadline, and rules citing those entries. When a deadline blocks advice, the briefing asks for `review`.
 - The post-tool hook runs on shell commands. After a successful `add`, it needs the command, one Brief ID in the tool result and a readable transcript. It checks quotes against recognized tool results, skips missing or ambiguous receipts and leaves claimed batches untouched. A match can come from echoed text. Review the source before trusting it. In Claude Code the hook reports the number of unmatched quotes.
 - At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief: 40 lines of transcript, or the number in `JOURNAL_RETRO_LINES`. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
 
@@ -324,11 +324,12 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 ## Daily use
 
 - Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
-- After something worth keeping it runs `add`.
+- When a briefing or search warns about a date, run `review`. If you know the version in use, include `--tool "NAME=VERSION"`. Inspect the evidence before applying flagged advice.
+- After approval, run one `add` per shell tool call. Use `review` to investigate missing checks without repeating a successful write.
 - When a session ends, or the stop hook asks, the agent follows "Close a session" of the skill: at most three briefs, recorded after the owner says yes.
 - In a brief, an `Applied:` line says whether a rule or note held. The keeper confirms what holds and sends what fails to the curator.
 - When the tool prints "Import due", it runs `claim` and launches the keeper.
-- When the keeper prints `CONSOLIDATE:` with a domain, it launches the curator, which writes a Draft. A domain is listed when enough notes wait there, or when a new note contradicts one of its rules. `find` already shows its rules, marked Draft. The owner reads the Draft and sets `status: Approved`.
+- When the keeper prints `CONSOLIDATE:` with a domain, launch the curator for that domain with any contradictions and source reviews. A suspended rule needs review even below the consolidation threshold. The curator leaves changed rules in Draft. Only the owner sets `status: Approved`.
 
 ## Update it
 
@@ -338,7 +339,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 4. For each of those files show the difference and ask. Keep the user's own changes, such as the table "Domains and topics" in `SCHEMA.md`. Then remove the working folder with the last block of step 5.
 5. Run `python3 "$VAULT/tools/journal.py" check`.
 
-From 1.1 to the next release: step 5 prints `EXISTS` for the agent files, which no longer list tools so that the keeper and the curator can use web search and MCP tools, and for the section in the global instruction files, which is now a short core. Show the user each difference and replace after a yes. The hooks are new: offer them as step 5 says. Entries and briefs stay valid; `confirmed`, `models` and `Grounding:` lines are optional and appear only on new notes and briefs.
+From 1.1 to the next release: step 5 prints `EXISTS` for the agent files, which no longer list tools so that the keeper and the curator can use web search and MCP tools, and for the section in the global instruction files, which is now a short core. Show the user each difference and replace after a yes. The hooks are new: offer them as step 5 says. Entries and briefs stay valid. `confirmed`, `models`, `valid_until` and `Grounding:` lines are optional. No migration or backfill is required.
 
 From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and the agent files become short pointers without a model. Step 5 prints `EXISTS` for the old ones: replace them after the user agrees, and first move the user's own changes into the files in `references`. Entries and briefs stay valid.
 
