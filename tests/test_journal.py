@@ -1207,7 +1207,7 @@ class JournalTest(unittest.TestCase):
         self.create(title="Increase capacity")
         path = self.vault / "synonyms.md"
         keep = "- capacity: capacità\nOperation JRN-1: pin, require\n"
-        path.write_text(keep + "Operation JRN-4: capacity, increase\n", encoding="utf-8")
+        path.write_text(keep + "Operation JRN-4: capacity, increase\nCue JRN-4 bbbbbbbbbbbbbbbb en: capacity / raise\n", encoding="utf-8")
         self.assertEqual(0, self.purge().returncode)
         self.assertEqual(keep, path.read_text(encoding="utf-8"))
 
@@ -1282,6 +1282,113 @@ class JournalTest(unittest.TestCase):
         self.assertNotIn("JRN-4", ids("Can I send in Finch the files?"))
         self.assertNotIn("JRN-4", ids("Can I send in Otter the files in less time?"))
         self.assertNotIn("JRN-4", ids("How much time to send several reports using Finch and copy the files?"))
+
+    def test_tool_scope_separates_versions_builds_and_family_names(self):
+        module = runpy.run_path(str(TOOL))
+        allows = module["prompt_in_scope"]
+        for label in ("Lark 2.4.0 (build 42)", "Lark v2.4-rc.3 arm64", "Lark 22.x", "Lark (desktop)"):
+            doc = dict(tools=[label], title="Try " + label, when="Network traffic.")
+            self.assertTrue(allows(doc, "Larkで設定"), label)
+            self.assertFalse(allows(doc, "Skylark traffic"), label)
+        doc = dict(tools=["Kite Engine 3.2", "Kite Compose 2.8"],
+                   title="Check a Kite lab", when="Kite Engine or Kite Compose")
+        self.assertTrue(allows(doc, "Kite cleanup"))
+        self.assertFalse(allows(doc, "Engine cleanup"))
+        doc["title"] = "Check Kite Engine"
+        self.assertFalse(allows(doc, "Kite cleanup"))
+
+    def test_vocabulary_backlog_covers_visible_rules_and_entries_once_per_revision_and_language(self):
+        def batch(*args):
+            output = self.run_tool("vocabulary", *args, cwd=self.home / "my-app")
+            self.assertEqual(0, output.returncode, output.stderr)
+            return json.loads(output.stdout)
+        (self.home / "my-app").mkdir(exist_ok=True)
+        self.create(title="Expired", valid_until="2001-01-01", projects=["All projects"])
+        self.create(title="Uncertain", confidence="Observed", projects=["All projects"])
+        self.assertEqual(1, len(batch("--limit", "1")["items"]))
+        self.assertEqual({"JRN-1", "TST-1"}, {row["id"] for row in batch()["items"]})
+        self.assertEqual(3, batch("--all-projects")["remaining"])
+        row, = batch("TST-1")["items"]
+        self.assertEqual(["en"], row["languages"])
+        record = dict(id="TST-1", revision=row["revision"], terms={"en": [["pattern"], ["anchored", "boundary"]]})
+        result = self.run_tool("vocabulary", "--save", text=json.dumps([record]))
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([], batch("TST-1")["items"])
+        self.assertEqual(["ja"], batch("TST-1", "--include", "ja")["items"][0]["languages"])
+        self.assertEqual([], batch("TST-1")["items"])
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text().replace("Prefer the anchored pattern", "Check the pattern"))
+        self.assertNotEqual(row["revision"], batch("TST-1")["items"][0]["revision"])
+        self.assertNotEqual(0, self.run_tool("vocabulary", "--save", text=json.dumps([record])).returncode)
+        page.write_text(page.read_text().replace("status: Approved", "status: Draft"))
+        self.assertNotIn("TST-1", [r["id"] for r in batch()["items"]])
+
+    def test_scoped_vocabulary_needs_two_independent_signals_and_the_right_tool(self):
+        self.create(title="Keep directory names out of Lark exports", tools=["Lark 2.4.0 (build 42)"],
+                    projects=["All projects"])
+        path = self.vault / "synonyms.md"
+        path.write_text("Languages: en, it, zh, ar\n- volume: volume disk\n")
+        row, = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)["items"]
+        record = dict(id=row["id"], revision=row["revision"], terms={
+            "en": [["directory", "file path"], ["exports", "export file"]],
+            "it": [["cartell{a|e}", "percorsi"], ["esportare", "condividere"]],
+            "zh": [["目录"], ["分享"]], "ar": [["المجلدات"], ["مشاركة"]]})
+        saved = self.run_tool("vocabulary", "--save", text=json.dumps([record]))
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        def submit(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        for q in ["Come condividere con Lark senza svelare le cartelle?", "用Lark分享时如何隐藏目录？",
+                  "مشاركة الملف في Lark دون كشف المجلدات", "Lark exports with a file path"]:
+            self.assertIn("JRN-4", submit(q), q)
+        for q in ["Condividere con Lark", "Cartella da condividere", "Cartelle da condividere con Skylark",
+                  "Lark export file path", "用Lark分享照片", "Lark cartelle condividere token=abc1234567890"]:
+            self.assertNotIn("JRN-4", submit(q), q)
+        self.assertEqual([], json.loads(self.run_tool("find", "cartelle condividere", "--json").stdout)["results"])
+        note = next((self.vault / "wiki/entries").glob("JRN-4 *"))
+        note.write_text(note.read_text().replace("Keep directory", "Keep private directory"))
+        self.assertNotIn("JRN-4", submit("Lark cartelle da condividere"))
+
+    def test_vocabulary_refuses_conflicts_private_data_and_pending_terms_atomically(self):
+        self.create(title="Inspect Lark reports", tools=["Lark 10.1"], projects=["All projects"])
+        queue = self.vault / "inbox/synonym-candidates.md"
+        queue.write_text("- it:sospeso=report\n")
+        row, = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)["items"]
+        record = dict(id=row["id"], revision=row["revision"], terms={"en": [["reports"], ["inspect"]]})
+        before = self.tree()
+        for bad in (["foo"], [["reports"], ["reports"]], [["Lark"], ["edit"]], [["sospeso"], ["list"]],
+                    [["my-app"], ["list"]], [["other-app"], ["list"]], [["foo\nbar"], ["edit"]],
+                    [["/a/file"], ["list"]], [["word"] * 13, ["edit"]], [1, 2]):
+            result = self.run_tool("vocabulary", "--save", "--include", "it",
+                                   text=json.dumps([record, dict(record, terms={"it": bad})]))
+            self.assertNotEqual(0, result.returncode, bad)
+            self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(before, self.tree())
+        for _ in range(2):
+            self.assertEqual(0, self.run_tool("vocabulary", "--save", text=json.dumps([record])).returncode)
+        self.assertEqual(1, (self.vault / "synonyms.md").read_text().count("Cue JRN-4 "))
+        self.assertNotEqual(0, self.run_tool("vocabulary", "--save", text=json.dumps([dict(record, terms={"en": []})])).returncode)
+        self.assertEqual("- it:sospeso=report\n", queue.read_text())
+
+    def test_continuous_script_cues_require_distinct_evidence_and_resolve_no_arbitrary_tie(self):
+        for item in ("incoming", "outgoing"):
+            self.create(title=f"Check {item} shipments", projects=["All projects"])
+        for item in ("JRN-4", "JRN-5"):
+            row, = json.loads(self.run_tool("vocabulary", item, "--include", "zh").stdout)["items"]
+            record = dict(id=item, revision=row["revision"], terms={"en": [], "zh": [["包裹"], ["丢失"]]})
+            saved = self.run_tool("vocabulary", "--save", "--include", "zh", text=json.dumps([record]))
+            self.assertEqual(0, saved.returncode, saved.stderr)
+            answer = self.hook("prompt", text=json.dumps({"prompt": "应该如何处理丢失的包裹？"}))
+            if item == "JRN-4":
+                self.assertIn(item, answer.stdout)
+            else:
+                self.assertEqual("", answer.stdout)
+        self.assertEqual([], json.loads(self.run_tool("vocabulary", "JRN-4").stdout)["items"])
+
+    def test_direct_title_pair_beats_same_terms_in_a_citation(self):
+        self.create(title="Use the wombat filter correctly", projects=["All projects"])
+        shown = self.hook("prompt", text=json.dumps({"prompt": "wombat filter in production"})).stdout
+        self.assertIn("JRN-4", shown)
+        self.assertNotIn("TST-1", shown)
 
     def test_tool_scope_keeps_punctuation_and_script_boundaries(self):
         module = runpy.run_path(str(TOOL))

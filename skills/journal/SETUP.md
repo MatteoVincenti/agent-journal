@@ -370,7 +370,9 @@ To change the limits, set `JOURNAL_IMPORT_BRIEFS`, `JOURNAL_IMPORT_HOURS` or `JO
 
 For an earlier test build, remove only the approved `python3 "$VAULT/tools/journal.py" hook session-start --client CLIENT` command from `SessionStart` or Copilot's `sessionStart`. Keep other commands in the same group. Drop a group or event only if it becomes empty. The updated script silently accepts any remaining legacy startup calls.
 
-Update the keeper procedure and the vault script together. Preserve `synonyms.md`, including any `Languages:` and `Operation` lines, and all pending suggestions. Run `python3 "$VAULT/tools/journal.py" synonyms --help` and check for `--set-operation`. Existing entries need no migration. The keeper can add operation terms at the next update of an entry or when the owner requests them for specific IDs.
+Update the keeper procedure and the vault script together. Preserve `synonyms.md`, including any `Languages:`, `Operation` and `Cue` lines, and all pending suggestions. Check the vocabulary section of the vault schema against the new one. Run `python3 "$VAULT/tools/journal.py" synonyms --languages` and `python3 "$VAULT/tools/journal.py" vocabulary --limit 1`. The second command reports the outstanding count and at most one item for this project. Both checks are read-only.
+
+No migration or forced import is required. Each regular import reviews five earlier eligible entries or Approved rules after new work. The keeper can also review specific IDs between imports. Confirm progress with `vocabulary --all-projects --limit 1`. Keep the instructions for review and the owner's import thresholds intact.
 
 For 1.3, check that the vault's `SCHEMA.md` still has the heading `## Domains and topics` and the columns `Domain`, `Rule ID prefix`, `Scope` and `Topics` in that order. Keep the owner's rows. Show any proposed heading changes to the owner before editing. Existing entries need no migration.
 

@@ -43,6 +43,8 @@ MAX_CANDIDATES = 32
 MAX_PHRASE_WORDS = 6
 MAX_ENTRY_PAIRS = 16
 OPERATION = re.compile(r"^Operation (JRN-\d+):[ \t]*(.*)$")
+CUE = re.compile(r"^Cue ([A-Z]+-\d+) ([0-9a-f]{16}) ([a-z]{2,3}): (.+)$")
+MAX_BATCH = 20
 MAX_OPERATION_TERMS = 32
 COMMON_RATIO = 10  # Require more than ubiquitous terms when the question has a much rarer subject.
 LANGUAGE_CODE = re.compile(r"[A-Za-z]{2,3}")
@@ -728,7 +730,7 @@ def private_names(notes, project):
             private.update(folded(name) for name in as_list(page.props.get("aliases")))
             for repo in as_list(page.props.get("repos")):
                 private.update(folded(repo).split("/"))
-    return private
+    return private | {phrase_key(term) for term in private}
 
 
 def suggest_pairs(notes, read_ids, values, language):
@@ -919,6 +921,110 @@ def synonyms(args):
             print(f"Accepted {len(accept)}, rejected {len(reject)}.")
         if args.forms:
             print(f"Checked {len(args.forms)} word families.")
+
+
+def vocabulary_revision(doc):
+    """Only changes to the searchable advice invalidate its reviewed vocabulary."""
+    data = [doc[k] for k in ("id", "title", "claim", "when", "subjects", "tools")]
+    return hashlib.sha256(json.dumps(data).encode()).hexdigest()[:16]
+
+
+def cue_lines(lines):
+    return {(m[1], m[2], m[3]): m[4] for line in lines if (m := CUE.match(line))}
+
+
+def cue_value(groups, doc, private, pending):
+    """A topic and a separate symptom or goal. An explicit skip completes the review."""
+    if groups == []:
+        return "-"
+    if (not isinstance(groups, list) or len(groups) != 2 or
+            any(not isinstance(group, list) or not 1 <= len(group) <= 12 for group in groups)):
+        die("Give two lists of 1 to 12 expressions or [] to skip this language.")
+    tools = tool_names(doc["tools"])
+    reviewed = []
+    for group in groups:
+        terms = set()
+        for term in group:
+            forms = operation_forms(folded(term)) if isinstance(term, str) else set()
+            if not forms or SECRETS.search(term) or any(
+                    form in pending or form in private or private.intersection(form.split())
+                    or any(mentions_tool(form, name) for name in tools) for form in forms):
+                die(f"Use only generic terms or literal families for {doc['id']}. Omit tools and pending terms.")
+            terms.update(forms)
+        reviewed.append(terms)
+    if not reviewed[0].isdisjoint(reviewed[1]):
+        die("Topic and task expressions must be distinct.")
+    return " / ".join(", ".join(dict.fromkeys(map(folded, group))) for group in groups)
+
+
+def merge_vocabulary(lines, records, docs, languages, private, pending):
+    """Validate the entire batch before writing. A concurrent review cannot be overwritten."""
+    if not isinstance(records, list) or not 1 <= len(records) <= MAX_BATCH:
+        die(f"Supply a JSON list of 1 to {MAX_BATCH} vocabulary reviews.")
+    saved = cue_lines(lines)
+    additions = {}
+    for row in records:
+        if (not isinstance(row, dict) or set(row) != {"id", "revision", "terms"}
+                or not isinstance(row["id"], str) or not isinstance(row["terms"], dict) or not row["terms"]):
+            die("Each review needs id, revision and a nonempty terms object.")
+        doc = docs.get(row["id"])
+        if not doc or row["revision"] != vocabulary_revision(doc):
+            die("Advice changed or is no longer eligible. Run vocabulary again.")
+        for code, groups in row["terms"].items():
+            key = row["id"], row["revision"], code
+            if code not in languages or key in additions:
+                die("Use each requested language once per ID.")
+            value = cue_value(groups, doc, private, pending)
+            if key in saved and saved[key] != value:
+                die("Already reviewed. Inspect the existing terms before replacing them.")
+            additions[key] = value
+    revised = {key[0] for key in additions}
+    keep = [line for line in lines if not ((m := CUE.match(line)) and m[1] in revised
+                                          and m[2] != vocabulary_revision(docs[m[1]]))]
+    return keep + [f"Cue {item} {revision} {code}: {value}"
+                   for (item, revision, code), value in additions.items() if (item, revision, code) not in saved]
+
+
+def vocabulary(args):
+    """Bounded, resumable keeper work. Never use usage logs, prompts or waiting briefs as input."""
+    records = None
+    if args.save:
+        if args.ids:
+            die("Pass IDs in the JSON reviews when saving.")
+        try:
+            records = json.load(sys.stdin)
+        except ValueError:
+            die("Supply vocabulary reviews as JSON.")
+    with locked(read_only=not args.save):
+        notes = load_wiki()
+        project, _ = current_project(notes)
+        visible, _ = documents(notes, project, args.all_projects, False, "", "")
+        docs = {d["id"]: d for d in visible if prompt_eligible(d)}
+        if any(not LANGUAGE_CODE.fullmatch(code) for code in args.include):
+            die("Use two- or three-letter language codes.")
+        languages = list(dict.fromkeys(import_languages() + [c.lower() for c in args.include]))
+        lines = load(SYNONYMS).splitlines() if inside(SYNONYMS).exists() else ["# Synonyms"]
+        if args.save:
+            pending = {pair[0] for _, pair in pending_pairs()}
+            updated = merge_vocabulary(lines, records, docs, languages, private_names(notes, project), pending)
+            if updated != lines:
+                write(SYNONYMS, "\n".join(updated) + "\n")
+            print(f"Checked {len(records)} vocabulary reviews.")
+            return
+        if set(args.ids) - docs.keys():
+            die("Choose only visible, eligible entry or rule IDs.")
+        saved = cue_lines(lines)
+        items, remaining = [], 0
+        for item in dict.fromkeys(args.ids or sorted(docs)):
+            doc = docs[item]
+            revision = vocabulary_revision(doc)
+            missing = [c for c in languages if (item, revision, c) not in saved]
+            if missing:
+                remaining += 1
+                if len(items) < args.limit:
+                    items.append(dict(id=item, revision=revision, languages=missing, title=doc["title"],
+                                      advice=cut(doc["claim"], 320), when=cut(doc["when"], 180), tools=doc["tools"]))
+        print(json.dumps(dict(remaining=remaining, items=items), ensure_ascii=False))
 
 
 def phrases(terms, lookup):
@@ -2057,7 +2163,7 @@ def purge_plan(project, keep, drop):
         state[WIKI / "log.md"] = ids.sub("(deleted)", state[WIKI / "log.md"])
         if SYNONYMS in old:
             state[SYNONYMS] = "".join(line for line in old[SYNONYMS].splitlines(keepends=True)
-                                      if not ((match := OPERATION.match(line)) and match[1] in gone_ids))
+                                      if not ((match := OPERATION.match(line) or CUE.match(line)) and match[1] in gone_ids))
     for path in folder(INBOX):
         head, briefs = split_briefs(old[path])
         if path.name.startswith("importing-") and any(belongs(m, project) for m, _ in briefs):
@@ -2305,9 +2411,14 @@ def mentions_tool(text, name):
 
 
 def tool_names(tools):
-    """Keep punctuation and digits in names. Strip only a separate version suffix."""
-    return {re.sub(r" v?\d+(?:\.\d+)*(?:[-+]\S+)?$", "", " ".join(folded(tool).split()))
-            for tool in tools if tool.strip()}
+    """Keep punctuation and embedded digits. A version may precede build or platform details."""
+    names = set()
+    for tool in tools:
+        label = " ".join(folded(tool).split())
+        name = re.split(r" (?:[vr]?\d+(?:\.(?:\d+|x|\*))*(?:[-+]\S+)?(?: |$)|\([^()]*\)$)", label, maxsplit=1)[0]
+        if name:
+            names.add(name)
+    return names
 
 
 def prompt_in_scope(doc, prompt, visible_tools=()):
@@ -2315,7 +2426,16 @@ def prompt_in_scope(doc, prompt, visible_tools=()):
     fields = [" ".join(folded(field).split()) for field in (doc["title"], doc["when"])]
     # Prefer the entry's own metadata. Older entries and rule sources can
     # omit tools, especially when the tested version was unknown.
-    for names in (tool_names(doc["tools"]), visible_tools):
+    own = tool_names(doc["tools"])
+    # A family mentioned on its own can cover multiple components. Never infer
+    # that the first word of a single multiword name is a usable abbreviation.
+    prefixes = collections.Counter(name.split()[0] for name in own if " " in name)
+    title = fields[0]
+    for name in sorted(own, key=len, reverse=True):
+        if " " in name:
+            title = title.replace(name, " ")
+    own.update(key for key, n in prefixes.items() if n > 1 and mentions_tool(title, key))
+    for names in (own, visible_tools):
         required = {name for name in names if any(mentions_tool(field, name) for field in fields)}
         if required:
             question = " ".join(folded(prompt).split())
@@ -2359,7 +2479,50 @@ def matches_operation(value, prompt, terms, known, partial=None):
                                for i, word in enumerate(tokens) for other in tokens[i + 1:i + 4])
 
 
-def prompt_matches(docs, terms, known, prompt="", operations=None):
+def cue_match(value, text):
+    """Require independent, non-overlapping evidence for a topic and an intent."""
+    groups = value.split(" / ")
+    if len(groups) != 2:
+        return False
+
+    def spans(group):
+        for term in group.split(", "):
+            for form in operation_forms(term):
+                start = text.find(form)
+                while start >= 0:
+                    end = start + len(form)
+                    if ((not start or text[start - 1] == " " or unicodedata.name(form[0], "").startswith(CONTINUOUS_SCRIPTS))
+                            and (end == len(text) or text[end] == " " or unicodedata.name(form[-1], "").startswith(CONTINUOUS_SCRIPTS))):
+                        yield start, end
+                    start = text.find(form, start + 1)
+
+    first = list(spans(groups[0]))
+    if not first:
+        return False
+    left, right = min(end for _, end in first), max(start for start, _ in first)
+    return any(left <= start or end <= right for start, end in spans(groups[1]))
+
+
+def cue_matches(eligible, cues, prompt, visible_tools):
+    """Evaluate only the current revision and only within the visible tool scope."""
+    by_id = collections.defaultdict(list)
+    for (item, revision, _), value in cues.items():
+        if value != "-":
+            by_id[item].append((revision, value))
+    text = " ".join(folded(t) for t in prompt_tokens(prompt, {}))
+    matches = []
+    for doc in eligible:
+        rows = by_id.get(doc["id"])
+        if not rows:
+            continue
+        current = vocabulary_revision(doc)
+        if (any(revision == current and cue_match(value, text) for revision, value in rows)
+                and prompt_in_scope(doc, prompt, visible_tools)):
+            matches.append(doc)
+    return matches
+
+
+def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
     """Prefer direct matches, then reviewed compounds and independently supported operations."""
     compounds = compound_keywords(terms, known)
     needed = 1 if len(terms) == 1 and not compounds else 2
@@ -2424,6 +2587,13 @@ def prompt_matches(docs, terms, known, prompt="", operations=None):
 
     eligible = [doc for doc in docs if prompt_eligible(doc)]
     visible_tools = tool_names(tool for doc in eligible for tool in doc["tools"])
+    if cues and needed == 2:
+        reviewed_matches = cue_matches(eligible, cues, prompt, visible_tools)
+        if len(reviewed_matches) == 1:
+            return reviewed_matches
+        if reviewed_matches:
+            # Break a tie only with independent document evidence.
+            eligible = reviewed_matches
 
     def corroborated_pair(doc):
         # A question can name the method directly in another language. Require
@@ -2471,6 +2641,14 @@ def prompt_matches(docs, terms, known, prompt="", operations=None):
                 methods.append(doc)
             continue
         matches.append(doc)
+    if len(candidates) > 1 and needed == 2:
+        # A citation can cover several tasks. Do not spend a slot repeating
+        # the same evidence when another title already names the whole pair.
+        titles = [concepts(doc["title"]) for doc in candidates]
+        strong = [hits for hits in titles if len(hits) >= 2]
+        candidates = [doc for doc, hits in zip(candidates, titles)
+                      if doc["kind"] != "rule" or len(hits) >= 2
+                      or not any(hits | concepts(doc["keys"]) <= other for other in strong)]
     if candidates and len(slots) > 2 and len(eligible) >= COMMON_RATIO:
         # Count each concept at most once per visible document. A generic pair
         # should not bury a rarer subject just because it occurs in a long title.
@@ -2554,14 +2732,29 @@ def prompt_context(args, event):
         return
     vocabulary = vocabulary_lines()
     known = synonym_lookup(vocabulary)
-    terms = prompt_terms(event.get("prompt"), known)
-    if not terms:
+    prompt = event.get("prompt")
+    terms = prompt_terms(prompt, known)
+    if not terms and (not isinstance(prompt, str) or len(prompt) > 8192 or SECRETS.search(prompt)
+                      or not any(unicodedata.name(c, "").startswith(CONTINUOUS_SCRIPTS) for c in prompt)):
         return
+    cues = cue_lines(vocabulary)
+    if not terms:
+        # Two complete expressions can occur in a single unsegmented run.
+        text = " ".join(folded(t) for t in prompt_tokens(prompt, {}))
+        if not any(cue_match(value, text) for value in cues.values()):
+            return
     notes = load_wiki()
     project, _ = current_project(notes)
     docs, _ = documents(notes, project, False, False, "", "")
     operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
-    matches = prompt_matches(docs, terms, known, event.get("prompt"), operations)
+    if terms:
+        matches = prompt_matches(docs, terms, known, prompt, operations, cues)
+    else:
+        eligible = [doc for doc in docs if prompt_eligible(doc)]
+        tools = tool_names(tool for doc in eligible for tool in doc["tools"])
+        matches = cue_matches(eligible, cues, prompt, tools)
+        if len(matches) != 1:
+            return
     header = "Journal matches. Check applicability with journal.py read ID."
     lines = {}
     remaining = min(480, args.chars) - len(header)
@@ -3199,6 +3392,12 @@ def main():
                      help="question language for these suggestions, e.g. it. Omit when uncertain")
     sub.add_argument("--section", action="append")
     sub.add_argument("--chars", type=int, default=3600)
+    sub = command("vocabulary", vocabulary, "list pending vocabulary for entries and rules or save a keeper review")
+    sub.add_argument("ids", nargs="*", help="restrict the work list to these eligible IDs")
+    sub.add_argument("--all-projects", action="store_true", help="include other projects during a keeper import")
+    sub.add_argument("--include", nargs="+", default=[], metavar="CODE", help="extra languages for this batch only")
+    sub.add_argument("--limit", type=int, default=5, choices=range(1, MAX_BATCH + 1), metavar="1-20")
+    sub.add_argument("--save", action="store_true", help="validate and save a JSON list from stdin")
     sub = command("synonyms", synonyms, "review suggestions or add vocabulary for an entry during import")
     sub.add_argument("--languages", action="store_true", help="show vault languages plus any accepted in this call")
     sub.add_argument("--entry", metavar="JRN-ID", help="Current, Verified entry that supplies the English search terms")
