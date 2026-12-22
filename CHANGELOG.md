@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
+This version includes the changes from the [first release candidate](#120-rc1---2026-12-19) below. Existing notes and briefs need no migration.
+
 ### Changed
 
 - The keeper checks each complete spelling, including changes to accents and stems, before recording a family of inflections.
@@ -42,7 +46,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [1.2.0-rc.1] - 2026-12-19
 
-This candidate was prepared for testing on the development branch. It has no published tag. The latest published version is [1.1.0](https://github.com/MatteoVincenti/agent-journal/releases/tag/v1.1.0).
+This test build ran on the development branch without a published tag. Version 1.2.0 replaces its automatic startup briefing with search on demand.
 
 ### Changed
 
@@ -106,7 +110,8 @@ This candidate was prepared for testing on the development branch. It has no pub
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.1.0...v1.2.0
 [1.2.0-rc.1]: https://github.com/MatteoVincenti/agent-journal/commit/4af36bb1fe919d9e655e2d7e76b48002217f93df
 [1.1.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.0.0...v1.0.1

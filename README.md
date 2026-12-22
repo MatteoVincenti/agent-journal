@@ -19,10 +19,10 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 
 If you already have a journal, follow [Update an existing journal](#update-an-existing-journal).
 
-For a **first installation**, use the published [v1.1.0 release](https://github.com/MatteoVincenti/agent-journal/releases/tag/v1.1.0). You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
+For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below targets `v1.2.0`. Use it once that tag is listed. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.1.0 -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.2.0 -g -a claude-code -a codex
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
@@ -53,7 +53,7 @@ Show me the changes to existing vault and client files before applying them.
 Check the version of the script in the vault, run its check command and report the result.
 ```
 
-**Version 1.2 is in development.** The [hooks](#hooks), [multilingual search](#questions-in-other-languages), quote checks, search retries, [review command and expiry checks](#review-the-evidence) described below require the development code. The version string `1.2.0-rc.1` identifies a test build. There is no published tag for it. See the [changelog](CHANGELOG.md#unreleased) for details.
+**Upgrading from 1.1** requires no note migration. Existing notes and pending briefs stay in the vault. Review the optional [hooks](#hooks) with your agent. After setup, check that the script in the vault reports `journal.py 1.2.0`. See the [changelog](CHANGELOG.md) for all changes.
 
 ## How it works
 
@@ -85,7 +85,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Record one finding now | `journal.py add` |
 | Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
-| Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) (unreleased) |
+| Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) |
 
 Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
 
