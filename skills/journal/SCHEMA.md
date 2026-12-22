@@ -204,7 +204,7 @@ The Topics of an entry are a hint. An entry belongs to the domain of its main su
 | Testing | TST | All projects | testing |
 | Frontend | FRN | Projects with a web front end | frontend |
 
-Change this table to fit your work. When a domain needs a new row, pick a prefix of three or four capital letters that no guideline uses, choose its scope, and add the row here.
+Customize the rows to fit your work. Keep the section heading and the four column names. The keeper reuses a matching domain or registers a new one with `journal.py domain` as described in the skill's `references/keeper.md`. A new prefix has three or four capital letters and must be unused in this table and in the guidelines.
 
 A domain can have several guideline pages. Continue its rule numbering across them.
 
@@ -216,6 +216,7 @@ A domain can have several guideline pages. Continue its rule numbering across th
 - **applies_when**: the situation in which someone should read it.
 - **entry_type**: the brief's suggested type when it fits, otherwise the best fit. Lesson (a mistake and its cause, or a pitfall), Reusable solution (a pattern, tool, or command another project can reuse), Research (a verified fact or a comparison, with sources), Experiment (what a trial showed, including what did not work), Decision (a choice of the owner that applies beyond one task), Milestone (something finished that later work builds on).
 - **projects**: the project names, and "All projects" when it applies everywhere.
+- **domain**: the exact name from the table above. Keeper imports use `new --require-domain`. Earlier entries without a domain remain readable.
 - **topics**: the existing topic names that fit, lowercase. Add a topic hub only when none fits.
 - **confidence**: Verified when the claim was read in its source or proved by a run; Observed when it was seen once without a full proof; Unverified otherwise.
 - **status**: Current, or Superseded. Only the curator sets Consolidated.

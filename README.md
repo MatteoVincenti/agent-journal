@@ -67,9 +67,11 @@ Check the version of the script in the vault, run its check command and report t
 1. The agent runs `find` with the tools, the error and the subject. It gets single rules and notes, not whole files.
 2. It opens only what applies with `read`.
 3. When the work teaches something, it proposes a short brief. After you approve it, `add` puts the brief in the inbox.
-4. When enough briefs wait, the keeper turns them into notes with evidence, confidence and links.
+4. When enough briefs wait, the keeper turns them into notes with evidence, confidence and links. It groups notes into domains by what they teach.
 5. The curator reviews a domain when enough notes apply everywhere, a new note contradicts a rule or a source expires. Search shows changed rules as Draft until you approve them.
 6. Briefs say whether advice held when someone tried it. The keeper checks the evidence and sends failed rules to the curator. Future questions can bring up Approved rules whose sources are still valid.
+
+**Automatic domains (unreleased).** The keeper reuses the domains in the vault's `SCHEMA.md`. When none fits, it automatically adds a row and a domain page, then reports the new domain with its first entry. For example, a lesson about transactions might start a Databases domain. A lesson about testing those transactions might still belong to Testing. This happens during import and adds no work to prompt searches. Existing notes keep their domains. The keeper fills a missing domain when it next updates a Current entry.
 
 Notes of other projects stay hidden unless the agent asks for them. Deleting a project removes its notes after a dry run that lists them. The instructions tell the agent to ask you first; the tool cannot check that it did.
 

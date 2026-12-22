@@ -90,13 +90,13 @@ class JournalTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(TOOL), *args], input=text, capture_output=True, text=True, env=env, cwd=cwd or cls.home)
 
     @classmethod
-    def create(cls, **fields):
+    def create(cls, *options, **fields):
         title, owner = str(fields.get("title", "Zebra lesson")), "".join(fields.get("projects", ["zebra-tool"])[:1])
         entry = dict(title="Zebra lesson", summary="Do it.", keywords="alpha, beta", applies_when="Testing.", entry_type="Lesson",
                      author="Codex", date="2026-12-18", confidence="Verified", domain="Testing", topics=["testing"], projects=["zebra-tool"],
                      what_to_do="Do it.", what_happened="It failed.", context="A test.", evidence=f"A run of {title}.", history="- 2026-12-18 Codex recorded it.",
                      briefs=[f"## Brief 2026-12-18T08:00Z Codex {owner}\nBody"])
-        return cls.run_tool("new", "--create-hubs", text=json.dumps({**entry, **fields}))
+        return cls.run_tool("new", "--create-hubs", *options, text=json.dumps({**entry, **fields}))
 
     def tree(self):
         return {str(p.relative_to(self.vault)): p.read_bytes().rstrip() for p in self.vault.rglob("*")
@@ -1616,6 +1616,101 @@ class JournalTest(unittest.TestCase):
         output = self.run_tool("find", "narwhal", "tusk", "--project", "my-app").stdout
         self.assertIn("[hidden", output)
         self.assertNotIn("ghp_", output)
+
+    def test_keeper_domain_registration_and_reuse(self):
+        schema = self.vault / "SCHEMA.md"
+        original = (schema.read_text(encoding="utf-8") + "\nLocal policy.\n").replace("\n", "\r\n").encode()
+        schema.write_bytes(original)
+        register = ("domain", "Databases", "--prefix", "DBS", "--scope", "Projects that use databases",
+                    "--topics", "sqlite", "postgres")
+        result = self.run_tool(*register)
+        self.assertEqual(0, result.returncode, result.stderr)
+        row = b"| Databases | DBS | Projects that use databases | sqlite, postgres |\r\n"
+        self.assertEqual(1, schema.read_bytes().count(row))
+        self.assertEqual(original, schema.read_bytes().replace(row, b""))
+        self.assertEqual(0, self.run_tool("check").returncode)
+        self.assertEqual(0, self.create("--require-domain", domain="Databases", topics=["sqlite"],
+                                        title="Inspect otter transactions", projects=["All projects"]).returncode)
+        before = self.tree()
+        for args in (register, ("domain", "Databases")):
+            self.assertEqual(0, self.run_tool(*args).returncode)
+        self.assertEqual(before, self.tree())
+        self.assertEqual(0, self.create("--require-domain", domain="Databases", topics=["postgres"],
+                                        title="Trace the locks").returncode)
+        page = (self.vault / "wiki/domains/Domain — Databases.md").read_text(encoding="utf-8")
+        self.assertIn("[[JRN-4 Inspect otter transactions]]", page)
+        self.assertIn("[[JRN-5 Trace the locks]]", page)
+        self.assertIn("JRN-4", self.run_tool("find", "otter", "--domain", "Databases").stdout)
+        self.assertNotIn("no-domain", self.run_tool("check").stdout)
+        self.assertIn("0 notes, index unchanged", self.run_tool("links").stdout)
+
+    def test_keeper_requires_a_registered_domain_but_legacy_entries_still_work(self):
+        before = self.tree()
+        for name in ("", " ", "Unknown", "testing"):
+            result = self.create("--require-domain", domain=name)
+            self.assertEqual(2, result.returncode, result.stderr)
+            self.assertIn("domain", result.stderr.lower())
+        self.assertEqual(before, self.tree())
+        self.assertEqual(0, self.create("--require-domain", domain="Frontend").returncode)
+        self.assertEqual(0, self.create(domain="", title="An old entry").returncode)
+        self.assertIn("no-domain: 1 (JRN-5)", self.run_tool("check").stdout)
+
+    def test_domain_registration_serializes_imports_and_protects_the_schema(self):
+        requests = [("Storage", "STR"), ("Storage", "STR"), ("Networking", "NET"), ("Clocks", "CLK"), ("Time", "CLK")]
+        results = []
+        def register(name, prefix):
+            results.append(self.run_tool("domain", name, "--prefix", prefix, "--scope", "All projects", "--topics", name.lower()))
+        writers = [threading.Thread(target=register, args=pair) for pair in requests]
+        for writer in writers:
+            writer.start()
+        for writer in writers:
+            writer.join()
+        self.assertEqual([0, 0, 0, 0, 2], sorted(r.returncode for r in results))
+        schema = self.vault / "SCHEMA.md"
+        for prefix in ("STR", "NET", "CLK"):
+            self.assertEqual(1, schema.read_text(encoding="utf-8").count(f"| {prefix} |"))
+        self.assertEqual(0, self.run_tool("check").returncode)
+        original = self.vault / "owner.md"
+        schema.rename(original)
+        schema.symlink_to(original)
+        before = self.tree()
+        register("Printing", "PRT")
+        self.assertNotEqual(0, results[-1].returncode)
+        self.assertEqual(before, self.tree())
+
+    def test_domain_write_failure_restores_the_original_table(self):
+        for folder in (self.vault / "wiki/domains", self.vault / "wiki"):
+            before = self.tree()
+            folder.chmod(0o500)
+            try:
+                failed = self.run_tool("domain", "Networking", "--prefix", "NET", "--scope", "All projects", "--topics", "tcp")
+            finally:
+                folder.chmod(0o700)
+            self.assertIn("Stopped:", failed.stderr)
+            self.assertEqual(before, self.tree())
+
+    def test_domain_rejects_collisions_and_invalid_cells_before_writing(self):
+        schema = self.vault / "SCHEMA.md"
+        # TST remains reserved by the guideline even if the owner changed its table row.
+        original = schema.read_text(encoding="utf-8").replace("| TST |", "| TSTX |")
+        schema.write_text(original, encoding="utf-8")
+        before = self.tree()
+        for name, prefix, scope, topic in (
+                ("Testing", "DBS", "All projects", "sql"), ("testing", "DBS", "All projects", "sql"),
+                ("Networks", "TST", "All projects", "tcp"), ("Networks", "FRN", "All projects", "tcp"),
+                ("Networks", "Net", "All projects", "tcp"), ("Networks", "NET", "All\nprojects", "tcp"),
+                ("Networks", "NET", "All projects", "tcp|x"), ("../unsafe", "NET", "All projects", "tcp"),
+                ("Networks", "NET", "   ", "tcp"), ("Networks", "NET", "All projects", "ghp_" + "a1B2" * 9)):
+            result = self.run_tool("domain", name, "--prefix", prefix, "--scope", scope, "--topics", topic)
+            self.assertEqual(2, result.returncode, (name, prefix, result.stderr))
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertNotIn("ghp_", result.stderr)
+        self.assertEqual(before, self.tree())
+        schema.write_text(original.replace("| Rule ID prefix |", "| Custom |"), encoding="utf-8")
+        before = self.tree()
+        failed = self.run_tool("domain", "Networks", "--prefix", "NET", "--scope", "All projects", "--topics", "tcp")
+        self.assertIn("SCHEMA.md", failed.stderr)
+        self.assertEqual(before, self.tree())
 
     def test_new_refuses_bad_input_without_writing(self):
         before = self.tree()
