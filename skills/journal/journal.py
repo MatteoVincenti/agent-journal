@@ -2627,7 +2627,53 @@ class CueQuery:
         return 0
 
 
-def cue_matches(eligible, cues, prompt, visible_tools):
+def cue_letters(word):
+    """Keep mark-insensitive spelling local to the last cue check."""
+    return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
+
+
+def related_word(a, b):
+    """Compare aligned stems, never an arbitrary substring of another word."""
+    if a == b:
+        return True
+    if min(len(a), len(b)) < 4:
+        return False
+    width = max(3, max(len(a), len(b)) // 2)
+    if min(len(a), len(b)) < width:
+        return False
+    if a[:width] == b[:width]:
+        return True
+    # Allow a different initial only with four or more following letters.
+    end = 1 + max(4, width)
+    return min(len(a), len(b)) >= end and a[1:end] == b[1:end]
+
+
+def related_task(value, words):
+    """One whole topic plus two independent task clues, one recurring across expressions."""
+    def content(term):
+        return {cue_letters(word) for form in operation_forms(term) for word in form.split()
+                if len(word) >= 3 and word not in PROMPT_STOP}
+
+    topic, sep, task = value.partition(" / ")
+    if not sep or not any(cue_letters(form) in words for term in topic.split(", ") for form in operation_forms(term)
+                          if " " not in form and len(form) >= 4):
+        return False
+    subjects = set().union(*(content(term) for term in topic.split(", ")))
+    words = words - subjects
+    counts = collections.defaultdict(set)
+    pairs = set()
+    for i, term in enumerate(task.split(", ")):
+        for clue in content(term) - subjects:
+            for word in words:
+                if related_word(word, clue):
+                    counts[word].add(i)
+                    pairs.add((word, clue))
+    # Two inflections of a single word, on either side, count only once.
+    return any(len(counts[x]) >= 2 and not related_word(a, b) and not related_word(x, y)
+               for x, a in pairs for y, b in pairs)
+
+
+def cue_matches(eligible, cues, prompt, visible_tools, *, pending=None):
     """Apply eligibility and tool scope before comparing evidence across items."""
     by_id = collections.defaultdict(list)
     for (item, revision, _), value in cues.items():
@@ -2641,7 +2687,10 @@ def cue_matches(eligible, cues, prompt, visible_tools):
         if not rows:
             continue
         current = vocabulary_revision(doc)
-        strength = max((query.match(value) for revision, value in rows if revision == current), default=0)
+        values = [value for revision, value in rows if revision == current]
+        strength = max(map(query.match, values), default=0)
+        if not strength and not best and values and pending is not None:
+            pending.append((doc, values))
         if not strength or strength < best:
             continue
         if not prompt_in_scope(doc, prompt, visible_tools, require_tool=strength == query.PARTIAL):
@@ -2651,6 +2700,26 @@ def cue_matches(eligible, cues, prompt, visible_tools):
             best = strength
         matches.append(doc)
     return matches
+
+
+def related_match(pending, tokens, prompt, visible_tools, operations):
+    """Last resort. Never override an explicit operation, a stronger match or a tie."""
+    words = {cue_letters(word) for word in tokens[:64]
+             if 3 <= len(word) <= 64 and word not in PROMPT_STOP and word.isalpha()}
+    if len(words) < 3:
+        return []
+    result = []
+    for doc, values in pending:
+        if operations and doc["id"] in operations:
+            continue
+        if not any(related_task(value, words) for value in values):
+            continue
+        if not prompt_in_scope(doc, prompt, visible_tools, require_tool=True):
+            continue
+        if result:
+            return []
+        result.append(doc)
+    return result
 
 
 def one_phrase(title, terms, slots, concepts):
@@ -2706,6 +2775,12 @@ def supported_candidates(candidates, corpus, slots, concepts, prompt, visible_to
             # give the unrelated subject a higher score.
             if literals.intersection(syntax.findall(doc["title"])):
                 return True
+            # Repeating the environment in the title cannot establish a
+            # task. A single phrase may name the product being discussed.
+            if (doc["kind"] == "rule" and len(slots) > 2 and (conditions & titles[key]) - background - claim
+                    and not claim - own - background and len(own - conditions - background) <= 1
+                    and one_phrase(doc["title"], titles[key] - tools, slots, concepts)):
+                return False
             # A source can describe several tasks that use the same tool.
             # A lone subject needs corroboration in the rule itself.
             if (doc["kind"] == "rule" and len(slots) > 2 and len(own - background) == 1
@@ -2839,9 +2914,9 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
                 hits = match(part)
                 if len(hits) < needed:
                     continue
-                # Without a tool or reviewed pair, a rule's two words must
+                # Without a tool or reviewed pair, two words must
                 # describe the same phrase in the question as well.
-                if (doc["kind"] == "rule" and len(slots) > 2 and len(hits) == 2 and not hits <= reviewed
+                if (not operation and len(slots) > 2 and len(hits) == 2 and not hits <= reviewed
                         and frozenset(hits) not in nearby and not required_tools(doc, visible_tools)):
                     continue
                 return True
@@ -2860,13 +2935,15 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
     eligible = [doc for doc in docs if prompt_eligible(doc)]
     visible_tools = tool_names(tool for doc in eligible for tool in doc["tools"])
     corpus = eligible
+    pending = []
     if cues and needed == 2:
-        reviewed_matches = cue_matches(eligible, cues, prompt, visible_tools)
+        reviewed_matches = cue_matches(eligible, cues, prompt, visible_tools, pending=pending)
         if len(reviewed_matches) == 1:
             return reviewed_matches
         if reviewed_matches:
             # Break a tie only with independent document evidence.
             eligible = reviewed_matches
+            pending.clear()
 
     def corroborated_pair(doc):
         # A question can name the method directly in another language. Require
@@ -2929,7 +3006,7 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
         counts = collections.Counter(evidence.values())
         fallback = [doc for doc in fallback if counts[evidence[doc["id"]]] == 1]
     if not candidates and not fallback:
-        return []
+        return related_match(pending, tokens, prompt, visible_tools, operations) if pending else []
     with contextlib.closing(sqlite3.connect(":memory:")) as base:
         hits = rank_slots(base, candidates or fallback, slots, 2, searchable, minimum=2 if candidates else 1)
     # A weaker match should never fill the second suggestion.

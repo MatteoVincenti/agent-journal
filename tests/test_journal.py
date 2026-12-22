@@ -1522,6 +1522,83 @@ class JournalTest(unittest.TestCase):
             self.assertTrue(allows(doc, "Finch reports", {"finch", "rook"}))
             self.assertFalse(allows(doc, "Rook reports", {"finch", "rook"}))
 
+    def test_unscoped_entry_needs_a_connected_pair_in_a_long_question(self):
+        self.create(title="Rebuild the history of trunk changes", tools=["Finch 1.0"], projects=["All projects"])
+        self.create(title="Use a pale badge on printouts", keywords="pale background, ink-tone",
+                    projects=["All projects"])
+        def ids(q):
+            return re.findall(r"JRN-\d+", self.hook("prompt", text=json.dumps({"prompt": q})).stdout)
+        self.assertEqual([], ids("The history of a species with an unusually long trunk"))
+        self.assertEqual([], ids("Choose a pale terminal background and change the tone"))
+        self.assertEqual(["JRN-4"], ids("The trunk history is incomplete"))
+        self.assertEqual(["JRN-5"], ids("Set a pale background on the report"))
+        self.assertEqual(["JRN-5"], ids("A pale outline for a new badge on printouts"))
+        self.assertIn("JRN-5", self.run_tool("find", "pale background").stdout)
+
+    def test_scoped_rule_needs_more_than_its_environment_and_subject(self):
+        module = runpy.run_path(str(TOOL))
+        def rule(n, title, when, claim):
+            return dict(id=f"TST-{n}", status="Approved", warnings=[], kind="rule",
+                        tools=["Lark 3", "Reed-cli"], title=title, when=when,
+                        claim=claim, subjects=[], keys=title, text=claim)
+        docs = [rule(1, "Measure delays on Lark Box7 links", "Lark, Box7 links", "Measure link delays."),
+                rule(2, "Remove comments from the Reed bundle with --trim",
+                     "Lark with Reed-cli during a bundle step", "Strip comments from Reed files.")]
+        def ids(q):
+            terms = module["prompt_terms"](q, {})
+            return [d["id"] for d in module["prompt_matches"](docs, terms, {}, q)]
+        for q in ["Create a Lark Box7", "LarkでBox7を作りたい", "كيف أفتح Box7 على Lark؟",
+                  "How big is the Reed-bundle from Lark?", "Reed bundle in Lark for mobile"]:
+            self.assertEqual([], ids(q), q)
+        self.assertEqual(["TST-1"], ids("Measure delays on Lark Box7 links"))
+        self.assertEqual(["TST-2"], ids("Lark Reed bundle comments"))
+        self.assertEqual(["TST-2"], ids("Lark Reed bundle --trim"))
+
+    def test_scoped_cognates_require_a_topic_and_two_distinct_task_words(self):
+        module = runpy.run_path(str(TOOL))
+        doc = dict(id="TST-2", title="Investigate a sensor", when="Otter", tools=["Otter 2"],
+                   claim="Read the samples.", subjects=[], keys="", kind="rule",
+                   text="", status="Approved", warnings=[])
+        key = (doc["id"], module["vocabulary_revision"](doc), "it")
+        def ids(q, value, revision=key):
+            terms = module["prompt_terms"](q, {})
+            found = module["prompt_matches"]([doc], terms, {}, q, cues={revision: value})
+            return [d["id"] for d in found]
+        value = "termometro / temperatura minima, temperatura massima, letture minime"
+        self.assertEqual(["TST-2"], ids("Otter termómetro con temperaturas mínimas", value))
+        self.assertEqual(["TST-2"], ids("Otter сенсор температура минимальная",
+                                         "сенсор / температурный минимум, температурная шкала"))
+        self.assertEqual(["TST-2"], ids("Otter radio encore instable",
+                                         "radio / ancora attiva, ancora spenta, collegamento instabile"))
+        self.assertEqual([], ids("Otter radio misurare un canale aperto",
+                                 "radio / chiusura lenta, chiusura lunga, linea aperta"))
+        for q in ["Otter termometro temperature", "Otter termometro temperatura temperature",
+                  "Otter letture temperature", "OtterPro termometro temperatura minima",
+                  "Otter termica temperature minime", "Otter termometro minimo"]:
+            self.assertEqual([], ids(q, value), q)
+        self.assertEqual([], ids("Otter termómetro temperaturas mínimas", value, (key[0], "old", key[2])))
+        doc["when"] = "All projects"
+        self.assertEqual([], ids("Otter termómetro temperaturas mínimas", value,
+                                 (key[0], module["vocabulary_revision"](doc), key[2])))
+
+    def test_related_spellings_cannot_override_a_tie_operation_or_direct_match(self):
+        module = runpy.run_path(str(TOOL))
+        question = "Otter radio encore instable"
+        terms = module["prompt_terms"](question, {})
+        first = dict(id="JRN-1", title="Verify sensor", when="Otter", tools=["Otter"], subjects=[""],
+                     kind="entry", status="Current", confidence="Verified", warnings=[], keys="", claim="Read", text="")
+        second = dict(first, id="JRN-2")
+        def ids(docs, values, operations=None):
+            cues = {(d["id"], module["vocabulary_revision"](d), "fr"): value for d, value in zip(docs, values)}
+            return [d["id"] for d in module["prompt_matches"](docs, terms, {}, question, operations, cues)]
+        similar = "radio / ancora attiva, ancora spenta, collegamento instabile"
+        exact = "radio / encore instable"
+        self.assertEqual(["JRN-1"], ids([first], [similar]))
+        self.assertEqual([], ids([first], [similar], {"JRN-1": "replace"}))
+        self.assertEqual([], ids([second, first], [similar, similar]))
+        self.assertEqual(["JRN-2"], ids([first, second], [similar, exact]))
+        self.assertEqual(["JRN-2"], ids([first, dict(second, title="Otter radio instable")], [similar]))
+
     def test_prompt_tool_metadata_alone_is_never_a_task(self):
         self.create(title="Inspect Rook archives", tools=["Rook (Falcon)"], projects=["All projects"])
         self.create(title="Use Falcon with Rook to repair damaged packages", tools=["Falcon 3", "Rook 2"],
