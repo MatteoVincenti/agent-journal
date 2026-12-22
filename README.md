@@ -19,10 +19,10 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 
 If you already have a journal, follow [Update an existing journal](#update-an-existing-journal).
 
-For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below targets `v1.2.0`. Use it once that tag is listed. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
+For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below targets `v1.3.0`. Use it once that tag is listed. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.2.0 -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.3.0 -g -a claude-code -a codex
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
@@ -53,7 +53,7 @@ Show me the changes to existing vault and client files before applying them.
 Check the version of the script in the vault, run its check command and report the result.
 ```
 
-**Upgrading from 1.1** requires no note migration. Existing notes and pending briefs stay in the vault. Review the optional [hooks](#hooks) with your agent. After setup, check that the script in the vault reports `journal.py 1.2.0`. See the [changelog](CHANGELOG.md) for all changes.
+**Upgrading from 1.1 or 1.2** requires no note migration. Keep your domain rows and pending briefs. If you renamed the domain table heading or columns, compare them with [Domains and topics](skills/journal/SCHEMA.md#domains-and-topics) before the next import. Review the optional [hooks](#hooks) with your agent. After setup, check that the script in the vault reports `journal.py 1.3.0`. See the [changelog](CHANGELOG.md) for all changes.
 
 ## How it works
 
@@ -71,7 +71,7 @@ Check the version of the script in the vault, run its check command and report t
 5. The curator reviews a domain when enough notes apply everywhere, a new note contradicts a rule or a source expires. Search shows changed rules as Draft until you approve them.
 6. Briefs say whether advice held when someone tried it. The keeper checks the evidence and sends failed rules to the curator. Future questions can bring up Approved rules whose sources are still valid.
 
-**Automatic domains (unreleased).** The keeper reuses the domains in the vault's `SCHEMA.md`. When none fits, it automatically adds a row and a domain page, then reports the new domain with its first entry. For example, a lesson about transactions might start a Databases domain. A lesson about testing those transactions might still belong to Testing. This happens during import and adds no work to prompt searches. Existing notes keep their domains. The keeper fills a missing domain when it next updates a Current entry.
+**Automatic domains.** The keeper reuses the domains in the vault's `SCHEMA.md`. When none fits, it automatically adds a row and a domain page, then reports the new domain with its first entry. For example, a lesson about transactions might start a Databases domain. A lesson about testing those transactions might still belong to Testing. This happens during import and adds no work to prompt searches. Existing notes keep their domains. The keeper fills a missing domain when it next updates a Current entry.
 
 Notes of other projects stay hidden unless the agent asks for them. Deleting a project removes its notes after a dry run that lists them. The instructions tell the agent to ask you first; the tool cannot check that it did.
 
