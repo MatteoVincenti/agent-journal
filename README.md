@@ -136,6 +136,8 @@ The hook looks for two distinct terms together in a title, keyword or tool name,
 
 The hook and `find` rank notes by how many distinct concepts from the question they cover. A term, its translations and its forms in `synonyms.md` count as one concept in any language. At equal coverage, each concept scores two points in the title and one in the entry summary or the rule’s `Do` line. Repeating a term in the same field adds no points. The full-text score (BM25) breaks remaining ties. The hook shows up to two notes with the best overall coverage.
 
+The prompt hook ignores incidental domain suffixes in URLs and hostnames with subdomains. For example, the Portuguese word `com` adds no weight to a reference to `registry.example.com`. Asking about the full hostname still works.
+
 The [Codex](https://developers.openai.com/codex/hooks/) and [Claude Code](https://code.claude.com/docs/en/hooks#userpromptsubmit) hooks receive the prompt on standard input. The journal runs no model and saves no prompt text. A small temporary file holds hashes to suppress repeats within a session. If another hook is writing to the file, the journal retries briefly. A suggestion can repeat if the file stays unavailable. `journal.py stats` reports prompt searches and output size separately. [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference#userpromptsubmitted--userpromptsubmit) discards output from this event in file-based hooks. It uses `find` for non-trivial tasks and keeps the quote check and stop reminder.
 
 When updating an earlier test build, follow [Update it](skills/journal/SETUP.md#update-it) to remove the journal's old startup command. The updated tool silently accepts that command while older configurations still reference it.
