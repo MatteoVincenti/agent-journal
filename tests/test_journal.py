@@ -1122,6 +1122,95 @@ class JournalTest(unittest.TestCase):
         self.assertEqual({"JRN-4", "JRN-5"}, ids("Finch download upload"))
         self.assertEqual(2, len(json.loads(self.run_tool("find", "batch size", "--json").stdout)["results"]))
 
+    def test_prompt_checks_the_operation_even_for_direct_matches_and_resolves_tied_topics(self):
+        path = self.vault / "synonyms.md"
+        path.write_text("- queue limit: limite di coda, حد الطابور, 队列上限\n"
+                        "- upload: inviare\n  Forms: invi{are|o|ato}\n"
+                        "Operation JRN-4: upload, send files, رفع الملفات, 上传\n"
+                        "Operation JRN-5: download, scaricare, تنزيل الملفات, 下载\n", encoding="utf-8")
+        for action in ("upload", "download"):
+            result = self.create(title=f"Configure {action} with Finch", keywords="queue limit, W732",
+                                 tools=["Finch 1.0"], projects=["All projects"])
+            self.assertEqual(0, result.returncode, result.stderr)
+        for client in ("claude", "codex"):
+            def ids(query):
+                shown = self.configured_hook(client, "UserPromptSubmit", {"prompt": query})
+                return set(re.findall(r"JRN-\d+", shown))
+            for query in ("Configure Finch reports", "Configure Finch to read queue limit",
+                          "Finch limite di coda", "Otter upload queue limit", "Finch queue limit for send fileset"):
+                self.assertEqual(set(), ids(query), (client, query))
+            for query in ("Finch queue limit when I send files", "Come invio con Finch oltre il limite di coda?",
+                          "Finch حد الطابور عند رفع الملفات", "如何用Finch上传超过队列上限的文件？"):
+                self.assertEqual({"JRN-4"}, ids(query), (client, query))
+            self.assertEqual({"JRN-5"}, ids("Finch下载超过队列上限"))
+            self.assertEqual({"JRN-5"}, ids("Finch scaricare con limite di coda"))
+            self.assertEqual({"JRN-4", "JRN-5"}, ids("Finch W732"))
+            self.assertEqual(set(), ids("Otter W732"))
+        hits = json.loads(self.run_tool("find", "configure Finch", "--json").stdout)["results"]
+        self.assertEqual({"JRN-4", "JRN-5"}, {hit["id"] for hit in hits})
+
+    def test_unique_method_can_identify_a_task_without_an_operation_translation(self):
+        path = self.vault / "synonyms.md"
+        path.write_text("- queue limit: limite di coda, キュー上限\n- batching: lots, lotti\n"
+                        "Operation JRN-4: upload\nOperation JRN-5: download\n", encoding="utf-8")
+        for action in ("upload", "download"):
+            result = self.create(title=f"Use Finch batching to {action} above the queue limit",
+                                 keywords="Finch, queue limit, batching", tools=["Finch 1.0"],
+                                 summary=f"Use Finch {action} with " + ("batching" if action == "upload" else "a cache")
+                                         + " for the queue limit.", projects=["All projects"])
+            self.assertEqual(0, result.returncode, result.stderr)
+        def ids(query):
+            shown = self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+            return set(re.findall(r"JRN-\d+", shown))
+        self.assertEqual({"JRN-4"}, ids("Finchでbatchingを使いキュー上限を処理"))
+        self.assertEqual({"JRN-4"}, ids("Finch lotti e limite di coda"))
+        self.assertEqual(set(), ids("Finch queue limit"))
+        self.assertEqual(set(), ids("Finch queue limit and limite di coda"))
+        self.assertEqual(set(), ids("Otter batching queue limit"))
+        self.assertEqual({"JRN-5"}, ids("Finch download using batching and queue limit"))
+        other = next((self.vault / "wiki/entries").glob("JRN-5 *"))
+        other.write_text(other.read_text().replace("with a cache", "with batching"))
+        self.assertEqual(set(), ids("Finch batching queue limit"))
+
+    def test_keeper_sets_scoped_operations_without_changing_shared_meanings(self):
+        self.create(title="Inspect the capacity in Lark", keywords="transfer rate, capacity", tools=["Lark 1.1"],
+                    projects=["All projects"])
+        self.create(title="Inspect the capacity in Lark", keywords="transfer rate, capacity", tools=["Lark 1.1"],
+                    confidence="Observed", projects=["privateproject"])
+        args = ("synonyms", "--entry", "JRN-4", "--add", "tasa de transferencia=transfer rate",
+                "--set-operation", "capacity", "envi{ar|ando|é}", "send a file")
+        for _ in range(2):
+            result = self.run_tool(*args)
+            self.assertEqual(0, result.returncode, result.stderr)
+        path = self.vault / "synonyms.md"
+        self.assertEqual(1, path.read_text().count("Operation JRN-4:"))
+        self.assertNotIn("JRN-4", self.run_tool("find", "envié").stdout)
+        def ids(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        self.assertIn("JRN-4", ids("Lark tasa de transferencia cuando envié documentos"))
+        self.assertNotIn("JRN-4", ids("Lark tasa de transferencia"))
+        self.assertEqual(0, self.run_tool("synonyms", "--entry", "JRN-4", "--set-operation", "capacity").returncode)
+        self.assertNotIn("JRN-4", ids("Lark tasa de transferencia cuando envié documentos"))
+        self.assertIn("JRN-4", ids("Inspect capacity in Lark"))
+        self.assertIn("tasa de transferencia", path.read_text())
+        self.run_tool("read", "JRN-4", "--suggest", "capacité=capacity")
+        before = self.tree()
+        for bad in (["unrelated"], ["capacity", "privateproject"], ["capacity", "Lark"], ["capacity", "capacité"],
+                    ["capacity", "envi{ar|é|ar/}"], ["capacity", "a\nb"], ["capacity", "x/y"], ["capacity"] * 33):
+            result = self.run_tool("synonyms", "--entry", "JRN-4", "--add", "capacità=capacity", "--set-operation", *bad)
+            self.assertNotEqual(0, result.returncode, bad)
+        for invalid in (("--entry", "JRN-5"), (), ("--entry", "JRN-4", "--accept", "capacité=capacity")):
+            self.assertNotEqual(0, self.run_tool("synonyms", *invalid, "--set-operation", "capacity").returncode)
+        self.assertEqual(before, self.tree())
+
+    def test_purge_removes_only_the_operations_of_deleted_entries(self):
+        self.create(title="Increase capacity")
+        path = self.vault / "synonyms.md"
+        keep = "- capacity: capacità\nOperation JRN-1: pin, require\n"
+        path.write_text(keep + "Operation JRN-4: capacity, increase\n", encoding="utf-8")
+        self.assertEqual(0, self.purge().returncode)
+        self.assertEqual(keep, path.read_text(encoding="utf-8"))
+
     def test_tool_scope_keeps_punctuation_and_script_boundaries(self):
         module = runpy.run_path(str(TOOL))
         allows = module["prompt_in_scope"]

@@ -169,6 +169,14 @@ A question about the same topic can call for different advice depending on the t
 - If the match comes only from a rule's source, at least one of the matched concepts must also occur in the rule title, its conditions or the other field of that same source. Exact diagnostics still qualify directly.
 - When no stronger match survives, a known expression can match an entire compound keyword. If several entries match the same set of concepts in their titles, keywords and tools, the hook withholds those ambiguous suggestions. Add the operation or use `find` to see the alternatives.
 
+### Different tasks in the same tool
+
+Two entries about the queue limit in Finch might explain how to upload and download files. During import the keeper can record expressions for each task in the vault languages. A question about sending files can then select the upload entry. Asking how to display the queue limit skips both entries, even if the tool and topic match.
+
+The hook checks each entry's operation before comparing matches. A listed expression, a reviewed synonym or one of its forms can qualify. An exact diagnostic such as `E42` still needs the right tool but skips this extra check.
+
+Some questions name the method directly. If no other match qualifies, a single entry can still appear when the question matches two distinct keywords that occur in both its title and summary. One must be a reviewed compound expression. Tool names do not count toward the pair. All matching runs locally. Unfamiliar wording can leave a relevant entry out, so use `find` for a broader search.
+
 The hook and `find` rank notes by how many distinct concepts from the question they cover. A term, its translations and its forms in `synonyms.md` count as one concept in any language. At equal coverage, each concept scores two points in the title and one in the entry summary or the rule’s `Do` line. Repeating a term in the same field adds no points. The full-text score (BM25) breaks remaining ties. The hook shows up to two notes with the best overall coverage.
 
 The prompt hook ignores incidental domain suffixes in URLs and hostnames with subdomains. For example, the Portuguese word `com` adds no weight to a reference to `registry.example.com`. Asking about the full hostname still works.
@@ -204,7 +212,9 @@ Run `journal.py synonyms --languages` to check the list and any pending suggesti
 
 Both `find` and the hook prefer the longest known expression, including short words and elisions. In the example above, both “l’elenco di controllo degli accessi” and “l'elenco di controllo degli accessi” match `access control list`. Check the title and conditions before applying a suggestion.
 
-To cover older notes, ask the keeper for vocabulary only and give their entry IDs. This leaves notes and pending briefs untouched.
+To cover older notes, ask the keeper for vocabulary only and give their entry IDs. To keep the current translations and add just the task expressions, request “operations only” with those IDs. Both modes leave notes and pending briefs untouched.
+
+The keeper uses `synonyms --entry ID --set-operation` to set or replace one entry's expressions in `synonyms.md`. These expressions only filter automatic suggestions for that entry. They do not change shared meanings or manual results. Older entries keep their existing behavior until the keeper sets their operations.
 
 #### When a translation is missing
 
