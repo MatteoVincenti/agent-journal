@@ -175,7 +175,7 @@ ls "$VAULT/setup"
 )
 ```
 
-Then show the user the table "Domains and topics" in `$VAULT/SCHEMA.md` and change it to the subjects they work on.
+Then show the user the table "Domains and topics" in `$VAULT/SCHEMA.md` and adapt the rows to their work. Keep the section heading and column names. The keeper can register missing domains during imports.
 
 ## Step 5. Connect the agents
 

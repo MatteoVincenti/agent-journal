@@ -1404,6 +1404,106 @@ def links_command(args):
         print(f"{kind}: {message}")
 
 
+def hub_page(label, name):
+    page = f"{label} — {name}"
+    path = inside(WIKI / f"{label.lower()}s" / f"{page}.md")
+    summary = f"Entries about {name}."
+    return Note(path, f"---\ntype: {label.lower()}\ntitle: {json.dumps(page, ensure_ascii=False)}\nsummary: {json.dumps(summary, ensure_ascii=False)}\n---\n# {page}\n\n{summary}\n\n## Links\n\n## Diagram\n")
+
+
+def domain_table():
+    """Locate the owner's table. Preserve every existing line, including its line ending."""
+    path = inside(VAULT / "SCHEMA.md")
+    with path.open(encoding="utf-8", errors="surrogateescape", newline="") as stream:
+        lines = stream.readlines()
+    header = ["Domain", "Rule ID prefix", "Scope", "Topics"]
+    problem = "Check the four-column table under 'Domains and topics' in SCHEMA.md."
+
+    def cells(line):
+        return [s.strip() for s in line.strip().removeprefix("|").removesuffix("|").split("|")]
+
+    starts = [i for i, line in enumerate(lines) if line.strip() == "## Domains and topics"]
+    if len(starts) != 1:
+        die(problem)
+    start = starts[0] + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
+    headers = [i for i in range(start, end) if cells(lines[i]) == header]
+    if len(headers) != 1 or headers[0] + 1 >= end:
+        die(problem)
+    pos = headers[0] + 1
+    separator = cells(lines[pos])
+    if len(separator) != 4 or not all(re.fullmatch(r":?-+:?", s) for s in separator):
+        die(problem)
+    pos += 1
+    rows = {}
+    while pos < end and lines[pos].strip():
+        row = cells(lines[pos])
+        if len(row) != 4 or not row[0] or not row[1] or folded(row[0]) in rows:
+            die(problem)
+        rows[folded(row[0])] = row
+        pos += 1
+    return path, lines, pos, rows
+
+
+def register_domain(args):
+    """The keeper chooses the subject. Serialize its registration with other imports."""
+    name = args.name
+    fields = [name, args.scope, *args.topics]
+    if (UNFIT.search(name) or name != " ".join(name.split()) or
+            any(UNFIT.search(t) or "," in t for t in args.topics) or
+            any(s != s.strip() or re.search(rf"[|<>{CONTROL}]", s) or SECRETS.search(s) for s in fields)):
+        die("Invalid domain name, scope or topic. Use plain text on one line per field.")
+    with locked():
+        path, lines, pos, rows = domain_table()
+        row = rows.get(folded(name))
+        proposed = [name, args.prefix, args.scope, ", ".join(dict.fromkeys(args.topics))]
+        if row:
+            if row[0] != name or (any(proposed[1:]) and row != proposed):
+                die(f"Domain already registered as {row[0]!r}. Use its exact name and existing row in SCHEMA.md.")
+        elif not re.fullmatch("[A-Z]{3,4}", args.prefix) or not args.scope or not args.topics:
+            die("A new domain needs --prefix (3 or 4 capital letters), --scope and --topics.")
+        notes = load_wiki()
+        page = f"Domain — {name}"
+        if any(folded(n) == folded(page) and n != page for n in notes):
+            die("Use the existing domain page's exact spelling.")
+        if not row:
+            used = {r[1].upper() for r in rows.values()}
+            used.update(key.split("-")[0] for guide in notes.values() if guide.kind == "guidelines"
+                        for key, _, _ in rules(guide))
+            if args.prefix in used:
+                die("Rule prefix already in use. Choose another prefix.")
+            original = "".join(lines)
+            newline = "\r\n" if lines[pos - 1].endswith("\r\n") else "\n"
+            if not lines[pos - 1].endswith("\n"):
+                lines[pos - 1] += newline
+            lines.insert(pos, "| " + " | ".join(proposed) + " |" + newline)
+        hub = None
+        if page not in notes:
+            hub = notes[page] = hub_page("Domain", name)
+            if hub.path.exists():
+                die("The domain path is already occupied. Check the existing page.")
+            set_links(hub, [])
+            index = inside(WIKI / "index.md")
+            _, updated, problems = sync(notes, load(index))
+            if any(kind == "index" for kind, _ in problems):
+                die("Cannot add a domain to the index. Run check.")
+        if not row:
+            write(path, "".join(lines))
+        if hub:
+            created = False
+            try:
+                write(hub.path, hub.text)
+                created = True
+                write(index, updated)
+            except OSError:
+                if created:
+                    hub.path.unlink()
+                if not row:
+                    write(path, original)
+                raise
+    print(f"{'Reused' if row else 'Registered'} domain {name} ({(row or proposed)[1]}).")
+
+
 def new(args):
     """Create one entry from JSON on stdin: raw note, wiki note, links, hubs, index."""
     try:
@@ -1412,6 +1512,8 @@ def new(args):
         die(f"Entry refused: not valid JSON ({error}).")
     body = ("what_to_do", "what_happened", "context", "evidence", "history")
     needed = ("title", "summary", "keywords", "applies_when", "entry_type", "author", "date", "confidence", "topics", "projects", "briefs", *body)
+    if args.require_domain:
+        needed += ("domain",)
     missing = [key for key in needed if not data.get(key) or not str(data[key]).strip()]
     if missing:
         die("Entry refused: missing " + ", ".join(missing) + ".")
@@ -1439,6 +1541,11 @@ def new(args):
         die("Entry refused: briefs must be a list of complete briefs, header line included.")
     title = " ".join(data["title"].split())
     with locked() as lock:
+        if args.require_domain:
+            _, _, _, rows = domain_table()
+            row = rows.get(folded(data["domain"]))
+            if not row or data["domain"] != row[0]:
+                die("Use the exact domain name in SCHEMA.md. Register a missing subject with journal.py domain.")
         notes = load_wiki()
         for label, names in (("Domain", as_list(data.get("domain"))), ("Topic", data["topics"]), ("Project", data["projects"])):
             for value in names:
@@ -1449,10 +1556,7 @@ def new(args):
                         die(f"Entry refused: the page is named {twin!r}. Use that spelling.")
                     if not args.create_hubs:
                         die(f"Entry refused: no page {page!r}. Check the name, or repeat with --create-hubs.")
-                    path = WIKI / f"{label.lower()}s" / f"{page}.md"
-                    inside(path)
-                    summary = f"Entries about {value}."
-                    notes[page] = Note(path, f"---\ntype: {label.lower()}\ntitle: {json.dumps(page, ensure_ascii=False)}\nsummary: {json.dumps(summary, ensure_ascii=False)}\n---\n# {page}\n\n{summary}\n\n## Links\n\n## Diagram\n")
+                    notes[page] = hub_page(label, value)
         related = []
         for key in as_list(data.get("related")):
             target = next((name for name in notes if short(name) == key and notes[name].kind == "entries"), None)
@@ -2793,7 +2897,13 @@ def main():
     sub = command("decisions", decisions, "show decisions for an archived batch or prepare a claimed batch")
     sub.add_argument("file")
     sub.add_argument("--json", action="store_true")
+    sub = command("domain", register_domain, "register a domain in SCHEMA.md and create its hub, or reuse an existing domain")
+    sub.add_argument("name", help="exact domain name")
+    sub.add_argument("--prefix", default="", help="for a new domain, an unused rule prefix of 3 or 4 capital letters")
+    sub.add_argument("--scope", default="", help="projects to which the domain applies")
+    sub.add_argument("--topics", nargs="+", default=[], help="generic topic hints for the new domain")
     sub = command("new", new, "create an entry from JSON on stdin, with links, hubs and index")
+    sub.add_argument("--require-domain", action="store_true", help="require a domain registered in SCHEMA.md for keeper imports")
     sub.add_argument("--create-hubs", action="store_true")
     sub = command("links", links_command, "show, or with --write repair, links, diagrams and index")
     sub.add_argument("--write", action="store_true")

@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- The keeper registers a domain when no existing one fits a finding. `journal.py domain` adds its schema row and hub. Keeper imports use `new --require-domain` to prevent unclassified entries. Existing journals need no migration.
+
 ## [1.2.0] - 2026-12-22
 
 This version includes the changes from the [first release candidate](#120-rc1---2026-12-19) below. Existing notes and briefs need no migration.
