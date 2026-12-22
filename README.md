@@ -173,7 +173,7 @@ The private queue at `inbox/synonym-candidates.md` holds up to 32 distinct sugge
 
 The keeper checks the pairs at the next regular import. Accepted terms join `synonyms.md` and work across projects. Rejected terms leave the queue. Once both pairs above are accepted, the same question can surface the English note. The hook still requires two distinct concepts or a diagnostic code. It recognizes known terms even in continuous text such as `删除分支` when `删除` and `分支` are in the dictionary.
 
-The extra work is a few words in an existing tool call and a batch review. The hook calls no translation service or model.
+`find` and the hook separate Latin tool names from adjoining text in other scripts. For example, once the keeper accepts `キャッシュ=cache`, both `SQLite3でキャッシュを確認` and `SQLite3 キャッシュ` can find a note about the SQLite3 cache. Quoted phrases in `find` stay intact. The hook calls no translation service or model.
 
 #### Learning word forms
 
@@ -188,7 +188,7 @@ Two languages can share a spelling and use different inflections. The code helps
 
 Now “Elimina il ramo” and “Ho eliminato due rami” can find the same note. Both `find` and the hook count each group once. The spelling `eliminatoria` shares a prefix and stays outside the group.
 
-The [same notation](skills/journal/SCHEMA.md#operations) works in any script. The variable part can be a prefix, a suffix, an internal change or an entire irregular word. The keeper supplies forms it recognizes during review. Unlisted spellings can still miss. Older dictionaries work unchanged, and the keeper can extend existing groups without waiting for another question.
+The [same notation](skills/journal/SCHEMA.md#operations) works in any script. The keeper checks the complete spelling of each form before shortening a pattern. For example, Spanish `{jardín|jardines}` preserves the accent in the singular only. The journal keeps accents distinct. The keeper can extend existing groups without waiting for another question. Unlisted spellings can still miss.
 
 To test two languages with shared vocabulary, include a form unique to each one. For example, both Spanish and Portuguese use `filtrado`. Check that Spanish forms alone match `filtré` and miss `filtrei`, then check both forms after adding the Portuguese family.
 
