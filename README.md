@@ -194,7 +194,7 @@ For an item's two groups, the hook prefers exact wording. It also recognizes sho
 
 A partial expression needs stronger support. The question must name a tool required by the item and match one group exactly. Outside that match it needs a word used in at least two expressions from the other group and a further distinct word from either group. Several endings of one word count as one expression. These checks run locally in any reviewed language. A paraphrase with no shared vocabulary can still be missed.
 
-Words shared by both groups cannot supply those two extra clues. If ordinary matching fails, the hook can also recognize parts of longer compounds. For example, a review with the German words `Fotorahmen` and `Farbe` in different task expressions can support `Rahmenfarbe` when the tool and a separate subject match. In writing without spaces, two non-overlapping fragments from different task expressions can support a complete subject. A single fragment is insufficient. These checks skip entries with explicit operation requirements and stay silent on ties.
+A recurring word must distinguish the task from the subject. When the task matches exactly, a recurring subject word can still help identify the item. If ordinary matching fails, the hook can also recognize parts of longer compounds. For example, a review with the German words `Fotorahmen` and `Farbe` in different task expressions can support `Rahmenfarbe` when the tool and a separate subject match. In writing without spaces, two non-overlapping fragments from different task expressions can support a complete subject. A single fragment is insufficient. These checks skip entries with explicit operation requirements and stay silent on ties.
 
 ### Different tasks in the same tool
 
