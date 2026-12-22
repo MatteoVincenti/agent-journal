@@ -17,6 +17,7 @@ This version includes the changes from the [first release candidate](#120-rc1---
 ### Fixed
 
 - `find` and the prompt hook separate Latin tool names and diagnostic codes from adjoining text in other scripts. A tool name followed by a Japanese particle could previously disappear from search.
+- The prompt hook ignores incidental matches on domain suffixes in URLs and hostnames with subdomains. A common word in a question could otherwise promote advice about a different tool.
 - When notes match the same number of distinct query concepts, `find` and the prompt hook now favor matches in the title and the entry summary or rule’s `Do` line. Repeated mentions in the text or sources used to push less relevant notes ahead.
 - `read` now checks translation suggestions against all eligible IDs in the call. Previously it silently skipped every suggestion when the agent opened several notes together.
 - The quote check now distinguishes a missing comparison from zero matches. `review` reports recent skip reasons, including multiple receipts in one shell result.

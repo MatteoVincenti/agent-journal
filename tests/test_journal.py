@@ -1085,6 +1085,21 @@ class JournalTest(unittest.TestCase):
         self.assertEqual([("JRN-6", 4), ("JRN-5", 3), ("JRN-4", 3)],
                          [(hit["id"], hit["matched_words"]) for hit in hits])
 
+    def test_domain_suffix_alone_cannot_decide_a_prompt_match(self):
+        (self.vault / "synonyms.md").write_text("- client: otter, tapir\n- sync: sincronizar\n", encoding="utf-8")
+        for title, keywords in (("Sync otter files", "otter sync"),
+                                ("Sync the remote directory", "tapir sync, repo.tapir.net, https://tapir.dev/manual")):
+            self.assertEqual(0, self.create(title=title, keywords=keywords, projects=["All projects"]).returncode)
+        for suffix in ("net", "dev"):
+            query = f"sincronizar otter {suffix}"
+            output = self.configured_hook("codex", "UserPromptSubmit", {"prompt": query})
+            self.assertEqual(["JRN-4", "JRN-5"], re.findall(r"JRN-\d+", output))
+        self.assertIn("JRN-5", self.configured_hook("codex", "UserPromptSubmit", {"prompt": "sync repo.tapir.net"}))
+        self.assertIn("JRN-5", self.run_tool("find", "repo.tapir.net").stdout)
+        self.assertEqual("", self.configured_hook("codex", "UserPromptSubmit", {"prompt": "repo net"}))
+        self.assertEqual(0, self.create(title="Inspect otter.client.reset()", projects=["All projects"]).returncode)
+        self.assertIn("JRN-6", self.configured_hook("claude", "UserPromptSubmit", {"prompt": "otter reset"}))
+
     def test_prompt_skips_chitchat_secrets_and_invalid_input_before_search(self):
         usage = self.vault / "tools/usage.tsv"
         before = usage.read_bytes() if usage.exists() else b""

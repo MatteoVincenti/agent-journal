@@ -832,10 +832,11 @@ def rank(docs, terms, limit, lookup):
         return rank_slots(base, docs, slots, limit)
 
 
-def rank_slots(base, docs, slots, limit):
+def rank_slots(base, docs, slots, limit, searchable=str):
     base.execute("create virtual table d using fts5(title, keys, claim, text, tokenize='porter unicode61')")
     base.executemany("insert into d(rowid, title, keys, claim, text) values (?,?,?,?,?)",
-                     [(i, *(d[k].encode("utf-8", "replace").decode() for k in ("title", "keys", "claim", "text"))) for i, d in enumerate(docs)])
+                     [(i, *(searchable(d[k]).encode("utf-8", "replace").decode() for k in ("title", "keys", "claim", "text")))
+                      for i, d in enumerate(docs)])
     coverage, focus = collections.Counter(), collections.Counter()
     usable = []
     for slot in slots:
@@ -2034,7 +2035,11 @@ def prompt_eligible(doc):
             and (doc["status"] == "Approved" or (doc["status"], doc["confidence"]) == ("Current", "Verified")))
 
 
-def prompt_matches(docs, terms, known):
+# Recognize URLs and bare hosts with a subdomain. Leave two-part names such as browser.close alone.
+PROMPT_HOST = re.compile(r"(?<![\w.-])((?:https?://|[\w-]+\.)[\w-]+(?:\.[\w-]+)*)\.([a-z]{2,})(?![\w(-]|\.\w)", re.I)
+
+
+def prompt_matches(docs, terms, known, prompt=""):
     """Require two distinct concepts in one subject, or one exact diagnostic."""
     needed = min(2, len(terms))
     slots = expand(terms, known if needed == 2 else {})
@@ -2044,18 +2049,27 @@ def prompt_matches(docs, terms, known):
     lookup = {alias: i for i, slot in enumerate(slots) for alias in slot}
     alternatives = "|".join(map(re.escape, sorted(lookup, key=len, reverse=True)))
     pattern = re.compile(r"(?<!\w)(?:" + alternatives + r")(?!\w)")
+    # A word in the question can coincide with a domain suffix in a source.
+    # Keep explicit dotted queries searchable and preserve the original text for display.
+    suffixes = set(re.findall(r"\.([a-z]{2,})\b", folded(prompt)))
+
+    def searchable(value):
+        if "." not in value:
+            return value
+        return PROMPT_HOST.sub(lambda m: m[0] if m[2].casefold() in suffixes else m[1], value)
+
     candidates = []
     for doc in docs:
         if not prompt_eligible(doc):
             continue
         subjects = [doc["title"], *doc["subjects"]]
-        if any(len({lookup[word] for word in pattern.findall(folded(part))}) >= needed
+        if any(len({lookup[word] for word in pattern.findall(folded(searchable(part)))}) >= needed
                for subject in subjects for part in str(subject).split(",")):
             candidates.append(doc)
     if not candidates:
         return []
     with contextlib.closing(sqlite3.connect(":memory:")) as base:
-        hits = rank_slots(base, candidates, slots, 2)
+        hits = rank_slots(base, candidates, slots, 2, searchable)
     # A weaker match should never fill the second suggestion.
     return hits[:1] if len(hits) == 2 and hits[1]["matched"] < hits[0]["matched"] else hits
 
@@ -2120,7 +2134,7 @@ def prompt_context(args, event):
     notes = load_wiki()
     project, _ = current_project(notes)
     docs, _ = documents(notes, project, False, False, "", "")
-    matches = prompt_matches(docs, terms, known)
+    matches = prompt_matches(docs, terms, known, event.get("prompt"))
     header = "Journal matches. Check applicability with journal.py read ID."
     lines = {}
     remaining = min(480, args.chars) - len(header)
