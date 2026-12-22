@@ -883,8 +883,13 @@ def phrases(terms, lookup):
     width = min(MAX_PHRASE_WORDS, max(term.count(" ") + 1 for term in lookup))
     i = 0
     while i < len(terms):
+        # find keeps punctuation in tool names. Drop an elided prefix only when
+        # the remaining expression is in the dictionary. Keep quoted phrases intact.
+        elided = " " not in terms[i] and re.match(r"^[^\W\d_]+['’ʼ]", terms[i])
         for end in range(min(len(terms), i + width), i, -1):
             key = phrase_key(" ".join(terms[i:end]))
+            if elided and key not in lookup:
+                key = key.partition(" ")[2]
             if key in lookup:
                 yield key
                 i = end

@@ -13,6 +13,10 @@ All notable changes to this project are documented in this file. The format is b
 - The keeper generates multilingual synonyms, compound expressions and word forms during import. `synonyms --languages` shows the vault preferences. `synonyms --entry ID --add` checks new vocabulary against an eligible entry.
 - Search recognizes expressions of up to six parts. When no stronger match exists, a reviewed expression can match an entire compound keyword in the prompt hook.
 
+### Fixed
+
+- `find` recognizes a known expression after an elided prefix with either a straight or curly apostrophe.
+
 ## [1.3.0] - 2026-12-22
 
 ### Added

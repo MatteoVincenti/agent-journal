@@ -986,9 +986,12 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(1, active.count("  Forms:"))
         self.assertFalse((self.vault / "inbox/synonym-candidates.md").exists())
         for query in ("elenco di controllo dell'accesso", "elenchi di controllo dell’accesso",
+                      "l’elenco di controllo dell’accesso", "dell'elenco di controllo dell'accesso",
                       "قائمة التحكم في الوصول", "アクセス制御リスト", "access control list", "access list"):
             result = self.run_tool("find", query, "--json")
-            hit = json.loads(result.stdout)["results"][0]
+            hits = json.loads(result.stdout)["results"]
+            self.assertTrue(hits, query)
+            hit = hits[0]
             self.assertEqual(("JRN-4", 1, 1), (hit["id"], hit["matched_words"], hit["query_words"]), query)
             for client in ("claude", "codex"):
                 shown = self.configured_hook(client, "UserPromptSubmit", {"prompt": query})
