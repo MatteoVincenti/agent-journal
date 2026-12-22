@@ -44,6 +44,7 @@ MAX_PHRASE_WORDS = 6
 MAX_ENTRY_PAIRS = 16
 OPERATION = re.compile(r"^Operation (JRN-\d+):[ \t]*(.*)$")
 MAX_OPERATION_TERMS = 32
+COMMON_RATIO = 10  # Require more than ubiquitous terms when the question has a much rarer subject.
 LANGUAGE_CODE = re.compile(r"[A-Za-z]{2,3}")
 ALL = "All projects"
 NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
@@ -2322,18 +2323,35 @@ def prompt_in_scope(doc, prompt, visible_tools=()):
     return True
 
 
+def nearby_phrase(words, tokens):
+    """Keep every word of a longer expression, allowing at most two intervening tokens in total."""
+    for i, word in enumerate(tokens):
+        if word == words[0]:
+            window = iter(tokens[i + 1:i + len(words) + 2])
+            if all(other in window for other in words[1:]):
+                return True
+    return False
+
+
 def matches_operation(value, prompt, terms, known, partial=None):
     """Check a candidate's task without making its wording an alias for the topic."""
     expressions = {form for term in value.split(",") for form in operation_forms(folded(term.strip()))}
     # Keep short words and the original order, including in continuous scripts.
     tokens = [folded(token) for token in prompt_tokens(prompt, expressions)]
     exact = expressions.intersection(phrases(tokens, expressions))
-    if partial is not None:
+    if partial is None:
+        groups = {known[term] for term in terms if term in known}
+        if exact or any(known[expression] in groups for expression in expressions if expression in known):
+            return True
+    else:
         # A fragment of a topic needs a complete, independent action phrase.
-        return any(" " in expression and partial.difference(expression.split()) for expression in exact)
-    groups = {known[term] for term in terms if term in known}
-    if exact or any(known[expression] in groups for expression in expressions if expression in known):
+        expressions = {term for term in expressions if " " in term and partial.difference(term.split())}
+        if exact & expressions:
+            return True
+    if any(nearby_phrase(term.split(), tokens) for term in expressions if term.count(" ") >= 2):
         return True
+    if partial is not None:
+        return False
     # A two-word task can change word order and admit a short modifier.
     pairs = {frozenset(term.split()) for term in expressions if term.count(" ") == 1}
     pairs = {pair for pair in pairs if len(pair) == 2 and pair.isdisjoint(STOP)}
@@ -2367,9 +2385,9 @@ def prompt_matches(docs, terms, known, prompt="", operations=None):
     # In a longer question two words from opposite ends of a title often
     # describe different things. Compare adjacent concepts in either order.
     reviewed = {i for i, slot in enumerate(slots) if phrase_key(slot[0]) in known}
+    tokens = [folded(token) for token in prompt_tokens(prompt, known)]
     neighbors = set()
     if len(slots) > 2:
-        tokens = [folded(token) for token in prompt_tokens(prompt, known)]
         sequence = [lookup.get(known[word][0] if word in known else word) for word in phrases(tokens, known)]
         neighbors = {frozenset((a, b)) for a, b in zip(sequence, sequence[1:]) if a != b and None not in (a, b)}
 
@@ -2381,7 +2399,8 @@ def prompt_matches(docs, terms, known, prompt="", operations=None):
             value = folded(searchable(part))
             found = list(pattern.finditer(value))
             for a, b in zip(found, found[1:]):
-                if lookup[a[0]] != lookup[b[0]] and not any(map(word_character, value[a.end():b.start()])):
+                between = re.findall(r"\w+", value[a.end():b.start()])
+                if lookup[a[0]] != lookup[b[0]] and len(between) <= 1 and set(between) <= STOP:
                     return hits
         return set()
 
@@ -2416,6 +2435,9 @@ def prompt_matches(docs, terms, known, prompt="", operations=None):
         hits = {key for key in keys if lookup.get(key) in shared}
         return bool(hits & compounds) and len({lookup[key] for key in hits}) >= 2
 
+    # Keep words that are weak alone but useful inside a reviewed expression.
+    topic_words = {word for word in tokens if len(word) >= 3} - STOP - visible_tools
+
     def partial_topic(doc):
         # The keeper can describe an operation in everyday words. Look for an
         # independent part of a reviewed topic, including its translations.
@@ -2424,7 +2446,7 @@ def prompt_matches(docs, terms, known, prompt="", operations=None):
             group = known.get(phrase_key(folded(key.strip())))
             if group and len(set(phrase_key(group[0]).split()) - STOP) >= 2:
                 parts.update(word for alias in group for word in phrase_key(alias).split())
-        return parts.intersection(terms) - visible_tools
+        return parts & topic_words
 
     candidates, fallback, methods, partials = [], [], [], []
     for doc in eligible:
@@ -2449,6 +2471,14 @@ def prompt_matches(docs, terms, known, prompt="", operations=None):
                 methods.append(doc)
             continue
         matches.append(doc)
+    if candidates and len(slots) > 2 and len(eligible) >= COMMON_RATIO:
+        # Count each concept at most once per visible document. A generic pair
+        # should not bury a rarer subject just because it occurs in a long title.
+        evidence = {doc["id"]: concepts(doc["title"]) | concepts(doc["keys"]) for doc in eligible}
+        counts = collections.Counter(slot for hits in evidence.values() for slot in hits)
+        limit = COMMON_RATIO * min(counts.values(), default=1)
+        candidates = [doc for doc in candidates if (operations and doc["id"] in operations)
+                      or any(counts[slot] < limit for slot in evidence[doc["id"]])]
     if not candidates and not fallback:
         if len(partials) == 1:
             fallback = partials

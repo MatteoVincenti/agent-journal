@@ -1255,6 +1255,34 @@ class JournalTest(unittest.TestCase):
                       "Otter send a batch at different speeds", "Finch inviare dati"):
             self.assertNotIn("JRN-4", ids(query), query)
 
+    def test_frequent_terms_do_not_displace_a_specific_subject_in_a_long_prompt(self):
+        for i in range(10):
+            self.create(title=f"Collect sample report {i}", projects=["All projects"])
+        self.create(title="Inspect rookery", projects=["All projects"])
+        def ids(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        self.assertIn("JRN-", ids("sample report"))
+        self.assertNotIn("JRN-", ids("sample report for the rookery"))
+        self.assertIn("JRN-14", ids("Inspect rookery sample report"))
+        self.assertIn("JRN-", ids("sample report for an unknown bird"))
+        for fields in ({"projects": ["other-app"]}, {"confidence": "Observed"}, {"valid_until": "2000-01-01"}):
+            self.create(title="Look for the bird", **{"projects": ["All projects"], **fields})
+        self.assertIn("JRN-", ids("sample report for an unknown bird"))
+
+    def test_a_long_operation_can_include_a_tool_between_its_words(self):
+        self.create(title="Upload above the speed limit in Finch", keywords="speed limit",
+                    tools=["Finch 1.0"], projects=["All projects"])
+        path = self.vault / "synonyms.md"
+        path.write_text("- speed limit: time allowance, limite di velocità\n"
+                        "Operation JRN-4: upload, send the files, inviare i documenti\n", encoding="utf-8")
+        def ids(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        self.assertIn("JRN-4", ids("Can I send in Finch the files in less time?"))
+        self.assertIn("JRN-4", ids("Come inviare con Finch i documenti a velocità ridotta?"))
+        self.assertNotIn("JRN-4", ids("Can I send in Finch the files?"))
+        self.assertNotIn("JRN-4", ids("Can I send in Otter the files in less time?"))
+        self.assertNotIn("JRN-4", ids("How much time to send several reports using Finch and copy the files?"))
+
     def test_tool_scope_keeps_punctuation_and_script_boundaries(self):
         module = runpy.run_path(str(TOOL))
         allows = module["prompt_in_scope"]
