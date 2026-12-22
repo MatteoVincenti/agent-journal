@@ -10,11 +10,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
+- The keeper reviews five older eligible entries or Approved rules at each import. `vocabulary` lists outstanding work by language and revision. `vocabulary --save` checks a batch before saving it in the local dictionary.
 - The keeper generates multilingual synonyms, compound expressions and word forms during import. `synonyms --languages` shows the vault preferences. `synonyms --entry ID --add` checks new vocabulary against an eligible entry.
 - Search recognizes expressions of up to six parts. When no stronger match exists, a reviewed expression can match an entire compound keyword in the prompt hook.
 
 ### Fixed
 
+- Prompt matching recognizes versioned tool labels with build details. Independent expressions for a topic and a task can identify advice in any reviewed language. A weaker citation can no longer repeat the same evidence as a direct title match.
 - `find` recognizes a known expression after an elided prefix with either a straight or curly apostrophe.
 - Prompt suggestions check the tool named in the question against each entry or rule's scope before ranking. They skip ambiguous compound matches and incidental pairs of words in cited sources. Manual search remains available across tools.
 - The keeper can distinguish tasks that share a tool and topic with `synonyms --entry ID --set-operation`. The hook checks these expressions before ranking and resolving ties. Manual search is unchanged.

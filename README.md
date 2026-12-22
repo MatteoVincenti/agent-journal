@@ -165,10 +165,11 @@ A question about the same topic can call for different advice depending on the t
 
 - The hook checks recorded tool names against the title and conditions of each entry or rule. If one or more names appear there, the question needs to mention at least one of them. A tool used only to test general advice does not restrict it. Rules use the tools recorded on their sources and their own title and scope.
 - Older notes can lack tool metadata. If their own records supply no applicable name, the hook checks their title and conditions against names from other eligible results for this project. Hidden, expired or unverified entries cannot supply extra names.
-- Names are matched locally, ignoring case, extra spaces and version numbers recorded after the name. The hook keeps punctuation such as the `++` in `C++`. It uses no list of products or languages. A missing tool label or an unfamiliar abbreviation can affect the result.
+- The hook treats `Finch 2.4 (build 31)` and `Finch 2.4 arm64` as `Finch`. It keeps embedded digits and punctuation such as the `++` in `C++`. When several recorded components share a first word, their family name also qualifies if the title uses it on its own. A single multiword name still needs the complete name. These checks use the recorded labels and work across scripts.
+- The keeper can associate two groups of expressions with a specific entry or rule. One describes the subject, the other a symptom or goal. For example, “backup” and “unreadable” together can identify advice on damaged archives. A single occurrence cannot satisfy both groups. A unique match in scope takes precedence. If several items match, the hook looks for independent evidence in those items.
 - In longer questions, two words scattered across a title can give a misleading match. The hook looks for nearby terms unless it has stronger evidence, such as a third concept, two reviewed concepts or a matching operation. For a pair found only in a rule's source, the terms must also be adjacent in the question. Their order can differ.
 - The hook counts how often the question's concepts occur in eligible notes and rules. When every direct match in a result is at least ten times as common as the question's rarest known concept, the hook skips that result unless a reviewed operation supports it. A common phrase such as “sample report” can still work on its own.
-- If the match comes only from a rule's source, at least one of the matched concepts must also occur in the rule title, its conditions or the other field of that same source. Exact diagnostics still qualify directly.
+- If the match comes only from a rule's source, at least one of the matched concepts must also occur in the rule title, its conditions or the other field of that same source. When another title covers the same pair and the rule adds no new evidence, the hook keeps the stronger result. Exact diagnostics still qualify directly.
 - When no stronger match survives, a known expression can match an entire compound keyword. If several entries match the same set of concepts in their titles, keywords and tools, the hook withholds those ambiguous suggestions. Add the operation or use `find` to see the alternatives.
 
 ### Different tasks in the same tool
@@ -216,9 +217,17 @@ Run `journal.py synonyms --languages` to check the list and any pending suggesti
 
 Both `find` and the hook prefer the longest known expression, including short words and elisions. In the example above, both “l’elenco di controllo degli accessi” and “l'elenco di controllo degli accessi” match `access control list`. Check the title and conditions before applying a suggestion.
 
-To cover older notes, ask the keeper for vocabulary only and give their entry IDs. To keep the current translations and add just the task expressions, request “operations only” with those IDs. Both modes leave notes and pending briefs untouched.
+#### How older knowledge gets vocabulary
 
-The keeper uses `synonyms --entry ID --set-operation` to set or replace one entry's expressions in `synonyms.md`. These expressions only filter automatic suggestions for that entry. They do not change shared meanings or manual results. Older entries keep their existing behavior until the keeper sets their operations.
+Each import covers new and updated entries, then the keeper reviews up to five earlier entries or Approved rules across the vault. The next import continues where it left off. This work runs during import, so the first question in a session never has to translate the journal.
+
+Run `python3 "$J" vocabulary` to see the number of eligible items still waiting in this project and the next five. Use `--all-projects` for the whole vault or `--limit 10` for a larger batch, up to 20. The count includes the items shown. To review specific items between imports, ask the keeper for “Vocabulary only” with their IDs. Use “preview only” to inspect the proposed terms without saving. Existing notes, approvals and pending briefs stay intact.
+
+The keeper saves each pair of groups in `synonyms.md` for one ID, language and revision of the advice. A change to the advice invalidates its old terms. Adding a language requests just the missing work. The keeper can skip a language when no safe distinction exists. The hook uses these expressions only for that item. Manual `find` continues to use the shared equivalents.
+
+Any language can be requested. Coverage depends on the expressions the keeper actually reviewed. A question in a language outside your preferences can still match technical terms, but the hook has no live translator. Use `find` when you need a broader search.
+
+The keeper also supports “operations only” for entry IDs. It uses `synonyms --entry ID --set-operation` to set or replace the operation filter for the existing keyword search.
 
 #### When a translation is missing
 
