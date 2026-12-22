@@ -1531,6 +1531,10 @@ class JournalTest(unittest.TestCase):
         self.assertEqual([], ids("The history of a species with an unusually long trunk"))
         self.assertEqual([], ids("Choose a pale terminal background and change the tone"))
         self.assertEqual(["JRN-4"], ids("The trunk history is incomplete"))
+        for q in ["Inspect history du trunk", "Verify trunkのhistory", "Read trunk와history",
+                  "افحصtrunkوhistory", "检查trunk中的history"]:
+            self.assertEqual(["JRN-4"], ids(q), q)
+        self.assertEqual([], ids("Inspect trunk du la history"))
         self.assertEqual(["JRN-5"], ids("Set a pale background on the report"))
         self.assertEqual(["JRN-5"], ids("A pale outline for a new badge on printouts"))
         self.assertIn("JRN-5", self.run_tool("find", "pale background").stdout)

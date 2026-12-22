@@ -260,7 +260,7 @@ The hook can join the pieces of a reviewed phrase or split a reviewed word into 
 
 The hook strips a separate version and trailing build details, or a final parenthetical qualifier. It preserves punctuation and embedded digits. A family name must occur separately in the title and start at least two recorded component names. A matching title takes precedence over a rule that adds no distinct evidence beyond that title's concepts.
 
-In questions, a name of at least two characters can lead a hyphenated word followed by a letter. Keep preceding prefixes, dotted hosts and longer recorded products distinct. In longer questions an entry or rule with no applicable tool that relies on two concepts in a title or keyword needs them together in the question, with at most one filler, unless both are reviewed or an operation applies.
+In questions, a name of at least two characters can lead a hyphenated word followed by a letter. Keep preceding prefixes, dotted hosts and longer recorded products distinct. In longer questions an entry or rule with no applicable tool that relies on two concepts in a title or keyword needs them together in the question, unless both are reviewed or an operation applies. Allow one filler or an unreviewed token of up to two characters between them, including a particle in another script.
 
 For a rule tied to a tool, a subject repeated in the title and conditions can describe just the environment. In a longer question, discount such a subject when the claim omits it, the title matches only one phrase and at most one distinctive concept lies outside the conditions. A separate clue in the claim or matching technical syntax in the title can still identify the task.
 
