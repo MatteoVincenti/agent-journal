@@ -6,11 +6,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- The keeper checks each complete spelling, including changes to accents and stems, before recording a family of inflections.
 - The journal waits for a question. Setup omits startup hooks for all three clients. Older `hook session-start` commands stay silent. Request the project briefing with `journal.py context`.
 - Prompt matching uses local synonyms, counts aliases once and favors the best coverage of the question. A short character budget can still fit a reference to the top result.
 
 ### Fixed
 
+- `find` and the prompt hook separate Latin tool names and diagnostic codes from adjoining text in other scripts. A tool name followed by a Japanese particle could previously disappear from search.
 - When notes match the same number of distinct query concepts, `find` and the prompt hook now favor matches in the title and the entry summary or rule’s `Do` line. Repeated mentions in the text or sources used to push less relevant notes ahead.
 - `read` now checks translation suggestions against all eligible IDs in the call. Previously it silently skipped every suggestion when the agent opened several notes together.
 - The quote check now distinguishes a missing comparison from zero matches. `review` reports recent skip reasons, including multiple receipts in one shell result.

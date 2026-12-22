@@ -349,9 +349,45 @@ def unpunctuated(word):
     return word[left:right]
 
 
-def words(query):
+def separate_tools(text):
+    """Separate Latin tool names from adjoining text without splitting ordinary Latin words."""
+    # Digits and combining marks stay with the preceding letters, including in error codes.
+    result = []
+    latin = None
+    for c in text:
+        if c.isalpha():
+            current = unicodedata.name(c, "").startswith("LATIN ")
+            if latin is not None and latin != current:
+                result.append(" ")
+            latin = current
+        elif not word_character(c):
+            latin = None
+        result.append(c)
+    return "".join(result)
+
+
+def separate_scripts(text, known):
+    """Recognize reviewed terms in continuous text before splitting the surrounding runs."""
+    if text.isascii():
+        return text
+    joined = ("CJK UNIFIED", "CJK COMPATIBILITY", "HIRAGANA", "KATAKANA", "HANGUL", "THAI", "LAO", "KHMER", "MYANMAR")
+    if known and any(unicodedata.name(c, "").startswith(joined) for c in text):
+        aliases = {word for word in known if len(word) >= 2 and unicodedata.name(word[0], "").startswith(joined)}
+        if aliases:
+            pattern = "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
+            parts = re.split(f"({pattern})", text, flags=re.IGNORECASE)
+            return " ".join(part if i % 2 else separate_tools(part) for i, part in enumerate(parts))
+    return separate_tools(text)
+
+
+def words(query, known=None):
     """Content words and quoted phrases, in order, without repeats."""
-    found = [a or b for a, b in re.findall(r'"([^"]+)"|([^\s",;()]+)', folded(query))]
+    found = []
+    for quoted, word in re.findall(r'"([^"]+)"|([^\s",;()]+)', folded(query)):
+        if quoted:
+            found.append(quoted)
+        else:
+            found.extend(separate_scripts(word, known or {}).split())
     # A final vowel sign or other combining mark is part of the word in many scripts.
     cleaned = (unpunctuated(word) for word in found)
     return [word for word in dict.fromkeys(cleaned) if word and word not in STOP][:24]
@@ -861,13 +897,13 @@ def belongs(match, project):
 
 def find(args):
     started = time.perf_counter()
-    terms = words(" ".join(args.terms))
+    lookup = synonym_lookup()
+    terms = words(" ".join(args.terms), lookup)
     if not terms:
         die("Give at least one tool, error or subject word.")
     notes = load_wiki()
     project, matched = current_project(notes, args.project)
     docs, hidden = documents(notes, project, args.all_projects, args.all_status, args.kind, args.domain)
-    lookup = synonym_lookup()
     results, elsewhere = rank(docs, terms, args.limit, lookup), rank(hidden, terms, 99, lookup)
     pending = []
     for path, match, body in (() if args.domain or args.kind == "rules" else waiting_briefs()):
@@ -1974,14 +2010,8 @@ questo questa quello quella facciamo fare fai dimmi ora ore oggi sta stiamo anda
 
 
 def prompt_tokens(prompt, known):
-    """Keep combining marks. Split unspaced text only at known vocabulary, longest first."""
-    text = unicodedata.normalize("NFC", prompt)
-    joined = ("CJK UNIFIED", "CJK COMPATIBILITY", "HIRAGANA", "KATAKANA", "THAI", "LAO", "KHMER", "MYANMAR")
-    if any(unicodedata.name(c, "").startswith(joined) for c in text):
-        aliases = {word for word in known if len(word) >= 2 and unicodedata.name(word[0], "").startswith(joined)}
-        if aliases:
-            pattern = "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
-            text = re.sub(pattern, r" \g<0> ", text)
+    """Keep combining marks and recognize the original case of diagnostic codes."""
+    text = separate_scripts(unicodedata.normalize("NFC", prompt), known)
     return "".join(c if word_character(c) else " " for c in text).split()
 
 

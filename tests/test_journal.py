@@ -869,6 +869,41 @@ class JournalTest(unittest.TestCase):
             self.assertEqual("", submit(weak), weak)
         self.assertIn("JRN-4", self.run_tool("find", "शाखा", "हटाएँ").stdout)
 
+    def test_mixed_scripts_keep_technical_words_whole(self):
+        self.assertEqual(0, self.create(title="Inspect SQLite3 cache", projects=["All projects"]).returncode)
+        for client in ("codex", "claude"):
+            for prompt in ("SQLite3のcacheを調べる", "检查SQLite3中的cache", "SQLite3에서cache를", "افحصSQLite3وcache"):
+                shown = self.configured_hook(client, "UserPromptSubmit", {"prompt": prompt})
+                self.assertIn("JRN-4", shown, (client, prompt))
+            for prompt in ("SQLite3のcacheable", "mySQLite3とcache", "SQLite3のcache_size", "SQLite3のSQLite3"):
+                self.assertEqual("", self.configured_hook(client, "UserPromptSubmit", {"prompt": prompt}), prompt)
+        self.assertIn("JRN-4", self.run_tool("find", "检查SQLite3中的cache").stdout)
+        self.assertNotIn("JRN-4", self.run_tool("find", '"检查SQLite3中的cache"').stdout)
+
+    def test_mixed_scripts_keep_reviewed_forms_marks_and_diagnostics(self):
+        self.assertEqual(0, self.create(title="Inspect otter cache", projects=["All projects"]).returncode)
+        self.assertEqual(0, self.create(title="Diagnose E732", projects=["All projects"]).returncode)
+        (self.vault / "synonyms.md").write_text(
+            "- cache: キャッシュ, संग्रह, مخزن, 缓存, 高速RAM\n- otter: 川獺\n", encoding="utf-8")
+        for prompt in ("otterでキャッシュを確認", "检查otter的缓存", "otterसंग्रह", "مخزنotter", "川獺のキャッシュ", "otterの高速RAM"):
+            self.assertIn("JRN-4", self.configured_hook("codex", "UserPromptSubmit", {"prompt": prompt}), prompt)
+        self.assertIn("JRN-4", self.run_tool("find", "otterでキャッシュを確認").stdout)
+        self.assertIn("JRN-5", self.configured_hook("codex", "UserPromptSubmit", {"prompt": "錯誤E732です"}))
+        self.assertEqual("", self.configured_hook("codex", "UserPromptSubmit", {"prompt": "錯誤E732extraです"}))
+
+    def test_accent_changes_use_complete_reviewed_spellings(self):
+        self.assertEqual(0, self.create(title="Inspect otter origin", projects=["All projects"]).returncode)
+        self.run_tool("read", "JRN-4", "--language", "es", "--suggest", "origen=origin")
+        result = self.run_tool("synonyms", "--accept", "es:origen=origin", "--forms", "{origen|orígenes}")
+        self.assertEqual(0, result.returncode, result.stderr)
+        for spelling in ("origen", "orígenes", "ori\u0301genes", "origenes"):
+            expected = spelling != "origenes"
+            query = "otter " + spelling
+            self.assertEqual(expected, "JRN-4" in self.run_tool("find", query).stdout, spelling)
+            for client in ("codex", "claude"):
+                shown = self.configured_hook(client, "UserPromptSubmit", {"prompt": query})
+                self.assertEqual(expected, "JRN-4" in shown, (client, spelling))
+
     def test_synonym_forms_learn_from_one_observation_and_count_once(self):
         self.assertEqual(0, self.create(title="Delete a local branch", projects=["All projects"]).returncode)
         def submit(prompt):
