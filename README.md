@@ -170,6 +170,7 @@ A question about the same topic can call for different advice depending on the t
 - The keeper can associate two groups of expressions with a specific entry or rule. One describes the subject, the other a symptom or goal. For example, “backup” and “unreadable” together can identify advice on damaged archives. A single occurrence cannot satisfy both groups. A unique match in scope takes precedence. If several items match, the hook looks for independent evidence in those items.
 - In longer questions, two words scattered across a title can give a misleading match. The hook looks for nearby terms unless it has stronger evidence, such as a third concept, two reviewed concepts or a matching operation. If an entry or rule applies across tools and relies on just two words, the hook also checks that they occur together in the question, allowing one filler or a short connecting word of up to two characters. A pair found only in a rule's source needs adjacent terms. Their order can differ.
 - A rule can repeat the name of a format or component in both its title and its conditions. For example, “Measure delays on Lark Box7 links” can apply to Lark deployments using Box7. A request to set up Box7 in Lark needs different advice. The hook checks for evidence of the task in the rule itself before using a repeated subject.
+- A word from a longer task can describe an unrelated operation. If the keeper recorded “transfer time”, a request to create a file on every transfer can still mention the same format. The hook discounts that isolated fragment. It also checks whether several rules for the same tool share all the recognized clues. In a longer question, a distinguishing action or symptom can resolve that ambiguity.
 - When several rules cite the same source, the hook checks which titles explain the question. A rule that covers only part of a stronger title cannot return through the shared citation. For tied subjects with at least two title matches, the hook looks for distinguishing concepts in the rules' own instructions. A tie with no such evidence stays silent.
 - The hook counts how often the question's concepts occur in eligible notes and rules. When every direct match in a result is at least ten times as common as the question's rarest known concept, the hook skips that result unless a reviewed operation supports it. A common phrase such as “sample report” can still work on its own.
 - If the match comes only from a rule's source, at least one of the matched concepts must also occur in the rule title, its conditions or the other field of that same source. When another title covers the same pair and the rule adds no new evidence, the hook keeps the stronger result. Exact diagnostics still qualify directly.
@@ -193,6 +194,8 @@ For an item's two groups, the hook prefers exact wording. It also recognizes sho
 
 A partial expression needs stronger support. The question must name a tool required by the item and match one group exactly. Outside that match it needs a word used in at least two expressions from the other group and a further distinct word from either group. Several endings of one word count as one expression. These checks run locally in any reviewed language. A paraphrase with no shared vocabulary can still be missed.
 
+Words shared by both groups cannot supply those two extra clues. If ordinary matching fails, the hook can also recognize parts of longer compounds. For example, a review with the German words `Fotorahmen` and `Farbe` in different task expressions can support `Rahmenfarbe` when the tool and a separate subject match. In writing without spaces, two non-overlapping fragments from different task expressions can support a complete subject. A single fragment is insufficient. These checks skip entries with explicit operation requirements and stay silent on ties.
+
 ### Different tasks in the same tool
 
 Two entries about the queue limit in Finch might explain how to upload and download files. During import the keeper can record expressions for each task in the vault languages. A question about sending files can then select the upload entry. Asking how to display the queue limit skips both entries, even if the tool and topic match.
@@ -208,6 +211,16 @@ The hook and `find` rank notes by how many distinct concepts from the question t
 The prompt hook ignores incidental domain suffixes in URLs and hostnames with subdomains. For example, the Portuguese word `com` adds no weight to a reference to `registry.example.com`. Asking about the full hostname still works.
 
 The [Codex](https://developers.openai.com/codex/hooks/) and [Claude Code](https://code.claude.com/docs/en/hooks#userpromptsubmit) hooks receive the prompt on standard input. The journal runs no model and saves no prompt text. A small temporary file holds hashes to suppress repeats within a session. If another hook is writing to the file, the journal retries briefly. A suggestion can repeat if the file stays unavailable. `journal.py stats` reports prompt searches and output size separately. [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference#userpromptsubmitted--userpromptsubmit) discards output from this event in file-based hooks. It uses `find` for non-trivial tasks and keeps the quote check and stop reminder.
+
+### Prompt response time and privacy
+
+The first useful question reads the project pages, entries and guidelines. Later questions can reuse the eligible fields in `tools/.prompt-cache` inside the private vault. This file contains note text and is readable only by the owner. It contains no question, search result history or session ID. Keep it private like the notes themselves.
+
+The hook checks the project and source files each time. A different project, a new day, an edited source or a script update requires a fresh read. Changes to `synonyms.md` apply on the next question. If the cache is unavailable the hook reads Markdown directly. A confirmed project purge clears the cache. You can delete it at any time or set `JOURNAL_PROMPT_CACHE=off` in the client's environment to disable reuse and writes.
+
+The client still allows three seconds. The hook limits each Git lookup to half a second and uses only shared knowledge if project detection times out. A busy machine or a cold read can still exceed the client limit. The `prompt` times in `stats` exclude interpreter startup. Measure the complete command when investigating a timeout.
+
+### Hook setup and quote checks
 
 When updating an earlier test build, follow [Update it](skills/journal/SETUP.md#update-it) to remove the journal's old startup command. The updated tool silently accepts that command while older configurations still reference it.
 
@@ -245,6 +258,8 @@ Each import covers new and updated entries, then the keeper reviews up to five e
 Run `python3 "$J" vocabulary` to see the number of eligible items still waiting in this project and the next five. Use `--all-projects` for the whole vault or `--limit 10` for a larger batch, up to 20. The count includes the items shown. To review specific items between imports, ask the keeper for “Vocabulary only” with their IDs. Use “preview only” to inspect the proposed terms without saving. Existing notes, approvals and pending briefs stay intact.
 
 The keeper saves each pair of groups in `synonyms.md` for one ID, language and revision of the advice. A change to the advice invalidates its old terms. Adding a language requests just the missing work. The keeper can skip a language when no safe distinction exists. The hook uses these expressions only for that item. Manual `find` continues to use the shared equivalents.
+
+If existing terms trigger unrelated advice, ask the keeper for “Vocabulary only, revise existing vocabulary for TST-14, preview only” with the affected ID. For example, “after opening” might apply to several tasks while “still locked after opening” identifies a symptom. The keeper inspects the current groups with `python3 "$J" vocabulary TST-14 --revise`. When you ask it to save a correction, the tool checks that the advice and the original terms still match. Other languages keep their reviews.
 
 Any language can be requested. Coverage depends on the expressions the keeper actually reviewed. A question in a language outside your preferences can still match technical terms, but the hook has no live translator. Use `find` when you need a broader search.
 

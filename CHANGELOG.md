@@ -6,17 +6,21 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- The prompt hook reuses eligible fields in an optional, owner-only vault cache. It checks project scope and source changes on every search and bounds Git lookups. A confirmed purge removes the cache.
+- Two independent parts of reviewed expressions can recover longer compounds and unsegmented text. Words shared by the subject and task cannot supply the extra evidence for a partial match.
 - The prompt hook recognizes open, hyphenated and closed compounds, tools at the start of hyphenated words and short paraphrases of reviewed expressions. Exact wording wins. Partial matches need an applicable tool and independent supporting words.
 - The README explains how to set import and consolidation thresholds. The update guide shows how to verify them in each client and preserve local edits when replacing the vault script.
 
 ### Added
 
+- `vocabulary ID --revise` lets the keeper inspect and correct overly broad task expressions without overwriting a concurrent review.
 - The keeper reviews five older eligible entries or Approved rules at each import. `vocabulary` lists outstanding work by language and revision. `vocabulary --save` checks a batch before saving it in the local dictionary.
 - The keeper generates multilingual synonyms, compound expressions and word forms during import. `synonyms --languages` shows the vault preferences. `synonyms --entry ID --add` checks new vocabulary against an eligible entry.
 - Search recognizes expressions of up to six parts. When no stronger match exists, a reviewed expression can match an entire compound keyword in the prompt hook.
 
 ### Fixed
 
+- The prompt hook checks whether multiple rules for the same tool share all recognized clues. An isolated word from a longer task expression can no longer turn a repeated environment label into evidence for that task.
 - Prompt suggestions filter scattered word pairs in entries and repeated setup details in rules. When ordinary matches fail, a named tool, a whole topic word and two independent task clues can recover related spellings from a single vocabulary review.
 - Prompt suggestions check tool conditions before titles and distinguish a task from platform details and common words. Rules citing the same evidence compete on their own titles and instructions before either suggestion is shown.
 - The hook skips incidental pairs in longer questions and checks the instructions of rules that match the same title concepts and cite the same evidence.

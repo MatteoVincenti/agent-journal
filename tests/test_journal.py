@@ -1426,6 +1426,36 @@ class JournalTest(unittest.TestCase):
         page.write_text(page.read_text().replace("status: Approved", "status: Draft"))
         self.assertNotIn("TST-1", [r["id"] for r in batch()["items"]])
 
+    def test_revising_a_task_requires_the_specific_record_seen_and_keeps_other_languages(self):
+        key = "TST-1"
+        def current(*opts):
+            output = self.run_tool("vocabulary", key, *opts)
+            self.assertEqual(0, output.returncode, output.stderr)
+            return json.loads(output.stdout)["items"]
+        row, = current()
+        def save(terms, **other):
+            record = dict(id=key, revision=row["revision"], terms=terms, **other)
+            return self.run_tool("vocabulary", "--save", "--include", "nl", text=json.dumps([record]))
+        initial = {"en": [["pattern"], ["after editing", "wrong boundary"]],
+                   "nl": [["patroon"], ["verkeerde grens"]]}
+        self.assertEqual(0, save(initial).returncode)
+        path = self.vault / "synonyms.md"
+        other = next(s for s in path.read_text().splitlines() if " nl: " in s)
+        review, = current("--revise")
+        self.assertEqual({"en": "pattern / after editing, wrong boundary"}, review["previous"])
+        self.assertEqual([], current())
+        self.assertNotEqual(0, self.run_tool("vocabulary", "--revise").returncode)
+        self.assertNotEqual(0, save({"en": []}, previous={}).returncode)
+        revised = {"en": [["pattern"], ["wrong boundary"]]}
+        self.assertNotEqual(0, save(revised).returncode)
+        self.assertEqual(0, save(revised, previous=review["previous"]).returncode)
+        after = path.read_text()
+        self.assertIn(other, after)
+        self.assertNotIn("after editing", after)
+        self.assertNotEqual(0, save(initial, previous=review["previous"]).returncode)
+        self.assertNotEqual(0, save({"en": []}, previous=review["previous"]).returncode)
+        self.assertEqual(after, path.read_text())
+
     def test_scoped_vocabulary_needs_two_independent_signals_and_the_right_tool(self):
         self.create(title="Keep directory names out of Lark exports", tools=["Lark 2.4.0 (build 42)"],
                     projects=["All projects"])
@@ -1558,6 +1588,39 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(["TST-2"], ids("Lark Reed bundle comments"))
         self.assertEqual(["TST-2"], ids("Lark Reed bundle --trim"))
 
+    def test_shared_tool_subjects_need_an_independent_task(self):
+        j = runpy.run_path(str(TOOL))
+        def rule(n, title, when, claim, keys):
+            return dict(id=f"TST-{n}", status="Approved", warnings=[], kind="rule",
+                        tools=["Lark 3"], title=title, when=when,
+                        claim=claim, subjects=[], keys=keys, text=claim)
+        docs = [rule(1, "Identify who rewrote a route, inspect its final node", "Lark",
+                     "Inspect the final node to identify who rewrote the route.", "author route final node"),
+                rule(2, "Remove a node", "Lark", "Remove stale nodes.", "final node route removal"),
+                rule(3, "Compare paths", "Lark", "Compare paths.", "final node route path")]
+        def ids(q):
+            return [d["id"] for d in j["prompt_matches"](docs, j["prompt_terms"](q, {}), {}, q)]
+        for q in ["Lark elenco route con lo stesso final node", "Larkで同じfinal nodeのrouteを一覧にする"]:
+            self.assertEqual([], ids(q))
+        self.assertEqual(["TST-1"], ids("Lark identify who rewrote the route with this final node"))
+        docs[1]["warnings"] = ["Expired"]
+        self.assertEqual(["TST-1"], ids("Lark inspect the final node"))
+
+    def test_one_word_of_a_reviewed_task_beside_an_identifier_is_incomplete(self):
+        j = runpy.run_path(str(TOOL))
+        d = dict(id="TST-1", status="Approved", warnings=[], kind="rule", tools=["Finch 1"],
+                 title="Measure transfer time in Finch QX7 archives", when="Finch QX7 archives",
+                 claim="Measure transfer time before changing settings.", subjects=[], keys="", text="")
+        key = (d["id"], j["vocabulary_revision"](d), "en")
+        def ids(q, revision=key):
+            found = j["prompt_matches"]([d], j["prompt_terms"](q, {}), {}, q,
+                                        cues={revision: "archives, reports / transfer time, slow transfer"})
+            return [doc["id"] for doc in found]
+        self.assertEqual([], ids("In Finch create QX7 files on each transfer"))
+        self.assertEqual(["TST-1"], ids("Measure transfer time on Finch QX7 files"))
+        self.assertEqual(["TST-1"], ids("Finch QX7 reports with slow transfer"))
+        self.assertEqual(["TST-1"], ids("In Finch create QX7 files on each transfer", ("TST-1", "old", "en")))
+
     def test_scoped_cognates_require_a_topic_and_two_distinct_task_words(self):
         module = runpy.run_path(str(TOOL))
         doc = dict(id="TST-2", title="Investigate a sensor", when="Otter", tools=["Otter 2"],
@@ -1584,6 +1647,41 @@ class JournalTest(unittest.TestCase):
         doc["when"] = "All projects"
         self.assertEqual([], ids("Otter termómetro temperaturas mínimas", value,
                                  (key[0], module["vocabulary_revision"](doc), key[2])))
+
+    def test_compound_task_needs_a_whole_subject_and_two_independent_parts(self):
+        j = runpy.run_path(str(TOOL))
+        d = dict(id="TST-1", status="Approved", warnings=[], kind="rule", tools=["Finch 1"],
+                 title="Check artifacts", when="Finch", claim="Read the report.", subjects=[], keys="", text="")
+        def ids(q, value, docs=None):
+            docs = docs or [d]
+            cues = {(doc["id"], j["vocabulary_revision"](doc), "xx"): value for doc in docs}
+            found = j["prompt_matches"](docs, j["prompt_terms"](q, {}), {}, q, cues=cues)
+            return [doc["id"] for doc in found]
+        value = "archive / missing files, bookshelf"
+        self.assertEqual(["TST-1"], ids("Finch archive missing shelves", "archive / missing files, bookshelves"))
+        self.assertEqual(["TST-1"], ids("Finch archive missing shelfmarks", "archive / missing files, highshelfmark"))
+        self.assertEqual(["TST-1"], ids("Finch Paket offene Rechnungen", "paket / offene fragen, teilrechnung"))
+        self.assertEqual(["TST-1"], ids("Finch Paket Rahmenfarbe", "paket / farbe ändern, fotorahmen"))
+        self.assertEqual([], ids("Finch Paket Rahmenfarbe", "paket / farben, fotorahmen"))
+        for q in ["Finch archive missing", "Finch archive shelf", "Finch archive missing shelf",
+                  "Finch archive missing bookshelfcase", "Finch archives missing shelves", "Finch missing shelves"]:
+            self.assertEqual([], ids(q, value), q)
+        compact = "帳票 / 詳細な説明, 自動の再計算"
+        question = "Finchで帳票の詳細を変更して再計算したい"
+        self.assertEqual(["TST-1"], ids(question, compact))
+        self.assertEqual([], ids(question, compact, [d, dict(d, id="TST-2")]))
+        for q in ["Finchで帳票の詳細を見る", "Finchで再計算する", "Finchで帳票を再計算する",
+                  "Finchで帳票の詳細な内容を説明して", "Rookで帳票の詳細を再計算する"]:
+            self.assertEqual([], ids(q, compact), q)
+        self.assertEqual(["TST-1"], ids("Finch查看收据明细应该怎么重新结算",
+                                         "收据 / 明细的内容, 立即重新结算"))
+
+    def test_fragments_cannot_reuse_a_subject_or_two_short_prefixes(self):
+        j = runpy.run_path(str(TOOL))
+        q = j["CueQuery"]("Ticket group external data during creation")
+        self.assertFalse(q.match("ticket, ticket group, data model / data loss, data recovery, during sync"))
+        self.assertFalse(j["related_task"]("report / camera tests, camera setup, sigil quality",
+                                           {"report", "camping", "sigh"}))
 
     def test_related_spellings_cannot_override_a_tie_operation_or_direct_match(self):
         module = runpy.run_path(str(TOOL))
@@ -1878,6 +1976,84 @@ class JournalTest(unittest.TestCase):
         self.run_tool("add", "--author", "Owner", "--project", "All projects", text=BODY + " wombat filter")
         self.assertEqual("", submit("wombat filter"))
         self.assertIn("Incidental hit", self.run_tool("find", "wombat", "filter").stdout)
+
+    def test_prompt_snapshot_is_private_and_never_decides_scope_or_freshness(self):
+        with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
+            j = runpy.run_path(str(TOOL))
+        get = j["prompt_documents"]
+        namespace = get.__globals__
+        def ids():
+            return {d["id"] for d in get()}
+        cache = j["PROMPT_CACHE"]
+        with unittest.mock.patch.dict(namespace, current_project=lambda *a, **k: ("my-app", True)):
+            self.assertEqual({"JRN-1", "TST-1"}, ids())
+            self.assertEqual(0, cache.stat().st_mode & 0o077)
+            with unittest.mock.patch.dict(namespace, documents=unittest.mock.Mock(side_effect=AssertionError)):
+                self.assertEqual({"JRN-1", "TST-1"}, ids())
+            cache.write_text(cache.read_text()[:100])
+            self.assertEqual({"JRN-1", "TST-1"}, ids())
+            source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+            before = source.stat()
+            source.write_text(source.read_text().replace("type: entry", "type: entry\nvalid_until: 2000-01-01"))
+            os.utime(source, ns=(before.st_atime_ns, before.st_mtime_ns))
+            self.assertEqual({"JRN-1"}, ids())
+            item = next((self.vault / "wiki/entries").glob("JRN-1 *"))
+            item.write_text(item.read_text().replace("status: Current", "status: Retired"))
+            self.assertEqual(set(), ids())
+        with unittest.mock.patch.dict(namespace, current_project=lambda *a, **k: ("other-app", True)):
+            self.assertEqual({"JRN-2"}, ids())
+            item = next((self.vault / "wiki/entries").glob("JRN-2 *"))
+            item.unlink()
+            self.assertEqual(set(), ids())
+
+    def test_prompt_rechecks_dates_and_limits_project_discovery(self):
+        with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
+            j = runpy.run_path(str(TOOL))
+        get = j["prompt_documents"]
+        class Tomorrow(dt.date):
+            @classmethod
+            def today(cls):
+                return cls.fromisoformat(today) + dt.timedelta(days=1)
+        today = dt.date.today().isoformat()
+        source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        source.write_text(source.read_text().replace("type: entry", f"type: entry\nvalid_until: {today}"))
+        timeout = subprocess.TimeoutExpired("git", 0.5)
+        with unittest.mock.patch.object(subprocess, "run", side_effect=timeout) as git:
+            self.assertEqual({"TST-1"}, {d["id"] for d in get()})
+            self.assertLess(git.call_args.kwargs["timeout"], 3)
+            self.assertEqual(1, git.call_count)
+            with unittest.mock.patch.object(dt, "date", Tomorrow):
+                self.assertEqual([], get())
+        j["PROMPT_CACHE"].unlink()
+        with unittest.mock.patch.dict(os.environ, JOURNAL_PROMPT_CACHE="off"):
+            self.assertIn("TST-1", {d["id"] for d in get()})
+        self.assertFalse(j["PROMPT_CACHE"].exists())
+
+    def test_prompt_snapshot_skips_unsafe_files_and_ignores_queries(self):
+        with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
+            j = runpy.run_path(str(TOOL))
+        path = j["PROMPT_CACHE"]
+        event = json.dumps({"prompt": "wombat filter NeverStoredHere", "session_id": "SessionNeverStored"})
+        path.symlink_to(self.inbox)
+        before = self.inbox.read_bytes()
+        self.assertIn("TST-1", self.hook("prompt", text=event).stdout)
+        self.assertEqual(before, self.inbox.read_bytes())
+        path.unlink()
+        path.write_text("owner file")
+        j["prompt_documents"]()
+        self.assertEqual("owner file", path.read_text())
+        path.unlink()
+        self.hook("prompt", text=event)
+        content = path.read_text()
+        self.assertNotIn("NeverStoredHere", content)
+        self.assertNotIn("SessionNeverStored", content)
+        self.assertNotIn("walrus", content)
+        self.create(title="Zebra snapshot")
+        code = self.code()
+        self.assertTrue(path.exists())
+        result = self.run_tool("purge", "--project", "zebra-tool", "--confirm", code)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse(path.exists())
 
     def test_prompt_budget_and_temporary_cache_failure(self):
         for i in range(3):
