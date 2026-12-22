@@ -29,7 +29,7 @@ import time
 import unicodedata
 import zipfile
 
-VERSION = "1.2.0"  # The release that this file belongs to: each journal keeps its own copy.
+VERSION = "1.3.0"  # The release that this file belongs to: each journal keeps its own copy.
 VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents[1]).resolve()
 WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
