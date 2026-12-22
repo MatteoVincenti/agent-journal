@@ -2473,9 +2473,12 @@ def required_tools(doc, visible_tools):
             title = title.replace(name, " ")
     own.update(key for key, n in prefixes.items() if n > 1 and mentions_tool(title, key))
     for names in (own, visible_tools):
-        required = {name for name in names if any(mentions_tool(field, name) for field in fields)}
-        if required:
-            return required
+        # A title may name a file format or the tool being imported. The
+        # conditions specify where the advice actually applies.
+        for field in (fields[1], fields[0]):
+            required = {name for name in names if mentions_tool(field, name)}
+            if required:
+                return required
     return set()
 
 
@@ -2650,6 +2653,125 @@ def cue_matches(eligible, cues, prompt, visible_tools):
     return matches
 
 
+def one_phrase(title, terms, slots, concepts):
+    """Determine whether the evidence is just a single word or compound."""
+    if len(terms) < 2:
+        return True
+    # A specific identifier beside a second term supplies independent evidence.
+    if any(any(c.isdigit() for c in slots[i][0]) and any(c.isalpha() for c in slots[i][0]) for i in terms):
+        return False
+    words = title.split()
+    return any(terms <= concepts(" ".join(words[i:i + len(terms)]))
+               for i in range(len(words) - len(terms) + 1))
+
+
+def supported_candidates(candidates, corpus, slots, concepts, prompt, visible_tools, operations):
+    """Check independent evidence before full-text ranking, including for the last slot."""
+    # Do not let a hidden note, a draft or an expired source change the
+    # apparent specificity of a concept. Each visible item counts once.
+    evidence = {d["id"]: concepts(d["title"]) | concepts(d["keys"]) for d in corpus}
+    counts = collections.Counter(slot for hits in evidence.values() for slot in hits)
+    common = {slot for slot, n in counts.items() if n >= COMMON_RATIO and n * COMMON_RATIO >= len(corpus)}
+    limit = COMMON_RATIO * min(counts.values(), default=1)
+
+    required = {d["id"]: required_tools(d, visible_tools) for d in candidates}
+    labels = visible_tools.union(*required.values())
+    question = " ".join(folded(prompt).split())
+    tools = {slot for name in labels if mentions_tool(question, name, compounds=visible_tools)
+             for slot in concepts(name)}
+    background = tools | common
+    titles = {d["id"]: concepts(d["title"]) for d in candidates}
+    # Tokenization drops punctuation. A literal escape or long option in
+    # the title can still distinguish a specific command from its subject.
+    syntax = re.compile(r"\\[^\s\\]|(?<!\w)--[\w-]+")
+    literals = set(syntax.findall(prompt))
+
+    def supported(doc):
+        key = doc["id"]
+        if operations and key in operations:
+            return True  # Already confirmed by the operation check.
+        if len(slots) > 2 and len(corpus) >= COMMON_RATIO and not any(
+                counts[slot] < limit for slot in evidence[key]):
+            return False
+        if not required[key]:
+            return True
+        conditions = concepts(doc["when"])
+        own = titles[key] | conditions
+        if doc["kind"] == "entry":
+            own |= concepts(str(doc["subjects"][0]))
+        if own - background:
+            claim = concepts(doc["claim"])
+            # A bare subject does not explain another recognizable task.
+            # Check this before coverage of the full text or citations can
+            # give the unrelated subject a higher score.
+            if literals.intersection(syntax.findall(doc["title"])):
+                return True
+            # A source can describe several tasks that use the same tool.
+            # A lone subject needs corroboration in the rule itself.
+            if (doc["kind"] == "rule" and len(slots) > 2 and len(own - background) == 1
+                    and not (conditions & titles[key]) - background and len(claim - background) < 2):
+                return False
+            unmatched = counts.keys() - background - own - claim
+            if unmatched and len(claim - background) < 2:
+                return not one_phrase(doc["title"], titles[key] - tools, slots, concepts)
+            return True
+        # A citation can still identify a task when two non-tool concepts
+        # agree across its fields, including a distinctive one.
+        for title, keywords in doc.get("sources", ()):
+            pair = (concepts(title) & concepts(str(keywords))) - tools
+            if len(pair) >= 2 and pair - common:
+                return True
+        return False
+
+    # A citation can cover several tasks. Do not spend a slot repeating
+    # the same evidence when another title already names the whole pair.
+    strong = [titles[d["id"]] for d in candidates if len(titles[d["id"]]) >= 2]
+    candidates = [d for d in candidates if d["kind"] != "rule" or len(titles[d["id"]]) >= 2
+                  or not any(evidence[d["id"]] <= other for other in strong)]
+
+    shared = collections.defaultdict(list)
+    for doc in candidates:
+        if doc["kind"] == "rule":
+            shared[doc["keys"]].append(doc)
+    ambiguous = set()
+    for group in shared.values():
+        if len(group) < 2:
+            continue
+        # Prefer the rule whose own title explains more of the question.
+        # When titles name the same subject, compare the actual instructions.
+        subjects = {d["id"]: titles[d["id"]] - background for d in group}
+        peers = collections.defaultdict(list)
+        for doc in group:
+            title = subjects[doc["id"]]
+            if any(title < other for other in subjects.values()):
+                ambiguous.add(doc["id"])
+            elif len(titles[doc["id"]]) >= 2:
+                peers[frozenset(title)].append(doc)
+        for title, tied in peers.items():
+            if len(tied) < 2:
+                continue
+            claims = {d["id"]: concepts(d["claim"]) - title - background for d in tied}
+            frequency = collections.Counter(word for claim in claims.values() for word in claim)
+            scores = {key: sum(frequency[w] == 1 for w in claim) for key, claim in claims.items()}
+            best = max(scores.values())
+            ambiguous.update(key for key, score in scores.items() if not score or score < best)
+    # Decide which rules actually explain their shared source before
+    # rejecting weak hits. Otherwise a rejected rule can expose a weaker one.
+    candidates = [d for d in candidates if d["id"] not in ambiguous and supported(d)]
+    if len(candidates) < 2:
+        return candidates
+    # A rule's source can match every word while its title covers only
+    # a side issue. Keep independent direct matches at the best coverage.
+    def direct(doc):
+        hits = titles[doc["id"]]
+        if doc["kind"] == "entry":
+            hits = hits | concepts(str(doc["subjects"][0]))
+        return len(hits - background)
+
+    best = max(map(direct, candidates))
+    return [d for d in candidates if direct(d) == best] if best >= 2 else candidates
+
+
 def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
     """Prefer direct matches, then reviewed compounds and independently supported operations."""
     compounds = compound_keywords(terms, known)
@@ -2700,7 +2822,10 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
         return set()
 
     def direct_match(doc, operation):
-        subjects = [doc["title"]] if doc["kind"] == "rule" else [doc["title"], *doc["subjects"]]
+        # A platform or build suffix in a tool label is not a second concept.
+        subjects = [doc["title"]]
+        if doc["kind"] == "entry":
+            subjects.extend(doc["subjects"] if needed == 1 else doc["subjects"][:1])
         # A reviewed operation supplies its own independent check below.
         match = concepts if operation else subject_hits
         for subject in subjects:
@@ -2728,6 +2853,7 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
 
     eligible = [doc for doc in docs if prompt_eligible(doc)]
     visible_tools = tool_names(tool for doc in eligible for tool in doc["tools"])
+    corpus = eligible
     if cues and needed == 2:
         reviewed_matches = cue_matches(eligible, cues, prompt, visible_tools)
         if len(reviewed_matches) == 1:
@@ -2782,36 +2908,8 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
                 methods.append(doc)
             continue
         matches.append(doc)
-    if len(candidates) > 1 and needed == 2:
-        # A citation can cover several tasks. Do not spend a slot repeating
-        # the same evidence when another title already names the whole pair.
-        titles = [concepts(doc["title"]) for doc in candidates]
-        strong = [hits for hits in titles if len(hits) >= 2]
-        candidates = [doc for doc, hits in zip(candidates, titles)
-                      if doc["kind"] != "rule" or len(hits) >= 2
-                      or not any(hits | concepts(doc["keys"]) <= other for other in strong)]
-        # A compound can name the common subject of several rules citing
-        # the same source. Only their own instructions can distinguish them.
-        shared = collections.defaultdict(list)
-        for doc in candidates:
-            if doc["kind"] == "rule":
-                shared[doc["keys"], frozenset(concepts(doc["title"]))].append(doc)
-        ambiguous = set()
-        for (_, title), group in shared.items():
-            if len(title) < 2 or len(group) < 2:
-                continue
-            claims = {d["id"]: concepts(d["claim"]) - title for d in group}
-            counts = collections.Counter(word for claim in claims.values() for word in claim)
-            ambiguous.update(key for key, claim in claims.items() if not any(counts[w] == 1 for w in claim))
-        candidates = [d for d in candidates if d["id"] not in ambiguous]
-    if candidates and len(slots) > 2 and len(eligible) >= COMMON_RATIO:
-        # Count each concept at most once per visible document. A generic pair
-        # should not bury a rarer subject just because it occurs in a long title.
-        evidence = {doc["id"]: concepts(doc["title"]) | concepts(doc["keys"]) for doc in eligible}
-        counts = collections.Counter(slot for hits in evidence.values() for slot in hits)
-        limit = COMMON_RATIO * min(counts.values(), default=1)
-        candidates = [doc for doc in candidates if (operations and doc["id"] in operations)
-                      or any(counts[slot] < limit for slot in evidence[doc["id"]])]
+    if candidates and needed == 2:
+        candidates = supported_candidates(candidates, corpus, slots, concepts, prompt, visible_tools, operations)
     if not candidates and not fallback:
         if len(partials) == 1:
             fallback = partials

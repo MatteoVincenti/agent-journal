@@ -17,6 +17,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- Prompt suggestions check tool conditions before titles and distinguish a task from platform details and common words. Rules citing the same evidence compete on their own titles and instructions before either suggestion is shown.
 - The hook skips incidental pairs in longer questions and checks the instructions of rules that match the same title concepts and cite the same evidence.
 - Prompt matching recognizes versioned tool labels with build details. Independent expressions for a topic and a task can identify advice in any reviewed language. A weaker citation can no longer repeat the same evidence as a direct title match.
 - `find` recognizes a known expression after an elided prefix with either a straight or curly apostrophe.

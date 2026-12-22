@@ -1509,6 +1509,89 @@ class JournalTest(unittest.TestCase):
                 self.assertFalse(allows(doc, wrong))
                 self.assertFalse(allows(doc, "unrelated"))
 
+    def test_prompt_conditions_override_an_incidental_tool_in_the_title(self):
+        allows = runpy.run_path(str(TOOL))["prompt_in_scope"]
+        for tools in ([], ["Finch 1.0", "Rook 2.1"]):
+            doc = dict(tools=tools, title="Load Finch reports", when="Runs on Rook.")
+            for prompt in ("Finch reports", "Finch-Bericht", "Finchでレポート"):
+                self.assertFalse(allows(doc, prompt, {"finch", "rook"}), prompt)
+            self.assertTrue(allows(doc, "Rook-Bericht", {"finch", "rook"}))
+            doc["when"] = "Import from Finch or Rook"
+            self.assertTrue(allows(doc, "Finch reports", {"finch", "rook"}))
+            doc["when"] = "Import on any platform"
+            self.assertTrue(allows(doc, "Finch reports", {"finch", "rook"}))
+            self.assertFalse(allows(doc, "Rook reports", {"finch", "rook"}))
+
+    def test_prompt_tool_metadata_alone_is_never_a_task(self):
+        self.create(title="Inspect Rook archives", tools=["Rook (Falcon)"], projects=["All projects"])
+        self.create(title="Use Falcon with Rook to repair damaged packages", tools=["Falcon 3", "Rook 2"],
+                    projects=["All projects"])
+        def ids(q):
+            return re.findall(r"JRN-\d+", self.hook("prompt", text=json.dumps({"prompt": q})).stdout)
+        self.assertEqual([], ids("Rook Falcon"))
+        self.assertEqual([], ids("Install Rook on Falcon"))
+        self.assertEqual(["JRN-4"], ids("Rook archives on Falcon"))
+        self.assertEqual(["JRN-5"], ids("Rook repair damaged packages on Falcon"))
+        self.assertIn("JRN-4", self.run_tool("find", "Rook Falcon").stdout)
+
+    def test_prompt_does_not_repeat_a_shared_source_as_a_second_answer(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        source.write_text(source.read_text().replace("wombat, filter, boundary",
+                          "wombat, filter, boundary, otter archive, archive repair, restore snapshots"))
+        template = page.read_text()
+        block = template[template.index("### TST-1"):template.index("## Evidence")]
+        first = block.replace("Prefer the anchored pattern", "Check archive repair").replace(
+            "Text search", "Otter jobs").replace("Anchor the pattern on both sides.", "Verify the archive.")
+        second = first.replace("TST-1", "TST-2").replace("Check archive repair", "Check archive backups").replace(
+            "Verify the archive.", "Restore snapshots before archive repair.")
+        page.write_text(template.replace(block, first + second))
+        def ids(q):
+            return re.findall(r"TST-\d+", self.hook("prompt", text=json.dumps({"prompt": q})).stdout)
+        self.assertEqual(["TST-1"], ids("Otter archive repair"))
+        self.assertEqual(["TST-2"], ids("Otter archive backups"))
+
+    def test_prompt_scoped_pair_needs_more_than_a_tool_and_a_ubiquitous_word(self):
+        module = runpy.run_path(str(TOOL))
+        find = module["prompt_matches"]
+        common = module["COMMON_RATIO"]
+        def doc(n, title, tool):
+            return dict(id=f"JRN-{n}", status="Current", confidence="Verified", warnings=[], kind="entry",
+                        tools=[tool], title=title, when=tool, claim=title, subjects=["", tool], keys=tool, text="")
+        docs = [doc(i, "Inspect checks on Device" + str(i), "Device" + str(i)) for i in range(common)]
+        docs.append(doc(common, "Lark checks for corruption", "Lark"))
+        known = module["synonym_lookup"](["- checks: revisiones, 検査"])
+        def ids(q):
+            terms = module["prompt_terms"](q, known)
+            return [d["id"] for d in find(docs, terms, known, q)]
+        for q in ["Lark checks", "Mis revisiones en Lark", "Larkの検査"]:
+            self.assertEqual([], ids(q), q)
+        self.assertEqual([f"JRN-{common}"], ids("Lark checks for corruption"))
+        self.assertEqual([f"JRN-{common}"], ids("Lark revisiones corruption"))
+        for d in docs[:-1]:
+            d["warnings"] = ["Expired"]
+        self.assertEqual([f"JRN-{common}"], ids("Lark checks"))
+
+    def test_prompt_does_not_replace_a_weak_subject_with_a_weaker_sibling(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        raw = source.read_text().replace("type: entry", 'type: entry\ntools:\n  - "Otter 5.2"')
+        source.write_text(raw.replace("wombat, filter, boundary", "otter packet, packet bundle, queue drop"))
+        template = page.read_text()
+        block = template[template.index("### TST-1"):template.index("## Evidence")]
+        first = block.replace("Prefer the anchored pattern", "Check packet bundle --sync").replace(
+            "Text search", "Otter jobs").replace("Anchor the pattern on both sides.", "Verify the packet.")
+        second = first.replace("TST-1", "TST-2").replace("Check packet bundle --sync", "Read the packet log").replace(
+            "Verify the packet.", "Use a packet bundle to access the log.")
+        page.write_text(template.replace(block, first + second))
+        self.create(title="Inspect compression level", projects=["All projects"])
+        def ids(q):
+            return re.findall(r"TST-\d+", self.hook("prompt", text=json.dumps({"prompt": q})).stdout)
+        self.assertEqual(["TST-1"], ids("Otter packet bundle"))
+        self.assertEqual([], ids("Otter packet bundle compression"))
+        self.assertEqual(["TST-1"], ids("Otter packet bundle --sync compression"))
+        self.assertEqual([], ids("Otter packet bundle --syncing compression"))
+
     def test_prompt_rejects_incidental_matches_in_a_single_source_field(self):
         source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
         raw = source.read_text(encoding="utf-8")
