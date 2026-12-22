@@ -1211,6 +1211,50 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(0, self.purge().returncode)
         self.assertEqual(keep, path.read_text(encoding="utf-8"))
 
+    def test_long_prompt_needs_more_than_two_scattered_words_for_a_rule(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text().replace("Prefer the anchored pattern", "Inspect a sample before sending messages"))
+        path = self.vault / "synonyms.md"
+        path.write_text("- filter: filtro, 筛选器\n- wombat: 袋熊\n", encoding="utf-8")
+        def ids(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        self.assertNotIn("TST-1", ids("Inspect messages from the archive"))
+        self.assertNotIn("TST-1", ids("I need a filter for a report that mentions a wombat"))
+        self.assertIn("TST-1", ids("Inspect messages"))
+        self.assertIn("TST-1", ids("Inspect every sample before creating messages"))
+        self.assertIn("TST-1", ids("Research the filtro wombat configuration"))
+        self.assertIn("TST-1", ids("说明袋熊筛选器的实现方式"))
+
+    def test_scattered_entry_hits_need_support_in_a_longer_question(self):
+        self.create(title="Inspect the restored archive before sending messages", projects=["All projects"])
+        def ids(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        self.assertNotIn("JRN-4", ids("Inspect messages in the mailbox"))
+        self.assertIn("JRN-4", ids("Inspect messages"))
+        self.assertIn("JRN-4", ids("Help inspect this restored archive now"))
+        self.assertIn("JRN-4", ids("Inspect messages in the archive"))
+        (self.vault / "synonyms.md").write_text("- inspect: esaminare\n- messages: messaggi\n", encoding="utf-8")
+        self.assertIn("JRN-4", ids("Potrei esaminare anche i messaggi?"))
+
+    def test_operation_word_order_and_partial_topic_need_independent_evidence(self):
+        original = "- speed limit: limite di velocità, limite de velocidad, transfer speeds\n"
+        ops = "Operation JRN-4: upload, export, rejected files, send a batch, inviare dati\n"
+        path = self.vault / "synonyms.md"
+        path.write_text(original + ops, encoding="utf-8")
+        self.create(title="Upload above the speed limit in Finch", keywords="speed limit",
+                    tools=["Finch 1.0"], projects=["All projects"])
+        def ids(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        self.assertIn("JRN-4", ids("Finch speed limit for files that get rejected"))
+        self.assertIn("JRN-4", ids("Finch speed limit when sending rejected sample files"))
+        self.assertNotIn("JRN-4", ids("Finch speed limit for files loaded after the settings were rejected"))
+        self.assertNotIn("JRN-4", ids("Finch speed limit only for files"))
+        self.assertIn("JRN-4", ids("How do I send a batch in Finch at different speeds?"))
+        self.assertIn("JRN-4", ids("Come inviare dati con Finch senza perdere velocità?"))
+        for query in ("Finch send a batch", "Finch export at different speeds", "Finch speeds without sending a batch",
+                      "Otter send a batch at different speeds", "Finch inviare dati"):
+            self.assertNotIn("JRN-4", ids(query), query)
+
     def test_tool_scope_keeps_punctuation_and_script_boundaries(self):
         module = runpy.run_path(str(TOOL))
         allows = module["prompt_in_scope"]

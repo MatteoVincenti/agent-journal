@@ -2322,19 +2322,27 @@ def prompt_in_scope(doc, prompt, visible_tools=()):
     return True
 
 
-def matches_operation(value, prompt, terms, known):
+def matches_operation(value, prompt, terms, known, partial=None):
     """Check a candidate's task without making its wording an alias for the topic."""
     expressions = {form for term in value.split(",") for form in operation_forms(folded(term.strip()))}
-    groups = {known[term] for term in terms if term in known}
-    if any(known[expression] in groups for expression in expressions if expression in known):
-        return True
     # Keep short words and the original order, including in continuous scripts.
     tokens = [folded(token) for token in prompt_tokens(prompt, expressions)]
-    return any(term in expressions for term in phrases(tokens, expressions))
+    exact = expressions.intersection(phrases(tokens, expressions))
+    if partial is not None:
+        # A fragment of a topic needs a complete, independent action phrase.
+        return any(" " in expression and partial.difference(expression.split()) for expression in exact)
+    groups = {known[term] for term in terms if term in known}
+    if exact or any(known[expression] in groups for expression in expressions if expression in known):
+        return True
+    # A two-word task can change word order and admit a short modifier.
+    pairs = {frozenset(term.split()) for term in expressions if term.count(" ") == 1}
+    pairs = {pair for pair in pairs if len(pair) == 2 and pair.isdisjoint(STOP)}
+    return bool(pairs) and any(frozenset((word, other)) in pairs
+                               for i, word in enumerate(tokens) for other in tokens[i + 1:i + 4])
 
 
 def prompt_matches(docs, terms, known, prompt="", operations=None):
-    """Prefer two concepts together. Fall back only to a whole, reviewed compound keyword."""
+    """Prefer direct matches, then reviewed compounds and independently supported operations."""
     compounds = compound_keywords(terms, known)
     needed = 1 if len(terms) == 1 and not compounds else 2
     slots = expand(terms, known if needed == 2 else {})
@@ -2356,16 +2364,39 @@ def prompt_matches(docs, terms, known, prompt="", operations=None):
     def concepts(text):
         return {lookup[word] for word in pattern.findall(folded(searchable(text)))}
 
-    def direct_match(doc):
+    # In a longer question two words from opposite ends of a title often
+    # describe different things. Compare adjacent concepts in either order.
+    reviewed = {i for i, slot in enumerate(slots) if phrase_key(slot[0]) in known}
+    neighbors = set()
+    if len(slots) > 2:
+        tokens = [folded(token) for token in prompt_tokens(prompt, known)]
+        sequence = [lookup.get(known[word][0] if word in known else word) for word in phrases(tokens, known)]
+        neighbors = {frozenset((a, b)) for a, b in zip(sequence, sequence[1:]) if a != b and None not in (a, b)}
+
+    def subject_hits(part, *, cited=False):
+        hits = concepts(part)
+        if len(slots) <= 2 or len(hits) != 2 or (not cited and hits <= reviewed):
+            return hits
+        if not cited or frozenset(hits) in neighbors:
+            value = folded(searchable(part))
+            found = list(pattern.finditer(value))
+            for a, b in zip(found, found[1:]):
+                if lookup[a[0]] != lookup[b[0]] and not any(map(word_character, value[a.end():b.start()])):
+                    return hits
+        return set()
+
+    def direct_match(doc, operation):
         subjects = [doc["title"]] if doc["kind"] == "rule" else [doc["title"], *doc["subjects"]]
-        if any(len(concepts(part)) >= needed for subject in subjects for part in str(subject).split(",")):
+        # A reviewed operation supplies its own independent check below.
+        match = concepts if operation else subject_hits
+        if any(len(match(part)) >= needed for subject in subjects for part in str(subject).split(",")):
             return True
         # A rule can cite a long entry about several subjects. Require support
         # for a source-only hit in the rule itself or the same entry's other field.
         for title, keywords in doc.get("sources", ()):
             for subject, other in ((title, keywords), (keywords, title)):
                 for part in str(subject).split(","):
-                    hits = concepts(part)
+                    hits = subject_hits(part, cited=True)
                     if len(hits) < needed:
                         continue
                     if needed == 1 or any(hits & concepts(field) for field in (doc["title"], doc["when"], str(other))):
@@ -2385,13 +2416,27 @@ def prompt_matches(docs, terms, known, prompt="", operations=None):
         hits = {key for key in keys if lookup.get(key) in shared}
         return bool(hits & compounds) and len({lookup[key] for key in hits}) >= 2
 
-    candidates, fallback, methods = [], [], []
+    def partial_topic(doc):
+        # The keeper can describe an operation in everyday words. Look for an
+        # independent part of a reviewed topic, including its translations.
+        parts = set()
+        for key in str(doc["subjects"][0]).split(","):
+            group = known.get(phrase_key(folded(key.strip())))
+            if group and len(set(phrase_key(group[0]).split()) - STOP) >= 2:
+                parts.update(word for alias in group for word in phrase_key(alias).split())
+        return parts.intersection(terms) - visible_tools
+
+    candidates, fallback, methods, partials = [], [], [], []
     for doc in eligible:
-        if direct_match(doc):
+        operation = operations.get(doc["id"]) if operations and doc["kind"] == "entry" and needed == 2 else None
+        partial = None
+        if direct_match(doc, operation):
             matches = candidates
         elif compounds and doc["kind"] == "entry" and any(
                 folded(key.strip()) in compounds for key in str(doc["subjects"][0]).split(",")):
             matches = fallback
+        elif operation and (partial := partial_topic(doc)):
+            matches = partials
         else:
             continue
         # Exclude an out-of-scope hit before it can hide an applicable fallback.
@@ -2399,14 +2444,16 @@ def prompt_matches(docs, terms, known, prompt="", operations=None):
             continue
         # Check both direct and compound hits before breaking ties. A diagnostic
         # code already identifies a specific failure, but still needs tool scope.
-        if needed == 2 and doc["kind"] == "entry" and operations and doc["id"] in operations:
-            if not matches_operation(operations[doc["id"]], prompt, terms, known):
-                if corroborated_pair(doc):
-                    methods.append(doc)
-                continue
+        if operation is not None and not matches_operation(operation, prompt, terms, known, partial):
+            if not partial and corroborated_pair(doc):
+                methods.append(doc)
+            continue
         matches.append(doc)
-    if not candidates and not fallback and len(methods) == 1:
-        candidates = methods
+    if not candidates and not fallback:
+        if len(partials) == 1:
+            fallback = partials
+        elif not partials and len(methods) == 1:
+            candidates = methods
     if not candidates and len(fallback) > 1:
         # A shared keyword and tool may describe several different operations.
         # Do not let document length or file order decide between identical clues.
