@@ -21,7 +21,7 @@ Each session feeds the next one. Do your part and leave the rest to the tool and
 1. **Start.** Wait for the question. Skip journal work for trivial questions. A prompt hook may suggest relevant IDs. Check each suggestion's scope before using it. Before a non-trivial task, `find` what applies. Use `context` only when the owner asks for a briefing.
 2. **Work.** Follow the rules that apply. When you apply one, note whether it held.
 3. **Close.** Propose what the session taught, and record it after the owner's yes (see "Close a session").
-4. **Import.** When the tool prints "Import due", the keeper turns briefs into notes and strengthens or questions the notes they report on.
+4. **Import.** When the tool prints "Import due", the keeper turns briefs into notes, generates multilingual search terms and reviews pending translations. It also checks the notes the briefs report on.
 5. **Consolidate.** The curator turns notes that apply everywhere into rules marked Draft. Only the owner approves them. Only Approved rules can appear in prompt suggestions or a requested briefing.
 6. **Evolve.** When approved rules describe a procedure that keeps coming back, propose a skill for it. Nothing is generated without the owner's yes (see "Evolve a skill").
 
@@ -93,6 +93,8 @@ Launch the `journal-keeper` agent in the background with each claimed path. "Not
 When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background once per domain with the full text in parentheses. Pass through entry counts, contradictions and requests such as `Testing (review TST-12 source JRN-34)` even below the consolidation threshold. The curator handles contradictions and reviews suspended rules. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply. If it answers with an `EVOLVE:` line, follow "Evolve a skill".
 
 When the keeper's answer has a `PROMOTE:` line other than `none`, the same knowledge now holds in two or more projects. For each note on it, ask the owner, one note at a time, with these choices: all projects; only projects that use a given language, framework or tool (name the one the note is about); only the projects listed; or an answer of their own. Then edit the note's frontmatter: "All projects" is added to `projects` for the first two choices, and `applies_when` names the technology for the second. Run `python3 "$J" links --write` and `check`. A note for all projects can then become a rule through the curator. Never promote a note without the owner's answer.
+
+For an explicit request to extend search vocabulary for existing entries, give the keeper only "Vocabulary only" and the requested entry IDs. It follows the [keeper procedure](references/keeper.md) without claiming briefs or editing entries.
 
 The two agents follow [references/keeper.md](references/keeper.md) and [references/curator.md](references/curator.md). If one of them is not available, start a general agent and give it the absolute path of that file and the same input. If your client cannot launch agents, follow the file yourself.
 

@@ -40,6 +40,8 @@ SYNONYMS = VAULT / "synonyms.md"  # optional: "- package manager: npm, pnpm, yar
 FORMS = "  Forms: "
 CANDIDATES = INBOX / "synonym-candidates.md"
 MAX_CANDIDATES = 32
+MAX_PHRASE_WORDS = 6
+MAX_ENTRY_PAIRS = 16
 LANGUAGE_CODE = re.compile(r"[A-Za-z]{2,3}")
 ALL = "All projects"
 NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
@@ -389,8 +391,10 @@ def words(query, known=None):
         else:
             found.extend(separate_scripts(word, known or {}).split())
     # A final vowel sign or other combining mark is part of the word in many scripts.
-    cleaned = (unpunctuated(word) for word in found)
-    return [word for word in dict.fromkeys(cleaned) if word and word not in STOP][:24]
+    cleaned = [unpunctuated(word) for word in found]
+    # Keep repeated words and prepositions until we have recognized whole expressions.
+    terms = phrases(cleaned, known or {})
+    return [word for word in dict.fromkeys(terms) if word and word not in STOP][:24]
 
 
 def rules(note):
@@ -611,11 +615,20 @@ def synonym_group(line):
     return [word for word in dict.fromkeys(group) if word]
 
 
-def valid_alias(alias):
-    if not 2 <= len(alias) <= 48 or alias.count(" ") > 1 or alias in PROMPT_STOP:
+def phrase_key(term):
+    """Use the same boundaries as prompt_tokens for elisions and hyphenated words."""
+    return re.sub("['’ʼ‐‑-]", " ", term)
+
+
+def valid_alias(alias, *, compound=False):
+    # Keep the tighter, two-word limit for suggestions taken from a question.
+    length, count = (80, MAX_PHRASE_WORDS) if compound else (48, 2)
+    if not 2 <= len(alias) <= length or alias in PROMPT_STOP:
         return False
-    return all(word and word[0].isalpha() and all(c.isalpha() or unicodedata.category(c).startswith("M") for c in word)
-               for word in alias.split(" "))
+    parts = (phrase_key(alias) if compound else alias).split(" ")
+    return len(parts) <= count and all(
+        word and word[0].isalpha() and all(c.isalpha() or unicodedata.category(c).startswith("M") for c in word)
+        for word in parts)
 
 
 def word_forms(pattern):
@@ -627,7 +640,8 @@ def word_forms(pattern):
     if not 2 <= len(options) <= 32:
         return set()
     forms = {folded(match[1] + part + match[3]) for part in options}
-    return forms if len(forms) >= 2 and all(map(valid_alias, forms)) else set()
+    keys = {phrase_key(form) for form in forms}
+    return keys if len(keys) >= 2 and all(valid_alias(form, compound=True) for form in forms) else set()
 
 
 def synonym_lookup(lines=None):
@@ -641,10 +655,10 @@ def synonym_lookup(lines=None):
     for line in lines:
         if not line.startswith(FORMS):
             group = tuple(synonym_group(line))
-            exact.update(dict.fromkeys(group, group))
+            exact.update(dict.fromkeys(map(phrase_key, group), group))
             continue
         forms = word_forms(line[len(FORMS):])
-        if forms.isdisjoint(group):
+        if forms.isdisjoint(map(phrase_key, group)):
             continue  # Ignore malformed or detached families in a hand-edited file.
         for word in forms:
             if derived.setdefault(word, group) != group:
@@ -739,7 +753,7 @@ def add_families(lines, patterns):
         forms = word_forms(pattern)
         if not forms or any(word in private or private.intersection(word.split()) for word in forms):
             die("Invalid forms. Use one literal choice with 2 to 32 generic forms, for example 'ram{o|i}'.")
-        anchors = [i for i, line in enumerate(lines) if not forms.isdisjoint(synonym_group(line))]
+        anchors = [i for i, line in enumerate(lines) if not forms.isdisjoint(map(phrase_key, synonym_group(line)))]
         known = synonym_lookup(lines)
         if len(anchors) != 1 or len({known[word] for word in forms if word in known}) != 1:
             die("Forms must include a known term and belong to just one synonym group.")
@@ -755,20 +769,23 @@ def add_synonyms(accept, patterns):
     """Extend existing lines without joining unrelated groups or replacing the owner's examples."""
     original = load(SYNONYMS) if inside(SYNONYMS).exists() else "# Synonyms\n"
     lines = original.splitlines()
-    groups = [synonym_group(line) for line in lines]
+    groups = [set(map(phrase_key, synonym_group(line))) for line in lines]
+    known = synonym_lookup(lines)
     for alias, english in sorted(accept):
-        sources = [i for i, group in enumerate(groups) if alias in group]
-        targets = [i for i, group in enumerate(groups) if english in group]
-        if len(targets) > 1 or (sources and sources != targets):
+        source, target = phrase_key(alias), phrase_key(english)
+        sources = [i for i, group in enumerate(groups) if source in group]
+        targets = [i for i, group in enumerate(groups) if target in group]
+        if (len(targets) > 1 or (sources and sources != targets) or (not targets and target in known)
+                or (source in known and known[source] != known.get(target))):
             die("Conflicting synonym groups. Keep distinct meanings separate.")
-        if sources:
+        if sources or source in known:
             continue  # Recover if the last write stopped before clearing the queue.
         if targets:
             lines[targets[0]] = lines[targets[0]].rstrip() + ", " + alias
-            groups[targets[0]].append(alias)
+            groups[targets[0]].add(source)
         else:
             lines.append(f"- {english}: {alias}")
-            groups.append([english, alias])
+            groups.append({target, source})
     if patterns:
         add_families(lines, patterns)
     updated = "\n".join(lines) + "\n"
@@ -776,11 +793,55 @@ def add_synonyms(accept, patterns):
         write(SYNONYMS, updated)
 
 
+def import_languages():
+    """Only explicit vault preferences persist. A queued language leaves with its pair."""
+    lines = load(SYNONYMS).splitlines() if inside(SYNONYMS).exists() else []
+    preferences = [line.partition(":")[2] for line in lines if line.startswith("Languages:")]
+    codes = [item.strip().lower() for line in preferences for item in line.split(",")]
+    if len(preferences) > 1 or not all(LANGUAGE_CODE.fullmatch(code) for code in codes):
+        die("Use one Languages line in synonyms.md with comma-separated two- or three-letter codes.")
+    return list(dict.fromkeys(["en", *codes]))
+
+
+def entry_vocabulary(entry, values, pending):
+    """Validate the keeper's own terms against a saved entry, independently of the prompt queue."""
+    if not 1 <= len(values) <= MAX_ENTRY_PAIRS:
+        die(f"Supply 1 to {MAX_ENTRY_PAIRS} equivalents with --add for one --entry.")
+    notes = load_wiki()
+    docs, _ = documents(notes, "", True, False, "entries", "")
+    matches = [doc for doc in docs if doc["id"] == entry and prompt_eligible(doc)]
+    if len(matches) != 1:
+        die("Use one Current, Verified entry with valid dates.")
+    doc = matches[0]
+    subjects = [folded(str(item)) for item in (doc["title"], *doc["subjects"])]
+    private = private_names(notes, current_project(notes)[0])
+    translations = set()
+    for value in values:
+        alias, sep, english = folded(value).partition("=")
+        if (not sep or not valid_alias(alias, compound=True) or not valid_alias(english, compound=True)
+                or not re.fullmatch(r"[a-z]+(?:[ -][a-z]+)*", english) or len(english) < 3 or SECRETS.search(value)
+                or any(term in private or phrase_key(term) in pending or private.intersection(phrase_key(term).split())
+                       for term in (alias, english))
+                or phrase_key(alias) == phrase_key(english)
+                or not any(re.search(rf"\b{re.escape(english)}\b", subject) for subject in subjects)):
+            die("Use generic equivalents of English terms in the entry title, keywords or tools. Review pending terms separately.")
+        translations.add((alias, english))
+    if {phrase_key(alias) for alias, _ in translations} & {phrase_key(head) for _, head in translations}:
+        die("Use one English head per group. Do not chain translations.")
+    return translations
+
+
 def synonyms(args):
     """Review by exact pair under the writer lock. Other sessions can add candidates during review."""
-    with locked(read_only=not (args.accept or args.reject or args.forms)):
+    if bool(args.entry) != bool(args.add) or (args.add and (args.accept or args.reject)):
+        die("Use --entry and --add together, separately from pending decisions.")
+    change = args.accept or args.reject or args.forms or args.add
+    with locked(read_only=not change):
         pairs = pending_pairs()
-        if not (args.accept or args.reject or args.forms):
+        languages = import_languages() if args.languages else []
+        if not change:
+            if languages:
+                print("Languages: " + ", ".join(languages))
             for item in pairs:
                 print(candidate_text(*item))
             return
@@ -797,23 +858,37 @@ def synonyms(args):
         pending = {pair[0] for _, pair in pairs} - {alias for alias, _ in translations}
         if any(pending.intersection(word_forms(pattern)) for pattern in args.forms):
             die("A family includes a pending or rejected term. Review it separately or omit that form.")
-        if accept or args.forms:
+        if args.add:
+            translations = entry_vocabulary(args.entry, args.add, pending)
+        if translations or args.forms:
             add_synonyms(translations, args.forms)
         if accept or reject:
             save_pairs([pair for pair in pairs if pair not in (accept | reject)])
-        print(f"Accepted {len(accept)}, rejected {len(reject)}.")
+        if languages:
+            extra = sorted({code for code, _ in accept if code and code not in languages})
+            print("Languages: " + ", ".join(languages + extra))
+        if args.add:
+            print(f"Checked {len(translations)} equivalents for {args.entry}.")
+        else:
+            print(f"Accepted {len(accept)}, rejected {len(reject)}.")
         if args.forms:
             print(f"Checked {len(args.forms)} word families.")
 
 
 def phrases(terms, lookup):
-    """Recognize adjacent words before dropping short words or fillers."""
+    """Prefer the longest adjacent expression before dropping short words or fillers."""
+    if not lookup:
+        yield from terms
+        return
+    width = min(MAX_PHRASE_WORDS, max(term.count(" ") + 1 for term in lookup))
     i = 0
     while i < len(terms):
-        pair = f"{terms[i]} {terms[i + 1]}" if i + 1 < len(terms) else ""
-        if pair in lookup:
-            yield pair
-            i += 2
+        for end in range(min(len(terms), i + width), i, -1):
+            key = phrase_key(" ".join(terms[i:end]))
+            if key in lookup:
+                yield key
+                i = end
+                break
         else:
             yield terms[i]
             i += 1
@@ -827,12 +902,12 @@ def expand(terms, lookup):
 def rank(docs, terms, limit, lookup):
     if not docs or not terms:
         return []
-    slots = expand(phrases(terms, lookup), lookup)
+    slots = expand(terms, lookup)
     with contextlib.closing(sqlite3.connect(":memory:")) as base:
         return rank_slots(base, docs, slots, limit)
 
 
-def rank_slots(base, docs, slots, limit, searchable=str):
+def rank_slots(base, docs, slots, limit, searchable=str, minimum=2):
     base.execute("create virtual table d using fts5(title, keys, claim, text, tokenize='porter unicode61')")
     base.executemany("insert into d(rowid, title, keys, claim, text) values (?,?,?,?,?)",
                      [(i, *(searchable(d[k]).encode("utf-8", "replace").decode() for k in ("title", "keys", "claim", "text")))
@@ -850,7 +925,7 @@ def rank_slots(base, docs, slots, limit, searchable=str):
                 focus[row] += 2
             for (row,) in base.execute("select rowid from d where claim match ?", (phrase,)):
                 focus[row] += 1
-    needed = min(2, len(slots))
+    needed = min(minimum, len(slots))
     if not usable:
         return []
     order = [row for (row,) in base.execute("select rowid from d where d match ? order by bm25(d, 8, 5, 4, 2), rowid", (" OR ".join(usable),))]
@@ -2120,8 +2195,14 @@ def prompt_tokens(prompt, known):
     return "".join(c if word_character(c) else " " for c in text).split()
 
 
+def compound_keywords(terms, known):
+    """Only a reviewed group's English head with two content words can stand on its own."""
+    heads = {known[term][0] for term in terms if term in known}
+    return {head for head in heads if len(set(phrase_key(head).split()) - STOP) >= 2}
+
+
 def prompt_terms(prompt, known):
-    """Two distinct terms, or a specific diagnostic such as E42 or ENOENT."""
+    """Two terms, a reviewed compound or a specific diagnostic such as E42 or ENOENT."""
     if not isinstance(prompt, str) or len(prompt) > 8192 or SECRETS.search(prompt):
         return []
     tokens = prompt_tokens(prompt, known)
@@ -2131,7 +2212,7 @@ def prompt_terms(prompt, known):
     tokens = phrases([folded(t) for t in tokens], known)
     terms = [t for t in dict.fromkeys(tokens)
              if t in known or (3 <= len(t) <= 64 and t not in PROMPT_STOP and not t.isdecimal())]
-    return terms[:24] if len(terms) >= 2 else []
+    return terms[:24] if len(terms) >= 2 or compound_keywords(terms, known) else []
 
 
 def prompt_eligible(doc):
@@ -2144,10 +2225,11 @@ PROMPT_HOST = re.compile(r"(?<![\w.-])((?:https?://|[\w-]+\.)[\w-]+(?:\.[\w-]+)*
 
 
 def prompt_matches(docs, terms, known, prompt=""):
-    """Require two distinct concepts in one subject, or one exact diagnostic."""
-    needed = min(2, len(terms))
+    """Prefer two concepts together. Fall back only to a whole, reviewed compound keyword."""
+    compounds = compound_keywords(terms, known)
+    needed = 1 if len(terms) == 1 and not compounds else 2
     slots = expand(terms, known if needed == 2 else {})
-    if not slots or len(slots) < needed:
+    if not slots or (len(slots) < needed and not compounds):
         return []
     # Match longer phrases before their parts and count all aliases of a concept once.
     lookup = {alias: i for i, slot in enumerate(slots) for alias in slot}
@@ -2162,7 +2244,7 @@ def prompt_matches(docs, terms, known, prompt=""):
             return value
         return PROMPT_HOST.sub(lambda m: m[0] if m[2].casefold() in suffixes else m[1], value)
 
-    candidates = []
+    candidates, fallback = [], []
     for doc in docs:
         if not prompt_eligible(doc):
             continue
@@ -2170,10 +2252,13 @@ def prompt_matches(docs, terms, known, prompt=""):
         if any(len({lookup[word] for word in pattern.findall(folded(searchable(part)))}) >= needed
                for subject in subjects for part in str(subject).split(",")):
             candidates.append(doc)
-    if not candidates:
+        elif compounds and doc["kind"] == "entry" and any(
+                folded(key.strip()) in compounds for key in str(doc["subjects"][0]).split(",")):
+            fallback.append(doc)
+    if not candidates and not fallback:
         return []
     with contextlib.closing(sqlite3.connect(":memory:")) as base:
-        hits = rank_slots(base, candidates, slots, 2, searchable)
+        hits = rank_slots(base, candidates or fallback, slots, 2, searchable, minimum=2 if candidates else 1)
     # A weaker match should never fill the second suggestion.
     return hits[:1] if len(hits) == 2 and hits[1]["matched"] < hits[0]["matched"] else hits
 
@@ -2876,7 +2961,11 @@ def main():
                      help="question language for these suggestions, e.g. it. Omit when uncertain")
     sub.add_argument("--section", action="append")
     sub.add_argument("--chars", type=int, default=3600)
-    sub = command("synonyms", synonyms, "list pending generic equivalents or review them during an import")
+    sub = command("synonyms", synonyms, "review suggestions or add vocabulary for an entry during import")
+    sub.add_argument("--languages", action="store_true", help="show vault languages plus any accepted in this call")
+    sub.add_argument("--entry", metavar="JRN-ID", help="Current, Verified entry that supplies the English search terms")
+    sub.add_argument("--add", nargs="+", default=[], metavar="TERM=ENGLISH",
+                     help="add up to 16 keeper-reviewed equivalents of up to six words each for --entry")
     sub.add_argument("--accept", nargs="+", default=[], metavar="[CODE:]TERM=ENGLISH", help="add pending equivalents to synonyms.md")
     sub.add_argument("--reject", nargs="+", default=[], metavar="[CODE:]TERM=ENGLISH", help="discard these pending pairs")
     sub.add_argument("--forms", nargs="+", default=[], metavar="FAMILY",

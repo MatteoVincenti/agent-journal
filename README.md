@@ -157,7 +157,7 @@ Use `--tool` once per known tool version. The command compares dotted numbers fo
 
 For example, `OK, thanks` adds nothing. A question about `git worktree` can surface a verified note. A later question about SQLite can bring up a different one. Returning to Git in the same session skips the IDs already shown.
 
-The hook looks for two distinct terms together in a title, keyword or tool name, or a specific error code such as `E42`. It considers only Current, Verified entries for this project or all projects, and Approved rules with eligible sources. Expired advice stays out. Use `find` for broader searches.
+The hook looks for two distinct concepts together in a title, keyword or tool name, or a specific error code such as `E42`. If neither matches, a known expression can suggest an entry when its English equivalent matches a whole keyword with at least two distinct content words. The hook considers only Current, Verified entries for this project or all projects, and Approved rules with eligible sources. Expired advice stays out. Use `find` for broader searches.
 
 The hook and `find` rank notes by how many distinct concepts from the question they cover. A term, its translations and its forms in `synonyms.md` count as one concept in any language. At equal coverage, each concept scores two points in the title and one in the entry summary or the rule’s `Do` line. Repeating a term in the same field adds no points. The full-text score (BM25) breaks remaining ties. The hook shows up to two notes with the best overall coverage.
 
@@ -179,7 +179,24 @@ The post-tool and stop hooks read the current session transcript locally. When C
 
 ### Questions in other languages
 
-You can ask in any language. The prompt hook matches known words locally. A new translation can miss the first time. For example, an Italian question such as “Come elimino un ramo?” may miss an English note titled “Delete a local branch”.
+During each import the keeper generates synonyms, compound expressions and common word forms for new or updated Current, Verified entries with valid dates. It uses the entry's title, keywords and tools. You can get a match on your first question, even with no previous searches.
+
+Set the languages you use in one line in the journal's `synonyms.md`. Use any two- or three-letter ISO 639 codes. English is always included. For example, an owner who asks questions in Italian and Japanese might see these groups after an import.
+
+```text
+Languages: it, ja
+
+- access control list: access list, lista di controllo degli accessi, アクセス制御リスト
+  Forms: list{a|e} di controllo degli accessi
+```
+
+Run `journal.py synonyms --languages` to check the list and any pending suggestions. If you omit the line, the keeper starts with English. It adds the languages of suggestions it accepts for that import only. The keeper skips doubtful translations. Each entry can contribute up to 16 generic pairs of up to six parts each. The keeper does this work during import. The hook uses only the local dictionary.
+
+Both `find` and the hook prefer the longest known expression, including short words and elisions. A question about “liste di controllo degli accessi” can surface a note with the keyword `access control list`. To cover older notes, ask the keeper for vocabulary only and give their entry IDs. This leaves notes and pending briefs untouched.
+
+#### When a translation is missing
+
+A new translation can still miss. For example, an Italian question such as “Come elimino un ramo?” may miss an English note titled “Delete a local branch”.
 
 For a non-trivial task the agent already searches in English. When that search recovers a useful match, the agent can suggest translations in its usual `read` call. It can open several notes together.
 
@@ -198,7 +215,7 @@ it:ramo=branch
 
 The private queue at `inbox/synonym-candidates.md` holds up to 32 distinct suggestions. Only the generic terms and optional code go into the queue. The journal saves no question text. Names and private terms stay out. To opt out, tell the agent to omit `--suggest`.
 
-The keeper checks the pairs at the next regular import. Accepted terms join `synonyms.md` and work across projects. Rejected terms leave the queue. Once both pairs above are accepted, the same question can surface the English note. The hook still requires two distinct concepts or a diagnostic code. It recognizes known terms even in continuous text such as `删除分支` when `删除` and `分支` are in the dictionary.
+The keeper checks the pairs at the next regular import. Accepted terms join `synonyms.md` and work across projects. Rejected terms leave the queue. Once both pairs above are accepted, the same question can surface the English note. The hook recognizes known terms even in continuous text such as `删除分支` when `删除` and `分支` are in the dictionary.
 
 `find` and the hook separate Latin tool names from adjoining text in other scripts. For example, once the keeper accepts `キャッシュ=cache`, both `SQLite3でキャッシュを確認` and `SQLite3 キャッシュ` can find a note about the SQLite3 cache. Quoted phrases in `find` stay intact. The hook calls no translation service or model.
 

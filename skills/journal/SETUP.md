@@ -16,7 +16,7 @@ The journal is a folder of Markdown notes outside every repository. Agents searc
 ## Rules for the agent that runs this
 
 1. Read every file listed above before you run or install anything, `journal.py` included. Tell the user if something in it is not what this guide says.
-2. Ask the user the three questions of step 1 in one message. Do not choose for them.
+2. Ask the questions in step 1 in one message. Do not choose for the owner.
 3. Never overwrite a file of the user. If a target exists, show the difference and ask. The only files that step 5 fills in are those of the installed skill that still hold the placeholder.
 4. Show the exact text before you change a global instruction file, and wait for a yes.
 5. If a check fails, stop and report the command with its output. Do not go on and do not repair it silently.
@@ -30,7 +30,7 @@ The journal is a folder of Markdown notes outside every repository. Agents searc
 python3 -c "import sqlite3; sqlite3.connect(':memory:').execute('create virtual table t using fts5(x)'); print('ok')"
 ```
 
-## Step 1. Ask three questions
+## Step 1. Choose the vault, clients and languages
 
 Check the existing client instructions and the folder they name before suggesting a new path. Look for an existing journal in any language, including earlier headings such as `# Dev journal`. Keep the current path unless the owner requests a move. Classify the folder first.
 
@@ -43,6 +43,7 @@ Also look for a line `## Development journal` in `~/.claude/CLAUDE.md`, `~/.code
 1. **Where does the journal live?** Any absolute path the user chooses outside every project repository, for example `~/Journal` or a folder that Obsidian opens. Avoid a folder that a service synchronises, such as iCloud Drive: two machines must not write to it at the same time. It will hold private notes about the user's work.
 2. **Which agents use it?** Claude Code, Codex, GitHub Copilot CLI, or another one (see "Another client").
 3. **Is there already a journal, a memory folder or a notes section in the instruction files?** If so, agree with the user on what happens to it before you continue.
+4. **Which languages do you use for questions?** English is included. For any others, agree on the short ISO 639 codes to put in the vault's `synonyms.md`. Leave the default when the user has no preference.
 
 ## Upgrade a legacy journal
 
@@ -112,6 +113,8 @@ JOURNAL_VAULT="$VAULT" python3 "$VAULT/tools/journal.py" check
 ```
 
 The last line must print `0 entries, 0 rules: all checks passed.`
+
+For the additional languages chosen in step 1, add a single line such as `Languages: it, ja` below the heading in `$VAULT/synonyms.md`. Use the owner's codes. With no line, English is the default. Run `python3 "$VAULT/tools/journal.py" synonyms --languages` to check the list. Never use the machine locale as a substitute for the owner's choice.
 
 ## Step 4. Fill in the paths
 
@@ -232,7 +235,7 @@ section() {
 
 The journal waits for a question. Setup registers no startup hook. Claude Code and Codex support the three optional hooks below. GitHub Copilot CLI uses `find` before non-trivial tasks and supports the quote check and stop reminder. Its [file-based prompt hook](https://docs.github.com/en/copilot/reference/hooks-reference#userpromptsubmitted--userpromptsubmit) discards the output.
 
-- At `UserPromptSubmit`, `journal.py hook prompt` reads each question locally from standard input. It skips common greetings and acknowledgements, possible credentials and prompts over 8,192 characters. It looks for two distinct terms together in a title, keyword or tool name, or a specific diagnostic such as `E42`. Local synonyms count as one term per group. Among notes that match the most distinct terms, it favors matches in the title and the entry summary or rule’s `Do` line. It returns up to two references within 480 characters, drawn from Approved rules and visible Current, Verified entries with valid dates. A miss adds no context.
+- At `UserPromptSubmit`, `journal.py hook prompt` reads each question locally from standard input. It skips common greetings and acknowledgements, possible credentials and prompts over 8,192 characters. It looks for two distinct concepts in a title, keyword or tool name, or a specific diagnostic such as `E42`. If neither matches, a known expression can match an entire compound keyword of an entry. Each synonym group counts once. Among notes that match the most distinct concepts, it favors matches in the title and the entry summary or rule’s `Do` line. It returns up to two references within 480 characters, drawn from Approved rules and visible Current, Verified entries with valid dates. A miss adds no context.
 - The post-tool hook runs on shell commands. After a successful `add`, it needs the command, one Brief ID in the tool result and a readable transcript. It checks quotes against recognized tool results, skips missing or ambiguous receipts and leaves claimed batches untouched. A match can come from echoed text. Review the source before trusting it. In Claude Code the hook reports the number of unmatched quotes.
 - At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief: 40 lines of transcript, or the number in `JOURNAL_RETRO_LINES`. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
 
@@ -327,7 +330,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 ## Daily use
 
 - Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
-- If an English search recovers a useful match missed in another language, the agent follows the skill's `read --suggest` guidance. The keeper reviews the pairs during the next regular import.
+- The keeper generates synonyms, phrases and inflections during import, even without pending suggestions. If an English search recovers a useful match missed in another language, the agent follows the skill's `read --suggest` guidance.
 - For a project briefing on request, run `python3 "$VAULT/tools/journal.py" context`. It fits the latest verified project entries and the best-supported Approved rules into 1,800 characters. It also reports pending imports and date checks. `find` and `add` continue to report when an import is due.
 - When a briefing or search warns about a date, run `review`. If you know the version in use, include `--tool "NAME=VERSION"`. Inspect the evidence before applying flagged advice.
 - After approval, run one `add` per shell tool call. Use `review --project NAME --receipt ID` before the next write. Never repeat a successful write to retry a quote check.
@@ -367,7 +370,9 @@ To change the limits, set `JOURNAL_IMPORT_BRIEFS`, `JOURNAL_IMPORT_HOURS` or `JO
 
 For an earlier test build, remove only the approved `python3 "$VAULT/tools/journal.py" hook session-start --client CLIENT` command from `SessionStart` or Copilot's `sessionStart`. Keep other commands in the same group. Drop a group or event only if it becomes empty. The updated script silently accepts any remaining legacy startup calls.
 
-For 1.3, update the keeper procedure and the vault script together. Check that the vault's `SCHEMA.md` still has the heading `## Domains and topics` and the columns `Domain`, `Rule ID prefix`, `Scope` and `Topics` in that order. Keep the owner's rows. Show any proposed heading changes to the owner before editing. Existing entries need no migration.
+Update the keeper procedure and the vault script together. Preserve `synonyms.md`, pending suggestions and any existing `Languages:` line. The new vocabulary commands work without a migration. Existing entries keep their vocabulary until the keeper updates them or the owner requests vocabulary for specific IDs.
+
+For 1.3, check that the vault's `SCHEMA.md` still has the heading `## Domains and topics` and the columns `Domain`, `Rule ID prefix`, `Scope` and `Topics` in that order. Keep the owner's rows. Show any proposed heading changes to the owner before editing. Existing entries need no migration.
 
 When upgrading from 1.1 to 1.2 or later, expect step 5 to print `EXISTS` for the agent files and for the section in each global instruction file. The profiles now allow web search and MCP tools for limited evidence checks. The global instructions are shorter. Show each difference to the owner and replace files only after approval. Offer the optional hooks described in step 5. Existing entries and briefs stay valid without migration. The fields `confirmed`, `models`, `valid_until` and `Grounding:` are optional.
 
@@ -379,7 +384,7 @@ From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and th
 
 Prompt matching reads no transcript and saves no prompt text. When the client supplies a session ID, the prompt hook keeps up to 256 hashes of client, session and delivered note ID in a private `journal-seen-*` file per vault in the system temporary directory. Repeats are possible if the file is unavailable, removed or full. It is safe to remove.
 
-Only `read` with `--suggest` queues generic term pairs in `inbox/synonym-candidates.md`. The agent can add a short language code with `--language` without passing the question. Older pairs without a code remain valid. The code helps the keeper choose inflections and disappears with the reviewed pair. The queue file disappears after the last review. Accepted terms and their common inflections go in the vault's existing `synonyms.md`. Keep both files during updates. The keeper can add forms to an existing group with `synonyms --forms`. To opt out, tell the agent to omit `--suggest`. No new hook or service is required.
+The keeper saves generic vocabulary from eligible entries in `synonyms.md`. The optional `Languages:` line holds the owner's preferences. Only `read` with `--suggest` queues generic term pairs in `inbox/synonym-candidates.md`. Optional `--language` records a short code. Codes of accepted suggestions apply to that import only. The queue file disappears after the last review. To opt out of suggestions from questions, tell the agent to omit `--suggest`. No new hook or service is required.
 
 The post-tool and stop hooks read the session transcript locally. The [Copilot CLI post-tool event](https://docs.github.com/en/copilot/reference/hooks-reference) can omit the transcript path. After a successful `add`, the hook then checks [`session-state/<sessionId>/events.jsonl`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state) under `COPILOT_HOME` or `~/.copilot`. It skips a missing log, a link or a mismatched session header.
 
