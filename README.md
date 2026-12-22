@@ -186,13 +186,15 @@ Set the languages you use in one line in the journal's `synonyms.md`. Use any tw
 ```text
 Languages: it, ja
 
-- access control list: access list, lista di controllo degli accessi, アクセス制御リスト
+- access control list: access list, lista di controllo degli accessi, elenco di controllo degli accessi, アクセス制御リスト
   Forms: list{a|e} di controllo degli accessi
 ```
 
 Run `journal.py synonyms --languages` to check the list and any pending suggestions. If you omit the line, the keeper starts with English. It adds the languages of suggestions it accepts for that import only. The keeper skips doubtful translations. Each entry can contribute up to 16 generic pairs of up to six parts each. The keeper does this work during import. The hook uses only the local dictionary.
 
-Both `find` and the hook prefer the longest known expression, including short words and elisions. A question about “liste di controllo degli accessi” can surface a note with the keyword `access control list`. To cover older notes, ask the keeper for vocabulary only and give their entry IDs. This leaves notes and pending briefs untouched.
+Both `find` and the hook prefer the longest known expression, including short words and elisions. In the example above, both “l’elenco di controllo degli accessi” and “l'elenco di controllo degli accessi” match `access control list`. A compound keyword can suggest a note on the same subject for a different tool. Check its title and conditions before applying it.
+
+To cover older notes, ask the keeper for vocabulary only and give their entry IDs. This leaves notes and pending briefs untouched.
 
 #### When a translation is missing
 
