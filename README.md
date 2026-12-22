@@ -41,16 +41,18 @@ Finish with the report of step 7.
 
 ## Update an existing journal
 
-Check the installed version with `python3 "/path/to/your/journal/tools/journal.py" --version`. When a newer [release](https://github.com/MatteoVincenti/agent-journal/releases) is available, run the [same install command](#set-it-up-with-your-agent) once with the new tag.
+Check the installed version with `python3 "/path/to/your/journal/tools/journal.py" --version`. Before updating, [check your thresholds](skills/journal/SETUP.md#check-the-active-thresholds) in each client. If you edited files in `~/.agents/skills/journal`, save a copy of those edits outside that folder.
 
-`npx` replaces the files in the skill folder, including `SKILL.md` and the procedures in `references/`. Keep your notes and settings in the vault and client configuration. The vault still runs the previous script until your agent completes the update. Give it this prompt.
+Run the [same install command](#set-it-up-with-your-agent) with the new [release tag](https://github.com/MatteoVincenti/agent-journal/releases). `npx` replaces the skill files, including `SKILL.md` and the procedures in `references/`. Your vault still runs its previous script until your agent completes [the update](skills/journal/SETUP.md#update-it). Give it this prompt.
 
 ```text
 I installed the new skill with npx. Read ~/.agents/skills/journal/SETUP.md
 and the files it lists. Follow "Update it" using that folder as the source.
 Reuse my existing vault path and clients. Skip the demo.
+Preserve my thresholds, domain rows, pending briefs and client settings.
+Identify any local edits to the vault script before replacing it.
 Show me the changes to existing vault and client files before applying them.
-Check the version of the script in the vault, run its check command and report the result.
+Report the installed version, the active thresholds and the result of the check command.
 ```
 
 **Upgrading from 1.1 or 1.2** requires no note migration. Keep your domain rows and pending briefs. If you renamed the domain table heading or columns, compare them with [Domains and topics](skills/journal/SCHEMA.md#domains-and-topics) before the next import. Review the optional [hooks](#hooks) with your agent. After setup, check that the script in the vault reports `journal.py 1.3.0`. See the [changelog](CHANGELOG.md) for all changes.
@@ -67,7 +69,7 @@ Check the version of the script in the vault, run its check command and report t
 1. The agent runs `find` with the tools, the error and the subject. It gets single rules and notes, not whole files.
 2. It opens only what applies with `read`.
 3. When the work teaches something, it proposes a short brief. After you approve it, `add` puts the brief in the inbox.
-4. When enough briefs wait, the keeper turns them into notes with evidence, confidence and links. It groups notes into domains by what they teach.
+4. When the inbox reaches [either import threshold](#configure-thresholds), the keeper turns briefs into notes with evidence, confidence and links. It groups notes into domains by what they teach.
 5. The curator reviews a domain when enough notes apply everywhere, a new note contradicts a rule or a source expires. Search shows changed rules as Draft until you approve them.
 6. Briefs say whether advice held when someone tried it. The keeper checks the evidence and sends failed rules to the curator. Future questions can bring up Approved rules whose sources are still valid.
 
@@ -90,6 +92,27 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) |
 
 Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
+
+## Configure thresholds
+
+By default, an import is due when **40 briefs** are waiting or the oldest has waited **72 hours**, whichever comes first. The next `find` or `add` reports `Import due` so the agent can start the import. The journal runs no timer in the background.
+
+| Environment variable | Default | What it controls |
+| --- | ---: | --- |
+| `JOURNAL_IMPORT_BRIEFS` | 40 | Number of waiting briefs across the vault |
+| `JOURNAL_IMPORT_HOURS` | 72 | Age of the oldest waiting brief in hours |
+| `JOURNAL_CONSOLIDATE_ENTRIES` | 20 | Current entries shared with all projects in one domain before `stats` flags it for consolidation |
+
+Use positive whole numbers. For example, to import after 20 briefs or 24 hours, run these commands in a terminal and start your agent from that terminal.
+
+```bash
+export JOURNAL_IMPORT_BRIEFS=20
+export JOURNAL_IMPORT_HOURS=24
+```
+
+The two import settings leave the consolidation threshold unchanged. Contradictions and suspended rules can trigger a review below that threshold.
+
+For future sessions, set the variables in the environment that launches each client. An app opened from the macOS Dock may miss your shell settings. [Check the active thresholds](skills/journal/SETUP.md#check-the-active-thresholds) from each client before and after an update.
 
 ## Review imports and rule changes
 

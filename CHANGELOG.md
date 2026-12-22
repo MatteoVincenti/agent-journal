@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The README explains how to set import and consolidation thresholds. The update guide shows how to verify them in each client and preserve local edits when replacing the vault script.
+
 ## [1.3.0] - 2026-12-22
 
 ### Added

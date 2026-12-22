@@ -336,13 +336,36 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 - When the tool prints "Import due", it runs `claim` and launches the keeper.
 - When the keeper prints `CONSOLIDATE:` with a domain, launch the curator for that domain with any contradictions and source reviews. A suspended rule needs review even below the consolidation threshold. The curator preserves approved versions before editing. Only the owner selects which new or changed rules to approve. Follow the skill's per-rule review procedure.
 
+## Check the active thresholds
+
+Run this in a shell opened by each client, with `VAULT` set to the absolute path of the existing journal as in [step 2](#step-2-get-the-files). It loads the installed script and prints the values that process sees. It leaves the inbox untouched even when an import is due. Avoid using `claim` to test settings because it can move waiting briefs.
+
+```bash
+python3 -B - "${VAULT:?}/tools/journal.py" <<'PY'
+import runpy, sys
+
+j = runpy.run_path(sys.argv[1])
+print(f"briefs={j['CLAIM_COUNT']} hours={j['CLAIM_HOURS']} entries_per_domain={j['CONSOLIDATE_COUNT']}")
+PY
+```
+
+The distributed defaults print `briefs=40 hours=72 entries_per_domain=20`. Either import limit makes the batch due. The last number controls consolidation of Current entries shared with all projects in one domain.
+
+To change the limits, set `JOURNAL_IMPORT_BRIEFS`, `JOURNAL_IMPORT_HOURS` or `JOURNAL_CONSOLIDATE_ENTRIES` to positive integers in the environment that launches the client. For example, with `JOURNAL_IMPORT_BRIEFS=20` and `JOURNAL_IMPORT_HOURS=24` and the default consolidation threshold, expect `briefs=20 hours=24 entries_per_domain=20`. Restart the client and repeat the check. If a client opened from the Dock shows different values, check which variables reach its shell.
+
 ## Update it
 
-1. Recover `VAULT` and the selected clients from the existing global instructions. A freshly installed skill still contains `{{VAULT}}`. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Skip step 3 and the demo in step 6. The demo would claim pending briefs.
-2. Use the target release already downloaded with `npx` or Git. If you still need it, choose a [published tag](https://github.com/MatteoVincenti/agent-journal/releases) with the owner and run the README install command with that tag. Set `SRC` as in [Get the files](#step-2-get-the-files). Read the new guide and the files it lists. Compare `python3 "$SRC/journal.py" --version` with the vault version. Confirm any downgrade with the owner.
-3. Run step 4 even if the versions match. The installer may have restored the placeholders. Compare `$SRC/journal.py` with `$VAULT/tools/journal.py` and the prepared files in `$VAULT/setup` with their destinations in step 5. Show the differences and get approval for replacements.
-4. If the script changed, copy it with `cp "$SRC/journal.py" "$VAULT/tools/journal.py"`. Follow step 5 for the selected clients. Resolve each `EXISTS` or `MERGE` with the agreed changes. For an earlier test build, remove only the approved `python3 "$VAULT/tools/journal.py" hook session-start --client CLIENT` command from `SessionStart` or Copilot's `sessionStart`. Keep other commands in the same group. Drop a group or event only if it becomes empty. The updated script silently accepts any remaining legacy startup calls. Keep the vault's domain table, notes and pending briefs. Preserve unrelated instructions and hooks.
-5. Verify that `SKILL.md` and both files in `references/` name `$VAULT/tools/journal.py`, the client profiles point to the installed procedures and any enabled hooks use the vault script. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Report the installed version and results. Remove the working folder with the last block of step 5 and any temporary clone once verification passes.
+1. Recover `VAULT` and the selected clients from the existing global instructions. Skip step 3 and the demo in step 6. The demo would claim pending briefs. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. [Record the active thresholds](#check-the-active-thresholds) for each client.
+2. Compare `$VAULT/tools/journal.py` with `skills/journal/journal.py` from the **tag matching the vault version**. A freshly downloaded skill may already be newer. Record any local edits to the script. Environment settings still apply after an update if the client keeps passing them. If you still need to run `npx`, save custom edits to the skill outside its installation folder first.
+3. Use the target release already downloaded with `npx` or Git. If you still need it, choose a [published tag](https://github.com/MatteoVincenti/agent-journal/releases) with the owner and run the README install command with that tag. Set `SRC` as in [Get the files](#step-2-get-the-files). Read the new guide and the files it lists. Compare `python3 "$SRC/journal.py" --version` with the vault version. Confirm any downgrade with the owner.
+4. [Fill in the paths](#step-4-fill-in-the-paths) even if the versions match. The installer may have restored the placeholders. Reapply any agreed skill edits to the prepared files in `$VAULT/setup`. Compare them with their destinations and show the owner the differences before replacing anything.
+5. Compare the new script with the installed copy. If they differ, use the result of the comparison in item 2. Resolve any uncertainty about local edits with the owner before replacing the script.
+   - **No local edits.** Show the diff. After approval, run `cp "$SRC/journal.py" "$VAULT/tools/journal.py"`.
+   - **Local edits.** Run `cp "$SRC/journal.py" "$VAULT/setup/journal.py"` and reapply the approved edits to that copy. For example, preserve a custom default such as `setting("JOURNAL_IMPORT_HOURS", 24)` so an explicit environment value still takes precedence. Show the diff against both the new release and the installed script. Once approved, run `cp "$VAULT/setup/journal.py" "$VAULT/tools/journal.py"`.
+6. [Connect the selected clients](#step-5-connect-the-agents). Resolve each `EXISTS` or `MERGE` with the agreed changes. Keep the vault's domain table, notes, pending briefs and synonyms. Preserve unrelated instructions and hooks. Leave the working folder in place until verification passes.
+7. Verify that `SKILL.md` and both files in `references/` name `$VAULT/tools/journal.py`, the client profiles point to the installed procedures and any enabled hooks use the vault script. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Repeat the threshold check in each client and compare with the recorded values. Report the installed version, results and any client you could not check. Resolve unexpected differences before you [remove the working folder](#remove-the-working-folder) and any temporary clone.
+
+For an earlier test build, remove only the approved `python3 "$VAULT/tools/journal.py" hook session-start --client CLIENT` command from `SessionStart` or Copilot's `sessionStart`. Keep other commands in the same group. Drop a group or event only if it becomes empty. The updated script silently accepts any remaining legacy startup calls.
 
 For 1.3, update the keeper procedure and the vault script together. Check that the vault's `SCHEMA.md` still has the heading `## Domains and topics` and the columns `Domain`, `Rule ID prefix`, `Scope` and `Topics` in that order. Keep the owner's rows. Show any proposed heading changes to the owner before editing. Existing entries need no migration.
 
