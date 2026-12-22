@@ -1044,6 +1044,96 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(0, self.create(title="Adjust SQLite rate limit", projects=["All projects"]).returncode)
         self.assertEqual({"JRN-12"}, ids("SQLite limite di frequenza"))
 
+    def test_prompt_checks_tools_before_ranking_both_direct_and_compound_matches(self):
+        (self.vault / "synonyms.md").write_text(
+            "- rate limit: limite di frequenza, حد الطلبات, 请求上限\n", encoding="utf-8")
+        for tool in ("Otter", "Violet CLI"):
+            result = self.create(title=f"Adjust the rate limit in {tool}", keywords="rate limit, E732",
+                                 tools=[tool + " v2.4", tool + " 3.1.0", "Other 9.0"],
+                                 projects=["All projects"], applies_when=f"Requests from {tool}.")
+            self.assertEqual(0, result.returncode, result.stderr)
+        for client in ("codex", "claude"):
+            def ids(query):
+                shown = self.configured_hook(client, "UserPromptSubmit", {"prompt": query})
+                return set(re.findall(r"JRN-\d+", shown))
+            for query in ("limite di frequenza", "Adjust rate limit in NeverSeen", "调整请求上限",
+                          "Other rate limit", "OtterBox rate limit", "Violet rate limit", "NeverSeen E732"):
+                self.assertEqual(set(), ids(query), (client, query))
+            for query in ("Otter limite di frequenza", "اضبط حد الطلبات في Otter", "调整Otter请求上限", "OTTER E732"):
+                self.assertEqual({"JRN-4"}, ids(query), (client, query))
+            self.assertEqual({"JRN-5"}, ids("Violet   CLI 3.2.0 limite di frequenza"))
+        hits = json.loads(self.run_tool("find", "limite di frequenza", "--json").stdout)["results"]
+        self.assertEqual({"JRN-4", "JRN-5"}, {hit["id"] for hit in hits})
+
+    def test_prompt_keeps_generic_advice_when_only_the_test_environment_names_a_tool(self):
+        (self.vault / "synonyms.md").write_text("- transfer limit: limite di trasferimento\n", encoding="utf-8")
+        for title, condition in (("Increase the transfer limit", "A Rook transfer failed."),
+                                 ("Inspect transfer settings", "Any file transfer.")):
+            self.assertEqual(0, self.create(title=title, keywords="transfer limit", tools=["Rook 4.2"],
+                                            projects=["All projects"], applies_when=condition).returncode)
+        def ids(query):
+            return set(re.findall(r"JRN-\d+", self.hook("prompt", text=json.dumps({"prompt": query})).stdout))
+        # A stronger match outside the requested tool must not eclipse a general fallback.
+        self.assertEqual({"JRN-5"}, ids("Increase transfer limit with Minnow"))
+        self.assertEqual({"JRN-5"}, ids("limite di trasferimento"))
+        self.assertEqual({"JRN-4"}, ids("Increase transfer limit with Rook"))
+
+    def test_prompt_rule_uses_its_own_scope_and_tools_from_its_sources(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        original = source.read_text(encoding="utf-8")
+        source.write_text(original.replace("type: entry", 'type: entry\ntools:\n  - "Badger CLI 1.0"'))
+        def submit(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        self.assertIn("TST-1", submit("wombat filter"))
+        page.write_text(page.read_text().replace("Applies to: Text search", "Applies to: Badger CLI"))
+        self.assertNotIn("TST-1", submit("wombat filter in Lark CLI"))
+        self.assertNotIn("TST-1", submit("wombat filter"))
+        self.assertIn("TST-1", submit("wombat filter in Badger CLI"))
+
+    def test_ambiguous_compound_hits_need_distinguishing_evidence(self):
+        (self.vault / "synonyms.md").write_text("- batch size: dimensione del lotto\n", encoding="utf-8")
+        for action in ("upload", "download"):
+            self.assertEqual(0, self.create(title=f"Configure {action} for Finch", tools=["Finch 1.0"],
+                                            projects=["All projects"], keywords=f"batch size, {action}").returncode)
+        def ids(query):
+            return set(re.findall(r"JRN-\d+", self.hook("prompt", text=json.dumps({"prompt": query})).stdout))
+        self.assertEqual(set(), ids("Finch dimensione del lotto"))
+        self.assertEqual({"JRN-4"}, ids("Finch dimensione del lotto upload"))
+        self.assertEqual({"JRN-5"}, ids("Finch download batch size"))
+        self.assertEqual({"JRN-4", "JRN-5"}, ids("Finch download upload"))
+        self.assertEqual(2, len(json.loads(self.run_tool("find", "batch size", "--json").stdout)["results"]))
+
+    def test_tool_scope_keeps_punctuation_and_script_boundaries(self):
+        module = runpy.run_path(str(TOOL))
+        allows = module["prompt_in_scope"]
+        for name, question, wrong in (
+                ("C", "Use C.", "C++"), ("C++", "使用C++来处理", "C++Builder"),
+                ("C#", "C#で設定", "C"), ("R", "in R", "RStudio"), (".NET", "使用.NET时", "ASP.NET"),
+                ("Node.js", "NODE.jsで処理", "NodeXjs"), ("Kit", "Kitを使う", "my-kit"),
+                ("Zoé", "Zoe\u0301 설정", "Zoë"), ("Кит", "使用Кит来处理", "Киты"),
+                ("漫游", "如何配置漫游功能", "漫步"), ("1Otter", "使用1Otter来处理", "11Otter"),
+                ("Lark SQL", "lark  SQL 5.3", "Lark Ruby"), ("Lark3", "Lark3", "Lark4")):
+            doc = dict(tools=[name + " 1.2.3"], title="Inspect " + name, when="Network traffic.")
+            with self.subTest(name=name):
+                self.assertTrue(allows(doc, question))
+                self.assertFalse(allows(doc, wrong))
+                self.assertFalse(allows(doc, "unrelated"))
+
+    def test_prompt_rejects_incidental_matches_in_a_single_source_field(self):
+        source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        raw = source.read_text(encoding="utf-8")
+        raw = raw.replace("Match a whole word with the wombat filter", "Verify the wombat filter before another release")
+        raw = raw.replace("wombat, filter, boundary", "wombat, filter, boundary, Example/Harbor, W911, pattern review")
+        source.write_text(raw, encoding="utf-8")
+        def submit(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        self.assertNotIn("TST-1", submit("Export the Example/Harbor data"))
+        self.assertNotIn("TST-1", submit("When is another release due?"))
+        self.assertIn("TST-1", submit("wombat filter"))
+        self.assertIn("TST-1", submit("pattern review"))
+        self.assertIn("TST-1", submit("W911"))
+
     def test_keeper_rejects_unanchored_competing_or_private_vocabulary_atomically(self):
         self.assertEqual(0, self.create(title="Inspect access control lists", projects=["All projects"],
                                         keywords="access control, keys, privateproject").returncode)
