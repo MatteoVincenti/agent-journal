@@ -68,7 +68,7 @@ For **Vocabulary only**, use the requested IDs or the next batch below. Report t
    ENTRY
    ```
 
-   - Record the exact tool names in `tools` with tested versions when known. If the advice depends on a tool, use that same name in the title or `applies_when`. Keep incidental test environments out of those two fields. Never invent a tool or version.
+   - Record the exact tool names in `tools` with tested versions when known. Put the tools that the advice requires in `applies_when`. The hook checks these names before the title. Keep incidental test environments in `tools` alone. Make the task clear in the title, even when several findings share one source. Never invent a tool or version.
    - `tools`, `checked`, `valid_until`, `related` and `models` are optional. Use an inclusive `YYYY-MM-DD` deadline only when the evidence gives one. Never infer expiry from age or a tool name. `models` lists the `Model:` lines of the briefs you grouped, without repeats. Leave it out when no brief has one and never fill it in from the author.
    - `entry_type` is Lesson (also for a pitfall or a project issue), Reusable solution (also for a pattern or technique), Research, Experiment, Decision or Milestone. `author` is the one in the brief's header: when an agent reports a decision of the owner, say in What to do that the owner decided it.
    - `date` is the date of the finding. Add "All projects" only when What to do holds without knowing the project; names and run numbers belong in Evidence.

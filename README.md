@@ -157,22 +157,30 @@ Use `--tool` once per known tool version. The command compares dotted numbers fo
 
 For example, `OK, thanks` adds nothing. A question about `git worktree` can surface a verified note. A later question about SQLite can bring up a different one. Returning to Git in the same session skips the IDs already shown.
 
-The hook looks for two distinct concepts together in a title, keyword or tool name, or a specific error code such as `E42`. It considers only Current, Verified entries for this project or all projects, and Approved rules with eligible sources. Expired advice stays out.
+The hook looks for two distinct concepts together in a title or keyword, or a specific error code such as `E42`. It considers only Current, Verified entries for this project or all projects, and Approved rules with eligible sources. Expired advice stays out.
 
 ### How the hook checks which advice applies
 
 A question about the same topic can call for different advice depending on the tool. For example, a note about setting a rate limit in Finch can match “Come imposto il limite di frequenza in Finch?” Once the keeper has recorded the translation, you can ask in Italian or any other language with a matching expression. “Limite di frequenza” alone or a question about another tool will skip that Finch-specific note. Use `find` to search across tools.
 
-- The hook checks recorded tool names against the title and conditions of each entry or rule. If one or more names appear there, the question needs to mention at least one of them. A tool used only to test general advice does not restrict it. Rules use the tools recorded on their sources and their own title and scope.
+- The hook checks the conditions first. If they name recorded tools, the question must mention at least one of those tools. Otherwise it checks the title. For example, “Read Finch reports” with the condition “Running on Rook” requires Rook. Mentioning Finch alone could mean you want to produce the report. Rules use their own scope and conditions with the tools recorded on their sources.
 - Older notes can lack tool metadata. If their own records supply no applicable name, the hook checks their title and conditions against names from other eligible results for this project. Hidden, expired or unverified entries cannot supply extra names.
 - The hook treats `Finch 2.4 (build 31)` and `Finch 2.4 arm64` as `Finch`. It keeps embedded digits and punctuation such as the `++` in `C++`. When several recorded components share a first word, their family name also qualifies if the title uses it on its own. A single multiword name still needs the complete name. These checks use the recorded labels and work across scripts.
 - A tool can lead a hyphenated word such as `Finch-Projekt`. The hook keeps `my-Finch`, `FinchBox` and longer recorded products such as `Finch-Pro` distinct. It keeps one-letter names separate from hyphenated prefixes.
 - The keeper can associate two groups of expressions with a specific entry or rule. One describes the subject, the other a symptom or goal. For example, “backup” and “unreadable” together can identify advice on damaged archives. A single occurrence cannot satisfy both groups. A unique match in scope takes precedence. If several items match, the hook looks for independent evidence in those items.
 - In longer questions, two words scattered across a title can give a misleading match. The hook looks for nearby terms unless it has stronger evidence, such as a third concept, two reviewed concepts or a matching operation. An unscoped rule relying on a pair also needs those words together in the question, allowing one filler. A pair found only in a rule's source needs adjacent terms. Their order can differ.
-- When several rules cite the same source and match the same two or more concepts in their titles, the hook looks for a distinguishing word in each rule's instructions. Without one it skips that rule.
+- When several rules cite the same source, the hook checks which titles explain the question. A rule that covers only part of a stronger title cannot return through the shared citation. For tied subjects with at least two title matches, the hook looks for distinguishing concepts in the rules' own instructions. A tie with no such evidence stays silent.
 - The hook counts how often the question's concepts occur in eligible notes and rules. When every direct match in a result is at least ten times as common as the question's rarest known concept, the hook skips that result unless a reviewed operation supports it. A common phrase such as “sample report” can still work on its own.
 - If the match comes only from a rule's source, at least one of the matched concepts must also occur in the rule title, its conditions or the other field of that same source. When another title covers the same pair and the rule adds no new evidence, the hook keeps the stronger result. Exact diagnostics still qualify directly.
 - When no stronger match survives, a known expression can match an entire compound keyword. If several entries match the same set of concepts in their titles, keywords and tools, the hook withholds those ambiguous suggestions. Add the operation or use `find` to see the alternatives.
+
+### Why a suggestion can be missing
+
+A tool label such as `Rook 2.4 (Falcon)` identifies the environment. Its build details cannot supply the task. For ordinary keyword matches that require a tool, the hook also looks for evidence about the task beyond tool names and common terms. It treats a term as common when it occurs in at least ten eligible items and at least 10% of them. Repeated mentions and translations in one item count once.
+
+If another recognizable term points away from a single subject, the hook looks for supporting evidence in the advice itself. A specific identifier beside a second term, or a matching escape or long option in the title, can clarify a technical question. Before ranking, an item with at least two distinctive concepts in its title or entry keywords can displace weaker matches. The second suggestion must pass the same checks as the first.
+
+These are local text checks. Different tasks can still look alike when the dictionary covers only their shared subject. Mention the symptom or intended outcome, or use `find` for broader results. The prompt filters leave manual search unchanged.
 
 ### Paraphrases and compound words
 
