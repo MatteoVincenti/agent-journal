@@ -2656,9 +2656,10 @@ class CueQuery:
             return best
         # A word that also describes the subject cannot be the recurring
         # task clue, even if it occurs in several longer task expressions.
-        independent = topic.keys() ^ task.keys()
-        if (self.corroborated(first[self.EXACT], task, independent)
-                or self.corroborated(second[self.EXACT], topic, independent)):
+        supporting = topic.keys() | task.keys()
+        distinct_task = collections.Counter({w: n for w, n in task.items() if w not in topic})
+        if (self.corroborated(first[self.EXACT], distinct_task, supporting)
+                or self.corroborated(second[self.EXACT], topic, supporting)):
             return self.PARTIAL
         return 0
 

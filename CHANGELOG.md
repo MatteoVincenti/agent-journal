@@ -7,7 +7,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - The prompt hook reuses eligible fields in an optional, owner-only vault cache. It checks project scope and source changes on every search and bounds Git lookups. A confirmed purge removes the cache.
-- Two independent parts of reviewed expressions can recover longer compounds and unsegmented text. Words shared by the subject and task cannot supply the extra evidence for a partial match.
+- Two independent parts of reviewed expressions can recover longer compounds and unsegmented text. A shared subject word cannot establish a recurring task clue.
 - The prompt hook recognizes open, hyphenated and closed compounds, tools at the start of hyphenated words and short paraphrases of reviewed expressions. Exact wording wins. Partial matches need an applicable tool and independent supporting words.
 - The README explains how to set import and consolidation thresholds. The update guide shows how to verify them in each client and preserve local edits when replacing the vault script.
 

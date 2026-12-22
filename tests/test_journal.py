@@ -1680,6 +1680,13 @@ class JournalTest(unittest.TestCase):
         j = runpy.run_path(str(TOOL))
         q = j["CueQuery"]("Ticket group external data during creation")
         self.assertFalse(q.match("ticket, ticket group, data model / data loss, data recovery, during sync"))
+        # A confirmed task can use a recurring subject, including a word
+        # also used in longer descriptions of the task.
+        pair = "parcel weight, package weight, shipping weight / exceeded, weight limit, wrong weight"
+        self.assertTrue(j["CueQuery"]("Finch parcel has exceeded the weight limit").match(pair))
+        self.assertTrue(j["CueQuery"]("Finch exceeded the weight limit").match(pair))
+        self.assertTrue(j["CueQuery"]("Finch package weight wrong size").match(
+            "parcel weight, package weight, package size / wrong charge, wrong size, weight limit"))
         self.assertFalse(j["related_task"]("report / camera tests, camera setup, sigil quality",
                                            {"report", "camping", "sigh"}))
 
