@@ -1091,6 +1091,24 @@ class JournalTest(unittest.TestCase):
         self.assertNotIn("TST-1", submit("wombat filter"))
         self.assertIn("TST-1", submit("wombat filter in Badger CLI"))
 
+    def test_missing_tool_metadata_uses_only_visible_eligible_tool_names(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text().replace("scope: All projects", "scope: Projects using Heron"))
+        self.assertEqual(0, self.create(title="Record archive events with Heron", projects=["All projects"]).returncode)
+        def ids(query):
+            return set(re.findall(r"(?:JRN|TST)-\d+", self.hook("prompt", text=json.dumps({"prompt": query})).stdout))
+        for fields in ({"projects": ["other-app"]}, {"confidence": "Observed"}, {"valid_until": "2001-01-01"}):
+            result = self.create(title="Inspect status", tools=["Heron 3.2"], **{"projects": ["All projects"], **fields})
+            self.assertEqual(0, result.returncode, result.stderr)
+        # A private, stale or uncertain note must not affect suggestions here.
+        self.assertEqual({"TST-1"}, ids("wombat filter"))
+        self.assertEqual({"JRN-4"}, ids("archive events"))
+        self.assertEqual(0, self.create(title="Configure a client", tools=["Heron 3.2"], projects=["All projects"]).returncode)
+        self.assertEqual(set(), ids("wombat filter with Dove"))
+        self.assertEqual(set(), ids("archive events"))
+        self.assertEqual({"TST-1"}, ids("wombat filter with Heron"))
+        self.assertEqual({"JRN-4"}, ids("Heronでarchive events"))
+
     def test_ambiguous_compound_hits_need_distinguishing_evidence(self):
         (self.vault / "synonyms.md").write_text("- batch size: dimensione del lotto\n", encoding="utf-8")
         for action in ("upload", "download"):

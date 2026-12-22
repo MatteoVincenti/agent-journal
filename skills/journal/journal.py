@@ -2261,16 +2261,23 @@ def mentions_tool(text, name):
     return False
 
 
-def prompt_in_scope(doc, prompt):
-    """Verification tools restrict advice only when its own title or conditions name them."""
-    if not doc["tools"]:
-        return True
+def tool_names(tools):
+    """Keep punctuation and digits in names. Strip only a separate version suffix."""
+    return {re.sub(r" v?\d+(?:\.\d+)*(?:[-+]\S+)?$", "", " ".join(folded(tool).split()))
+            for tool in tools if tool.strip()}
+
+
+def prompt_in_scope(doc, prompt, visible_tools=()):
+    """Only a name in the advice's own title or conditions can restrict it."""
     fields = [" ".join(folded(field).split()) for field in (doc["title"], doc["when"])]
-    names = {re.sub(r" v?\d+(?:\.\d+)*(?:[-+]\S+)?$", "", " ".join(folded(tool).split()))
-             for tool in doc["tools"]}
-    required = {name for name in names if name and any(mentions_tool(field, name) for field in fields)}
-    question = " ".join(folded(prompt).split())
-    return not required or any(mentions_tool(question, name) for name in required)
+    # Prefer the entry's own metadata. Older entries and rule sources can
+    # omit tools, especially when the tested version was unknown.
+    for names in (tool_names(doc["tools"]), visible_tools):
+        required = {name for name in names if any(mentions_tool(field, name) for field in fields)}
+        if required:
+            question = " ".join(folded(prompt).split())
+            return any(mentions_tool(question, name) for name in required)
+    return True
 
 
 def prompt_matches(docs, terms, known, prompt=""):
@@ -2312,10 +2319,10 @@ def prompt_matches(docs, terms, known, prompt=""):
                         return True
         return False
 
+    eligible = [doc for doc in docs if prompt_eligible(doc)]
+    visible_tools = tool_names(tool for doc in eligible for tool in doc["tools"])
     candidates, fallback = [], []
-    for doc in docs:
-        if not prompt_eligible(doc):
-            continue
+    for doc in eligible:
         if direct_match(doc):
             matches = candidates
         elif compounds and doc["kind"] == "entry" and any(
@@ -2324,7 +2331,7 @@ def prompt_matches(docs, terms, known, prompt=""):
         else:
             continue
         # Exclude an out-of-scope hit before it can hide an applicable fallback.
-        if prompt_in_scope(doc, prompt):
+        if prompt_in_scope(doc, prompt, visible_tools):
             matches.append(doc)
     if not candidates and len(fallback) > 1:
         # A shared keyword and tool may describe several different operations.
