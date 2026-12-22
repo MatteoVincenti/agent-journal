@@ -240,14 +240,21 @@ Every command runs as `python3 tools/journal.py <command>` and has `--help`. The
 
 `find` counts and hides entries from other projects. The current project comes from the Git remote or the folder name. A conflicting known Git remote disables folder-based matching. Use `--project` to select a project explicitly. `read <ID>` opens a rule or the What to do of an entry. `find` ranks waiting briefs separately with the same synonyms, coverage test and limit. Domain and rule-only searches skip unclassified briefs.
 
-**Synonyms.** The optional `synonyms.md` holds groups of equivalent terms. Both `find` and the prompt hook count an active group once, even when a query contains several of its forms.
+**Synonyms.** The optional `synonyms.md` holds groups of equivalent terms. One optional `Languages:` line lists the owner's preferred languages as comma-separated ISO 639 codes of two or three letters. English is always included. The keeper also uses languages of suggestions accepted in this batch. The codes from suggestions never change this setting.
 
 ```text
+Languages: it, zh
+
+- access control list: lista di controllo degli accessi, 访问控制列表
 - branch: ramo, 分支
   Forms: ram{o|i}
 ```
 
-Each optional `  Forms: ` line follows its group with two spaces of indentation. One choice of 2 to 32 literal alternatives can occur anywhere. An empty alternative is allowed. Each expanded form must be a short term of one or two words. At least one form must appear explicitly in the group. The tool rejects conflicting families before writing. When reading a hand-edited dictionary, explicit terms take priority. Ambiguous derived forms and malformed or detached families are ignored.
+For each new or updated Current, Verified entry with valid dates, the keeper can add up to 16 generic pairs with `synonyms --entry JRN-34 --add`. English heads must occur in the title, keywords or tools. Each term can have up to 80 characters and six parts separated by spaces, apostrophes or hyphens. The command checks the source, structure, pending terms and conflicts before writing. The keeper judges equivalence.
+
+Both `find` and the prompt hook match the longest adjacent expression first and count a group once. If no diagnostic or two-concept match exists, the hook can suggest an eligible entry when the group's English head equals a whole comma-separated keyword with at least two distinct content words.
+
+Each optional `  Forms: ` line follows its group with two spaces of indentation. One choice of 2 to 32 literal alternatives can occur anywhere. An empty alternative is allowed. Each expanded form must meet the same length and word limits as a term. At least one form must appear explicitly in the group. The tool rejects conflicting families before writing. When reading a hand-edited dictionary, explicit terms take priority. Ambiguous derived forms and malformed or detached families are ignored.
 
 **Pending vocabulary.** After a successful read of one or more IDs, the tool checks the first two `--suggest 'term=english'` arguments. Each English term must occur in one subject of a visible entry or rule opened by that read and eligible for the hook. The two pairs can match different IDs. Reads with `--section` queue nothing. Optional `--language it` applies the question's language to both pairs. The tool checks the code's shape (two or three ASCII letters) and stores it in lowercase. The optional `inbox/synonym-candidates.md` holds up to 32 distinct suggestions. Both `- it:ramo=branch` and the older `- ramo=branch` are valid. The language is part of the review key. The queue stores no question, project, note ID or session reference.
 

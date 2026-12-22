@@ -965,6 +965,105 @@ class JournalTest(unittest.TestCase):
         self.assertNotIn("TST-1", self.run_tool("find", "filtri", "wombat").stdout)
         self.assertIn("TST-1", self.run_tool("find", "filtro", "wombat").stdout)
 
+    def test_keeper_adds_compounds_without_a_previous_question(self):
+        path = self.vault / "synonyms.md"
+        self.assertEqual("Languages: en\n", self.run_tool("synonyms", "--languages").stdout)
+        original = "# Words\nLanguages: it, JA, it, ar, hin\n\n- access: accesso\n"
+        path.write_text(original, encoding="utf-8")
+        self.assertEqual("Languages: en, it, ja, ar, hin\n", self.run_tool("synonyms", "--languages").stdout)
+        self.assertEqual(0, self.create(title="Rotate access control list keys", projects=["All projects"],
+                                        keywords="access control list, key rotation").returncode)
+        args = ("synonyms", "--entry", "JRN-4", "--add", "elenco di controllo dell’accesso=access control list",
+                "access list=access control list", "アクセス制御リスト=access control list",
+                "قائمة التحكم في الوصول=access control list", "rotazione delle chiavi=key rotation",
+                "--forms", "{elenco|elenchi} di controllo dell'accesso")
+        for _ in range(2):
+            result = self.run_tool(*args)
+            self.assertEqual(0, result.returncode, result.stderr)
+        active = path.read_text(encoding="utf-8")
+        self.assertTrue(active.startswith(original))
+        self.assertEqual(1, active.count("- access control list:"))
+        self.assertEqual(1, active.count("  Forms:"))
+        self.assertFalse((self.vault / "inbox/synonym-candidates.md").exists())
+        for query in ("elenco di controllo dell'accesso", "elenchi di controllo dell’accesso",
+                      "قائمة التحكم في الوصول", "アクセス制御リスト", "access control list", "access list"):
+            result = self.run_tool("find", query, "--json")
+            hit = json.loads(result.stdout)["results"][0]
+            self.assertEqual(("JRN-4", 1, 1), (hit["id"], hit["matched_words"], hit["query_words"]), query)
+            for client in ("claude", "codex"):
+                shown = self.configured_hook(client, "UserPromptSubmit", {"prompt": query})
+                self.assertIn("JRN-4", shown, query)
+        for query in ("accesso", "controllo dell'accesso", "elenco di controllo", "access listicle"):
+            self.assertEqual("", self.hook("prompt", text=json.dumps({"prompt": query})).stdout, query)
+
+    def test_import_languages_include_only_codes_accepted_in_this_batch(self):
+        path = self.vault / "synonyms.md"
+        path.write_text("# Words\nLanguages: it, en\n", encoding="utf-8")
+        for code, pair in [("ja", "絞り込み=filter"), ("es", "filtro=filter"), ("fr", "filtre=filter")]:
+            self.run_tool("read", "TST-1", "--language", code, "--suggest", pair)
+        result = self.run_tool("synonyms", "--languages", "--accept", "ja:絞り込み=filter", "--reject", "fr:filtre=filter")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Languages: en, it, ja\n", result.stdout)
+        self.assertEqual("Languages: en, it\nes:filtro=filter\n", self.run_tool("synonyms", "--languages").stdout)
+        self.assertNotIn("ja", path.read_text(encoding="utf-8"))
+        for bad in ("it, insert words", "it,\nLanguages: fr", "it,", "it, ab1"):
+            path.write_text("Languages: " + bad + "\n", encoding="utf-8")
+            self.assertNotEqual(0, self.run_tool("synonyms", "--languages").returncode)
+
+    def test_keeper_compounds_preserve_fillers_repeats_and_longest_match(self):
+        path = self.vault / "synonyms.md"
+        path.write_text("- cycle: end to end\n- reset: remise, remise à zéro\n"
+                        "- transfer: cambio de mano\n- proof: proof of work\n", encoding="utf-8")
+        self.assertEqual(0, self.create(title="Reset the cycle transfer proof", projects=["All projects"]).returncode)
+        for query in ("end to end remise à zéro", "end-to-end reset", "remise à zéro cambio de mano", "proof of work remise à zéro",
+                      '"proof of work" reset', "proof of work proof reset"):
+            hit = json.loads(self.run_tool("find", query, "--json").stdout)["results"][0]
+            self.assertEqual(("JRN-4", 2, 2), (hit["id"], hit["matched_words"], hit["query_words"]), query)
+            self.assertIn("JRN-4", self.hook("prompt", text=json.dumps({"prompt": query})).stdout)
+        self.assertEqual("", self.hook("prompt", text=json.dumps({"prompt": "remise à zéro reset"})).stdout)
+
+    def test_compound_fallback_needs_a_whole_eligible_keyword_and_yields_to_stronger_hits(self):
+        (self.vault / "synonyms.md").write_text("- rate limit: limite di frequenza, 速率限制\n"
+                                                "- access policy: politica di accesso\n- timeout: tempo di attesa\n")
+        for fields in ({"keywords": "rate limit"}, {"keywords": "access policy"}, {"keywords": "rate limit error"},
+                       {"keywords": "rate, limit"}, {"keywords": "rate limit", "valid_until": "2001-01-01"},
+                       {"keywords": "rate limit", "confidence": "Observed"}, {"keywords": "timeout"}):
+            self.assertEqual(0, self.create(title="Inspect settings", projects=["All projects"], **fields).returncode)
+        self.assertEqual(0, self.create(title="Inspect it", keywords="rate limit", projects=["other-app"]).returncode)
+        def ids(query):
+            shown = self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+            return set(re.findall(r"JRN-\d+", shown))
+        self.assertEqual({"JRN-4"}, ids("limite di frequenza"))
+        self.assertEqual({"JRN-4"}, ids("如何设置速率限制？"))
+        self.assertEqual({"JRN-4", "JRN-5"}, ids("limite di frequenza e politica di accesso"))
+        self.assertEqual(set(), ids("tempo di attesa"))
+        self.assertEqual(set(), ids("limite di frequenza secret=abcdef1234567890"))
+        self.assertEqual(0, self.create(title="Adjust SQLite rate limit", projects=["All projects"]).returncode)
+        self.assertEqual({"JRN-12"}, ids("SQLite limite di frequenza"))
+
+    def test_keeper_rejects_unanchored_competing_or_private_vocabulary_atomically(self):
+        self.assertEqual(0, self.create(title="Inspect access control lists", projects=["All projects"],
+                                        keywords="access control, keys, privateproject").returncode)
+        self.assertEqual(0, self.create(title="Inspect keys", projects=["privateproject"], confidence="Observed").returncode)
+        self.assertEqual(0, self.create(title="Inspect keys", valid_until="2001-01-01").returncode)
+        path = self.vault / "synonyms.md"
+        path.write_text("- list: elenco\n  Forms: elenc{o|hi}\n", encoding="utf-8")
+        self.run_tool("read", "JRN-4", "--suggest", "chiavi=keys")
+        before = self.tree()
+        for key in ("JRN-999", "JRN-5", "JRN-6", "TST-1"):
+            self.assertNotEqual(0, self.run_tool("synonyms", "--entry", key, "--add", "clés=keys").returncode)
+        for pair in ("secret=missing", "elenco=keys", "elenchi=keys", "chiavi=keys", "clés=access control",
+                     "privato=privateproject", "l’privateproject=keys", "keys=keys", "a/path=keys", "line\nbreak=keys",
+                     "a b c d e f g=keys", "conflict=key", "someone@example.com=keys", "bad=access control keys"):
+            result = self.run_tool("synonyms", "--entry", "JRN-4", "--add", "clés=keys", pair)
+            self.assertNotEqual(0, result.returncode, pair)
+            self.assertNotIn(pair, result.stderr + result.stdout)
+        for invalid in (("--add", "clés=keys"), ("--entry", "JRN-4"), ("--entry", "JRN-4", "--add", "clés=keys",
+                         "--reject", "chiavi=keys"), ("--entry", "JRN-4", "--add", "clés=keys", "--forms", "{clés|chiavi}")):
+            self.assertNotEqual(0, self.run_tool("synonyms", *invalid).returncode)
+        self.assertEqual(before, self.tree())
+        self.assertEqual("chiavi=keys\n", self.run_tool("synonyms").stdout)
+
     def test_synonym_suggestions_require_eligible_subjects_and_short_public_terms(self):
         private = "secretmarker"
         self.assertEqual(0, self.create(title="Delete a local branch", projects=[private]).returncode)
