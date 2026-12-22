@@ -2361,6 +2361,27 @@ def compound_keywords(terms, known):
     return {head for head in heads if len(set(phrase_key(head).split()) - STOP) >= 2}
 
 
+def prompt_phrases(tokens, known):
+    """Resolve unambiguous closed and open compounds without adding global aliases."""
+    alternate = {}
+    for form, group in known.items():
+        if " " not in form or any(len(word) < 2 for word in form.split()):
+            continue
+        compact = form.replace(" ", "")
+        if compact not in known:
+            previous = alternate.setdefault(compact, form)
+            if previous and known[previous] != group:
+                alternate[compact] = None
+    for a, b in zip(tokens, tokens[1:]):
+        if min(len(a), len(b)) < 2 or len(a) + len(b) < 5 or a in known or b in known:
+            continue
+        if a + b in known and a + " " + b not in known:
+            alternate[a + " " + b] = a + b
+    forms = {key: value for key, value in alternate.items() if value}
+    for term in phrases(tokens, known.keys() | forms.keys()):
+        yield forms.get(term, term)
+
+
 def prompt_terms(prompt, known):
     """Two terms, a reviewed compound or a specific diagnostic such as E42 or ENOENT."""
     if not isinstance(prompt, str) or len(prompt) > 8192 or SECRETS.search(prompt):
@@ -2369,7 +2390,7 @@ def prompt_terms(prompt, known):
     for token in tokens:
         if token in errno.errorcode.values() or re.fullmatch(r"[A-Za-z]{1,6}\d{2,6}|ERR_[A-Z0-9_]+", token):
             return [token.casefold()]
-    tokens = phrases([folded(t) for t in tokens], known)
+    tokens = prompt_phrases([folded(t) for t in tokens], known)
     terms = [t for t in dict.fromkeys(tokens)
              if t in known or (3 <= len(t) <= 64 and t not in PROMPT_STOP and not t.isdecimal())]
     return terms[:24] if len(terms) >= 2 or compound_keywords(terms, known) else []
@@ -2384,7 +2405,10 @@ def prompt_eligible(doc):
 PROMPT_HOST = re.compile(r"(?<![\w.-])((?:https?://|[\w-]+\.)[\w-]+(?:\.[\w-]+)*)\.([a-z]{2,})(?![\w(-]|\.\w)", re.I)
 
 
-def mentions_tool(text, name):
+HYPHENS = "-‐‑"
+
+
+def mentions_tool(text, name, *, compounds=None):
     """Match a complete tool name, preserving punctuation and boundaries between scripts."""
     if name not in text:
         return False
@@ -2401,11 +2425,24 @@ def mentions_tool(text, name):
     for match in re.finditer(re.escape(name), text):
         start, end = match.span()
         if start and (attached(text[start - 1], name[0]) or
-                      (start >= 2 and text[start - 1] in ".-" and attached(text[start - 2], name[0]))):
+                      (start >= 2 and text[start - 1] in "." + HYPHENS and attached(text[start - 2], name[0]))):
             continue
-        if end < len(text) and (attached(text[end], name[-1]) or
-                                (end + 1 < len(text) and text[end] in ".-" and attached(text[end + 1], name[-1]))):
+        if end < len(text) and attached(text[end], name[-1]):
             continue
+        if end + 1 < len(text) and text[end] in "." + HYPHENS and attached(text[end + 1], name[-1]):
+            # A tool may lead a hyphenated word in a question. Keep dotted
+            # hosts, one-letter prefixes and longer recorded products distinct.
+            if compounds is None or text[end] == "." or len(name) < 2 or not text[end + 1].isalpha():
+                continue
+            suffix = end + 1
+            while suffix < len(text) and (word_character(text[suffix]) or text[suffix] in HYPHENS):
+                suffix += 1
+            if suffix + 1 < len(text) and text[suffix] == "." and word_character(text[suffix + 1]):
+                continue
+            tail = name + "-" + text[end + 1:suffix]
+            if any(other.startswith(name + "-") and (tail == other or tail.startswith(other + "-"))
+                   for other in compounds):
+                continue
         return True
     return False
 
@@ -2421,7 +2458,7 @@ def tool_names(tools):
     return names
 
 
-def prompt_in_scope(doc, prompt, visible_tools=()):
+def required_tools(doc, visible_tools):
     """Only a name in the advice's own title or conditions can restrict it."""
     fields = [" ".join(folded(field).split()) for field in (doc["title"], doc["when"])]
     # Prefer the entry's own metadata. Older entries and rule sources can
@@ -2438,9 +2475,16 @@ def prompt_in_scope(doc, prompt, visible_tools=()):
     for names in (own, visible_tools):
         required = {name for name in names if any(mentions_tool(field, name) for field in fields)}
         if required:
-            question = " ".join(folded(prompt).split())
-            return any(mentions_tool(question, name) for name in required)
-    return True
+            return required
+    return set()
+
+
+def prompt_in_scope(doc, prompt, visible_tools=(), *, require_tool=False):
+    required = required_tools(doc, visible_tools)
+    if not required:
+        return not require_tool
+    question = " ".join(folded(prompt).split())
+    return any(mentions_tool(question, name, compounds=visible_tools) for name in required)
 
 
 def nearby_phrase(words, tokens):
@@ -2458,7 +2502,7 @@ def matches_operation(value, prompt, terms, known, partial=None):
     expressions = {form for term in value.split(",") for form in operation_forms(folded(term.strip()))}
     # Keep short words and the original order, including in continuous scripts.
     tokens = [folded(token) for token in prompt_tokens(prompt, expressions)]
-    exact = expressions.intersection(phrases(tokens, expressions))
+    exact = expressions.intersection(prompt_phrases(tokens, {term: term for term in expressions}))
     if partial is None:
         groups = {known[term] for term in terms if term in known}
         if exact or any(known[expression] in groups for expression in expressions if expression in known):
@@ -2479,46 +2523,130 @@ def matches_operation(value, prompt, terms, known, partial=None):
                                for i, word in enumerate(tokens) for other in tokens[i + 1:i + 4])
 
 
-def cue_match(value, text):
-    """Require independent, non-overlapping evidence for a topic and an intent."""
-    groups = value.split(" / ")
-    if len(groups) != 2:
-        return False
+class CueQuery:
+    """Index word boundaries once, keeping offsets for independent topic and task evidence."""
 
-    def spans(group):
+    PARTIAL, VARIANT, EXACT = 1, 2, 3
+
+    def __init__(self, prompt):
+        self.words = [folded(t) for t in prompt_tokens(prompt, {})]
+        self.text = " ".join(self.words)
+        self.starts = []
+        self.positions = collections.defaultdict(list)
+        self.joined = collections.defaultdict(list)
+        start = 0
+        for i, word in enumerate(self.words):
+            self.starts.append(start)
+            self.positions[word].append(i)
+            if i and min(len(word), len(self.words[i - 1])) >= 2:
+                self.joined[self.words[i - 1] + word].append(i - 1)
+            start += len(word) + 1
+        self.starts.append(start)
+
+    def literal(self, form, strength):
+        start = self.text.find(form)
+        while start >= 0:
+            end = start + len(form)
+            if ((not start or self.text[start - 1] == " " or unicodedata.name(form[0], "").startswith(CONTINUOUS_SCRIPTS))
+                    and (end == len(self.text) or self.text[end] == " " or unicodedata.name(form[-1], "").startswith(CONTINUOUS_SCRIPTS))):
+                yield strength, start, end
+            start = self.text.find(form, start + 1)
+
+    def spans(self, form):
+        yield from self.literal(form, self.EXACT)
+        words = form.split()
+        if len(words) == 1:
+            if len(form) >= 5:
+                for i in self.joined.get(form, ()):
+                    yield self.VARIANT, self.starts[i], self.starts[i + 2] - 1
+            return
+        if min(map(len, words)) >= 2:
+            yield from self.literal("".join(words), self.VARIANT)
+        # Reserve the whole span, including modifiers, for just one group.
+        orders = [words]
+        if len(words) == 2 and not PROMPT_STOP.intersection(words):
+            orders.append(words[::-1])
+        for order in orders:
+            for i in self.positions.get(order[0], ()):
+                end = i + 1
+                for word in order[1:]:
+                    try:
+                        end = self.words.index(word, end, i + len(order) + 2) + 1
+                    except ValueError:
+                        break
+                else:
+                    yield self.VARIANT, self.starts[i], self.starts[end] - 1
+
+    def evidence(self, group):
+        hits = collections.defaultdict(list)
+        counts = collections.Counter()
         for term in group.split(", "):
+            # Many inflections of a single expression are still one review.
+            parts = set()
             for form in operation_forms(term):
-                start = text.find(form)
-                while start >= 0:
-                    end = start + len(form)
-                    if ((not start or text[start - 1] == " " or unicodedata.name(form[0], "").startswith(CONTINUOUS_SCRIPTS))
-                            and (end == len(text) or text[end] == " " or unicodedata.name(form[-1], "").startswith(CONTINUOUS_SCRIPTS))):
-                        yield start, end
-                    start = text.find(form, start + 1)
+                for strength, start, end in self.spans(form):
+                    hits[strength].append((start, end))
+                parts.update(word for word in form.split()
+                             if word in self.positions and len(word) >= 4 and word not in PROMPT_STOP)
+            counts.update(parts)
+        return hits, counts
 
-    first = list(spans(groups[0]))
-    if not first:
+    def corroborated(self, exact, parts, supporting):
+        # A recurring word on the other side needs a third, distinct clue.
+        # Discount every word of the exact expression, even if repeated.
+        for start, end in exact:
+            remaining = supporting.difference(self.text[start:end].split())
+            if len(remaining) >= 2 and any(parts[word] >= 2 for word in remaining):
+                return True
         return False
-    left, right = min(end for _, end in first), max(start for start, _ in first)
-    return any(left <= start or end <= right for start, end in spans(groups[1]))
+
+    def match(self, value):
+        """Two separate expressions, or one exact expression and a recurring word."""
+        groups = value.split(" / ")
+        if len(groups) != 2:
+            return 0
+        first, topic = self.evidence(groups[0])
+        if not first and not topic:
+            return 0
+        second, task = self.evidence(groups[1])
+        best = 0
+        for a, spans in first.items():
+            left, right = min(end for _, end in spans), max(start for start, _ in spans)
+            for b, other in second.items():
+                if min(a, b) > best and any(left <= start or end <= right for start, end in other):
+                    best = min(a, b)
+        if best:
+            return best
+        supporting = topic.keys() | task.keys()
+        if (self.corroborated(first[self.EXACT], task, supporting)
+                or self.corroborated(second[self.EXACT], topic, supporting)):
+            return self.PARTIAL
+        return 0
 
 
 def cue_matches(eligible, cues, prompt, visible_tools):
-    """Evaluate only the current revision and only within the visible tool scope."""
+    """Apply eligibility and tool scope before comparing evidence across items."""
     by_id = collections.defaultdict(list)
     for (item, revision, _), value in cues.items():
         if value != "-":
             by_id[item].append((revision, value))
-    text = " ".join(folded(t) for t in prompt_tokens(prompt, {}))
+    query = CueQuery(prompt)
     matches = []
+    best = 0
     for doc in eligible:
         rows = by_id.get(doc["id"])
         if not rows:
             continue
         current = vocabulary_revision(doc)
-        if (any(revision == current and cue_match(value, text) for revision, value in rows)
-                and prompt_in_scope(doc, prompt, visible_tools)):
-            matches.append(doc)
+        strength = max((query.match(value) for revision, value in rows if revision == current), default=0)
+        if not strength or strength < best:
+            continue
+        if not prompt_in_scope(doc, prompt, visible_tools, require_tool=strength == query.PARTIAL):
+            continue
+        if strength > best:
+            matches = []
+            best = strength
+        matches.append(doc)
     return matches
 
 
@@ -2550,9 +2678,13 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
     reviewed = {i for i, slot in enumerate(slots) if phrase_key(slot[0]) in known}
     tokens = [folded(token) for token in prompt_tokens(prompt, known)]
     neighbors = set()
+    nearby = set()
     if len(slots) > 2:
-        sequence = [lookup.get(known[word][0] if word in known else word) for word in phrases(tokens, known)]
+        parts = list(prompt_phrases(tokens, known))
+        sequence = [lookup.get(known[word][0] if word in known else word) for word in parts]
         neighbors = {frozenset((a, b)) for a, b in zip(sequence, sequence[1:]) if a != b and None not in (a, b)}
+        nearby = neighbors | {frozenset((a, b)) for a, gap, b in zip(sequence, parts[1:], sequence[2:])
+                              if gap in PROMPT_STOP and a != b and None not in (a, b)}
 
     def subject_hits(part, *, cited=False):
         hits = concepts(part)
@@ -2571,8 +2703,17 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
         subjects = [doc["title"]] if doc["kind"] == "rule" else [doc["title"], *doc["subjects"]]
         # A reviewed operation supplies its own independent check below.
         match = concepts if operation else subject_hits
-        if any(len(match(part)) >= needed for subject in subjects for part in str(subject).split(",")):
-            return True
+        for subject in subjects:
+            for part in str(subject).split(","):
+                hits = match(part)
+                if len(hits) < needed:
+                    continue
+                # Without a tool or reviewed pair, a rule's two words must
+                # describe the same phrase in the question as well.
+                if (doc["kind"] == "rule" and len(slots) > 2 and len(hits) == 2 and not hits <= reviewed
+                        and frozenset(hits) not in nearby and not required_tools(doc, visible_tools)):
+                    continue
+                return True
         # A rule can cite a long entry about several subjects. Require support
         # for a source-only hit in the rule itself or the same entry's other field.
         for title, keywords in doc.get("sources", ()):
@@ -2649,6 +2790,20 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
         candidates = [doc for doc, hits in zip(candidates, titles)
                       if doc["kind"] != "rule" or len(hits) >= 2
                       or not any(hits | concepts(doc["keys"]) <= other for other in strong)]
+        # A compound can name the common subject of several rules citing
+        # the same source. Only their own instructions can distinguish them.
+        shared = collections.defaultdict(list)
+        for doc in candidates:
+            if doc["kind"] == "rule":
+                shared[doc["keys"], frozenset(concepts(doc["title"]))].append(doc)
+        ambiguous = set()
+        for (_, title), group in shared.items():
+            if len(title) < 2 or len(group) < 2:
+                continue
+            claims = {d["id"]: concepts(d["claim"]) - title for d in group}
+            counts = collections.Counter(word for claim in claims.values() for word in claim)
+            ambiguous.update(key for key, claim in claims.items() if not any(counts[w] == 1 for w in claim))
+        candidates = [d for d in candidates if d["id"] not in ambiguous]
     if candidates and len(slots) > 2 and len(eligible) >= COMMON_RATIO:
         # Count each concept at most once per visible document. A generic pair
         # should not bury a rarer subject just because it occurs in a long title.
@@ -2740,8 +2895,8 @@ def prompt_context(args, event):
     cues = cue_lines(vocabulary)
     if not terms:
         # Two complete expressions can occur in a single unsegmented run.
-        text = " ".join(folded(t) for t in prompt_tokens(prompt, {}))
-        if not any(cue_match(value, text) for value in cues.values()):
+        query = CueQuery(prompt)
+        if not any(query.match(value) for value in cues.values()):
             return
     notes = load_wiki()
     project, _ = current_project(notes)

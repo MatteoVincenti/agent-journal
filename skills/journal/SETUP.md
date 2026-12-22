@@ -331,6 +331,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 - Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
 - The keeper generates synonyms, phrases and inflections during import, even without pending suggestions. If an English search recovers a useful match missed in another language, the agent follows the skill's `read --suggest` guidance.
+- The prompt hook handles compound spellings and short paraphrases using existing reviews. No reimport or new hook configuration is needed. A broader manual search still uses `find`.
 - For a project briefing on request, run `python3 "$VAULT/tools/journal.py" context`. It fits the latest verified project entries and the best-supported Approved rules into 1,800 characters. It also reports pending imports and date checks. `find` and `add` continue to report when an import is due.
 - When a briefing or search warns about a date, run `review`. If you know the version in use, include `--tool "NAME=VERSION"`. Inspect the evidence before applying flagged advice.
 - After approval, run one `add` per shell tool call. Use `review --project NAME --receipt ID` before the next write. Never repeat a successful write to retry a quote check.

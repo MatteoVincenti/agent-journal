@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- The prompt hook recognizes open, hyphenated and closed compounds, tools at the start of hyphenated words and short paraphrases of reviewed expressions. Exact wording wins. Partial matches need an applicable tool and independent supporting words.
 - The README explains how to set import and consolidation thresholds. The update guide shows how to verify them in each client and preserve local edits when replacing the vault script.
 
 ### Added
@@ -16,6 +17,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- The hook skips incidental pairs in longer questions and checks the instructions of rules that match the same title concepts and cite the same evidence.
 - Prompt matching recognizes versioned tool labels with build details. Independent expressions for a topic and a task can identify advice in any reviewed language. A weaker citation can no longer repeat the same evidence as a direct title match.
 - `find` recognizes a known expression after an elided prefix with either a straight or curly apostrophe.
 - Prompt suggestions check the tool named in the question against each entry or rule's scope before ranking. They skip ambiguous compound matches and incidental pairs of words in cited sources. Manual search remains available across tools.
