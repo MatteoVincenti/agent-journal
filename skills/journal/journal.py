@@ -2713,6 +2713,12 @@ def supported_candidates(candidates, corpus, slots, concepts, prompt, visible_to
                 return False
             unmatched = counts.keys() - background - own - claim
             if unmatched and len(claim - background) < 2:
+                # A question may explicitly ask for two different actions.
+                # Preserve a distinctive title term confirmed as a whole keyword.
+                if doc["kind"] == "entry":
+                    keywords = {phrase_key(folded(s.strip())) for s in str(doc["subjects"][0]).split(",")}
+                    if any(phrase_key(alias) in keywords for i in titles[key] - background for alias in slots[i]):
+                        return True
                 return not one_phrase(doc["title"], titles[key] - tools, slots, concepts)
             return True
         # A citation can still identify a task when two non-tool concepts

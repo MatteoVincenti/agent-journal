@@ -178,7 +178,7 @@ A question about the same topic can call for different advice depending on the t
 
 A tool label such as `Rook 2.4 (Falcon)` identifies the environment. Its build details cannot supply the task. For ordinary keyword matches that require a tool, the hook also looks for evidence about the task beyond tool names and common terms. It treats a term as common when it occurs in at least ten eligible items and at least 10% of them. Repeated mentions and translations in one item count once.
 
-If another recognizable term points away from a single subject, the hook looks for supporting evidence in the advice itself. A specific identifier beside a second term, or a matching escape or long option in the title, can clarify a technical question. Before ranking, an item with at least two distinctive concepts in its title or entry keywords can displace weaker matches. The second suggestion must pass the same checks as the first.
+If another recognizable term points away from a single subject, the hook looks for supporting evidence in the advice itself. A specific identifier beside a second term, or a matching escape or long option in the title, can clarify a technical question. An action named in the title and listed as a whole keyword can still match when you ask about two actions together. Before ranking, an item with at least two distinctive concepts in its title or entry keywords can displace weaker matches. The second suggestion must pass the same checks as the first.
 
 These are local text checks. Different tasks can still look alike when the dictionary covers only their shared subject. Mention the symptom or intended outcome, or use `find` for broader results. The prompt filters leave manual search unchanged.
 
