@@ -999,6 +999,24 @@ class JournalTest(unittest.TestCase):
         for query in ("accesso", "controllo dell'accesso", "elenco di controllo", "access listicle"):
             self.assertEqual("", self.hook("prompt", text=json.dumps({"prompt": query})).stdout, query)
 
+    def test_prompt_compound_spellings_respect_existing_groups_and_ambiguity(self):
+        module = runpy.run_path(str(TOOL))
+        lookup = module["synonym_lookup"](["- rate limit: ratenlimit, límite diario, حد يومي",
+                                          "- service outage: serviceausfall", "- timeout: time out"])
+        def terms(text):
+            return module["expand"](module["prompt_terms"](text, lookup), lookup)
+        for value in ("ratelimit", "raten limit", "Raten-Limit", "líMitediario", "حديومي"):
+            self.assertEqual([lookup["rate limit"]], terms(value), value)
+        self.assertEqual([], terms("ratelimited"))
+        self.assertEqual([("rateli",), ("mit",)], terms("rateli mit"))
+        self.assertEqual([], terms("time out"))
+        self.assertEqual([lookup["rate limit"], lookup["service outage"]], terms("ratelimit service-ausfall"))
+        lookup["rate limit"] = ("rate limit",)
+        lookup["rat elimit"] = ("another meaning",)
+        self.assertEqual([], terms("ratelimit"))
+        lookup["ratelimit"] = ("third meaning",)
+        self.assertEqual([lookup["ratelimit"]], terms("ratelimit"))
+
     def test_import_languages_include_only_codes_accepted_in_this_batch(self):
         path = self.vault / "synonyms.md"
         path.write_text("# Words\nLanguages: it, en\n", encoding="utf-8")
@@ -1246,6 +1264,9 @@ class JournalTest(unittest.TestCase):
         def ids(query):
             return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
         self.assertIn("JRN-4", ids("Finch speed limit for files that get rejected"))
+        self.assertIn("JRN-4", ids("Finch speedlimit for rejectedfiles"))
+        self.assertIn("JRN-4", ids("Finch speed limit for up-load"))
+        self.assertNotIn("JRN-4", ids("Finch speed limit for uploaders"))
         self.assertIn("JRN-4", ids("Finch speed limit when sending rejected sample files"))
         self.assertNotIn("JRN-4", ids("Finch speed limit for files loaded after the settings were rejected"))
         self.assertNotIn("JRN-4", ids("Finch speed limit only for files"))
@@ -1296,6 +1317,88 @@ class JournalTest(unittest.TestCase):
         self.assertFalse(allows(doc, "Engine cleanup"))
         doc["title"] = "Check Kite Engine"
         self.assertFalse(allows(doc, "Kite cleanup"))
+
+    def test_compound_tool_names_keep_their_left_edge_and_longer_products(self):
+        allows = runpy.run_path(str(TOOL))["prompt_in_scope"]
+        for name, question in (("Otter", "Otter-Projekt"), ("Rook.js", "Rook.js‑Bericht"),
+                               ("Маяк", "Маяк‐проект"), ("Lark SQL", "Lark SQL-rapport")):
+            doc = dict(tools=[name + " 1.0"], title="Inspect " + name, when="Network traffic.")
+            self.assertTrue(allows(doc, question), question)
+        doc = dict(tools=["Otter"], title="Inspect Otter", when="Network traffic.")
+        for question in ("my-otter", "my‑otter", "otter.dev", "otter-logs.org", "OtterBox",
+                         "Otter-Pro", "Otter-Pro-report", "Otter-42", "Otter_Pro"):
+            self.assertFalse(allows(doc, question, {"otter", "otter-pro"}), question)
+        self.assertTrue(allows(doc, "Otter-Pro vs Otter-reports", {"otter", "otter-pro"}))
+        self.assertFalse(allows(dict(doc, tools=["C"], title="Inspect C"), "C-suite"))
+
+    def test_cue_paraphrases_require_complete_independent_evidence(self):
+        query_type = runpy.run_path(str(TOOL))["CueQuery"]
+        for value, query in [
+                ("backup / unreadable", "back up unreadable"),
+                ("back up / lost keys", "backup keys are lost"),
+                ("anmelde fehler / ablaufdatum", "anmeldefehler ablauf datum"),
+                ("sauvegarde / fichier introuvable", "sauvegarde fichier devenu introuvable"),
+                ("ملف محلي / تعذر فتحه", "ملف محلي تعذر علي فتحه"),
+                ("क्रय आदेश / राशि गलत", "क्रयआदेश राशि गलत"),
+                ("記録 / 保存 失敗", "記録の保存失敗です")]:
+            self.assertTrue(query_type(query).match(value), query)
+        for value, query in [
+                ("backup / unreadable", "backupplan unreadable"),
+                ("backup / lost keys", "backup lost one two three keys"),
+                ("file path / export file", "export file path"),
+                ("file path / path", "filepath"), ("access / lost keys", "lost access keys"),
+                ("archive / locked files", "archive files"), ("小包 / 包裹", "小包裹")]:
+            self.assertFalse(query_type(query).match(value), query)
+
+    def test_cue_paraphrases_in_hook_prioritize_exact_and_require_a_tool_for_fragments(self):
+        self.create(title="Inspect Otter artifacts", tools=["Otter 2.0"], projects=["All projects"])
+        self.create(title="Check Otter transfers", tools=["Otter 2.0"], projects=["All projects"])
+        path = self.vault / "synonyms.md"
+        def save(item, groups):
+            row, = json.loads(self.run_tool("vocabulary", item).stdout)["items"]
+            result = self.run_tool("vocabulary", "--save", text=json.dumps([
+                dict(id=item, revision=row["revision"], terms={"en": groups})]))
+            self.assertEqual(0, result.returncode, result.stderr)
+        def submit(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        save("JRN-4", [["work space", "repository", "workspace profile"],
+                       ["lost key{|s}", "missing keys", "missing passphrase"]])
+        before = path.read_bytes()
+        for q in ["Otter-workspace keys are lost", "Otter repository profile keys", "Otter repository lost both keys"]:
+            self.assertIn("JRN-4", submit(q), q)
+        for q in ["Otter passphrase repository", "Otter keys", "Otter repositories lost keys",
+                  "Otter repository", "Otter work lost keys", "Otter workspace keys", "Otter repository keys",
+                  "Otter repository profile key", "OtterBox workspace lost keys", "repository profile keys"]:
+            self.assertNotIn("JRN-4", submit(q), q)
+        self.assertEqual(before, path.read_bytes())
+        save("JRN-5", [["repository"], ["keys"]])
+        result = submit("Otter repository profile keys")
+        self.assertIn("JRN-5", result)
+        self.assertNotIn("JRN-4", result)
+
+    def test_compound_in_long_question_cannot_supply_a_distant_pair_to_an_unscoped_rule(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text().replace("Prefer the anchored pattern", "Choose the sample configuration"))
+        def submit(query):
+            return self.hook("prompt", text=json.dumps({"prompt": query})).stdout
+        self.assertNotIn("TST-1", submit("Choose a large-sample graph in Finch"))
+        self.assertNotIn("TST-1", submit("Choose widgets using a sample of unrelated traffic"))
+        self.assertIn("TST-1", submit("Choose the sample in Finch"))
+
+    def test_compound_with_shared_rule_subject_needs_a_discriminating_word(self):
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        template = page.read_text()
+        body = template[template.index("### TST-1"):template.index("## Evidence")]
+        rules = []
+        for n, action in enumerate(("retries", "backups", "timeouts"), 1):
+            rules.append(body.replace("TST-1", f"TST-{n}").replace("Prefer the anchored pattern", f"Finch jobs {n}")
+                         .replace("Anchor the pattern on both sides.", f"Review {action} every day."))
+        page.write_text(template.replace(body, "".join(rules)))
+        def ids(query):
+            return re.findall(r"TST-\d+", self.hook("prompt", text=json.dumps({"prompt": query})).stdout)
+        self.assertEqual(["TST-2"], ids("Finch-jobs with backups"))
+        self.assertEqual([], ids("Finch-jobs with delays"))
+        self.assertEqual(["TST-2"], ids("Finch jobs with backups"))
 
     def test_vocabulary_backlog_covers_visible_rules_and_entries_once_per_revision_and_language(self):
         def batch(*args):
