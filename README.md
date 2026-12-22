@@ -166,6 +166,7 @@ A question about the same topic can call for different advice depending on the t
 - The hook checks recorded tool names against the title and conditions of each entry or rule. If one or more names appear there, the question needs to mention at least one of them. A tool used only to test general advice does not restrict it. Rules use the tools recorded on their sources and their own title and scope.
 - Older notes can lack tool metadata. If their own records supply no applicable name, the hook checks their title and conditions against names from other eligible results for this project. Hidden, expired or unverified entries cannot supply extra names.
 - Names are matched locally, ignoring case, extra spaces and version numbers recorded after the name. The hook keeps punctuation such as the `++` in `C++`. It uses no list of products or languages. A missing tool label or an unfamiliar abbreviation can affect the result.
+- In longer questions, two words scattered across a title can give a misleading match. The hook looks for adjacent terms unless it has stronger evidence, such as a third concept, two reviewed concepts or a matching operation. For a pair found only in a rule's source, the terms must also be adjacent in the question. Their order can differ.
 - If the match comes only from a rule's source, at least one of the matched concepts must also occur in the rule title, its conditions or the other field of that same source. Exact diagnostics still qualify directly.
 - When no stronger match survives, a known expression can match an entire compound keyword. If several entries match the same set of concepts in their titles, keywords and tools, the hook withholds those ambiguous suggestions. Add the operation or use `find` to see the alternatives.
 
@@ -173,7 +174,9 @@ A question about the same topic can call for different advice depending on the t
 
 Two entries about the queue limit in Finch might explain how to upload and download files. During import the keeper can record expressions for each task in the vault languages. A question about sending files can then select the upload entry. Asking how to display the queue limit skips both entries, even if the tool and topic match.
 
-The hook checks each entry's operation before comparing matches. A listed expression, a reviewed synonym or one of its forms can qualify. An exact diagnostic such as `E42` still needs the right tool but skips this extra check.
+The hook checks each entry's operation before comparing matches. A listed expression, a reviewed synonym or one of its forms can qualify. A two-word operation can also match in reverse order with up to two intervening words. For example, “rejected files” can match “files that get rejected”. An exact diagnostic such as `E42` still needs the right tool but skips this extra check.
+
+If a question uses only part of a reviewed topic, a complete multiword operation and a separate word from that topic can identify a single entry. This fallback runs only when direct and whole-topic matches are missing.
 
 Some questions name the method directly. If no other match qualifies, a single entry can still appear when the question matches two distinct keywords that occur in both its title and summary. One must be a reviewed compound expression. Tool names do not count toward the pair. All matching runs locally. Unfamiliar wording can leave a relevant entry out, so use `find` for a broader search.
 
