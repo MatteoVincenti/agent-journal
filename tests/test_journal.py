@@ -1256,6 +1256,19 @@ class JournalTest(unittest.TestCase):
         claimed = subprocess.run([sys.executable, str(TOOL), "claim"], capture_output=True, text=True, env=env, cwd=self.home)
         self.assertIn("claimed ", claimed.stdout)
 
+    def test_the_guide_checks_thresholds_without_claiming_a_due_inbox(self):
+        self.assertEqual(0, self.run_tool("add", "--author", "Owner", "--project", "my-app", text=BODY).returncode)
+        before = self.tree()
+        with unittest.mock.patch.dict(os.environ):
+            for name in ("JOURNAL_IMPORT_BRIEFS", "JOURNAL_IMPORT_HOURS", "JOURNAL_CONSOLIDATE_ENTRIES"):
+                os.environ.pop(name, None)
+            self.assertEqual("briefs=40 hours=72 entries_per_domain=20",
+                             self.follow("runpy.run_path", self.vault).strip())
+            output = self.follow("runpy.run_path", self.vault, JOURNAL_IMPORT_BRIEFS="1",
+                                 JOURNAL_IMPORT_HOURS="24", JOURNAL_CONSOLIDATE_ENTRIES="12")
+            self.assertEqual("briefs=1 hours=24 entries_per_domain=12", output.strip())
+        self.assertEqual(before, self.tree())
+
     def test_check_refuses_a_rule_that_cites_a_missing_entry(self):
         self.assertNotIn("missing-source", self.run_tool("check").stdout)
         page = self.vault / "wiki/guidelines/Guideline — Testing.md"
