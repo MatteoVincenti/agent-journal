@@ -28,7 +28,7 @@ jobs:
             timeout: 10
           - name: macOS
             os: macos-26-intel # The arm64 runners can stay queued for a long time, and the tool has no native code.
-            timeout: 15 # Each Python suite can take over five minutes on this runner.
+            timeout: 20 # Both Python suites run in sequence and can exceed 15 minutes together.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
