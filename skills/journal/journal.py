@@ -2887,7 +2887,8 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
         sequence = [lookup.get(known[word][0] if word in known else word) for word in parts]
         neighbors = {frozenset((a, b)) for a, b in zip(sequence, sequence[1:]) if a != b and None not in (a, b)}
         nearby = neighbors | {frozenset((a, b)) for a, gap, b in zip(sequence, parts[1:], sequence[2:])
-                              if gap in PROMPT_STOP and a != b and None not in (a, b)}
+                              if (gap in PROMPT_STOP or (len(gap) <= 2 and gap not in known))
+                              and a != b and None not in (a, b)}
 
     def subject_hits(part, *, cited=False):
         hits = concepts(part)
