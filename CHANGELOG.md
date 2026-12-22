@@ -17,6 +17,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - `find` recognizes a known expression after an elided prefix with either a straight or curly apostrophe.
 - Prompt suggestions check the tool named in the question against each entry or rule's scope before ranking. They skip ambiguous compound matches and incidental pairs of words in cited sources. Manual search remains available across tools.
+- The keeper can distinguish tasks that share a tool and topic with `synonyms --entry ID --set-operation`. The hook checks these expressions before ranking and resolving ties. Manual search is unchanged.
 
 ## [1.3.0] - 2026-12-22
 

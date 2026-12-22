@@ -42,6 +42,8 @@ CANDIDATES = INBOX / "synonym-candidates.md"
 MAX_CANDIDATES = 32
 MAX_PHRASE_WORDS = 6
 MAX_ENTRY_PAIRS = 16
+OPERATION = re.compile(r"^Operation (JRN-\d+):[ \t]*(.*)$")
+MAX_OPERATION_TERMS = 32
 LANGUAGE_CODE = re.compile(r"[A-Za-z]{2,3}")
 ALL = "All projects"
 NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
@@ -650,13 +652,17 @@ def word_forms(pattern):
     return keys if len(keys) >= 2 and all(valid_alias(form, compound=True) for form in forms) else set()
 
 
+def vocabulary_lines():
+    try:
+        return load(SYNONYMS).splitlines()
+    except OSError:
+        return []
+
+
 def synonym_lookup(lines=None):
     """Map query forms to their original group. Keep the search expression independent of family size."""
     if lines is None:
-        try:
-            lines = load(SYNONYMS).splitlines()
-        except OSError:
-            return {}
+        lines = vocabulary_lines()
     exact, derived, group = {}, {}, ()
     for line in lines:
         if not line.startswith(FORMS):
@@ -771,7 +777,7 @@ def add_families(lines, patterns):
         lines.insert(pos, FORMS + pattern)
 
 
-def add_synonyms(accept, patterns):
+def add_synonyms(accept, patterns, entry, operation):
     """Extend existing lines without joining unrelated groups or replacing the owner's examples."""
     original = load(SYNONYMS) if inside(SYNONYMS).exists() else "# Synonyms\n"
     lines = original.splitlines()
@@ -794,6 +800,9 @@ def add_synonyms(accept, patterns):
             groups.append({target, source})
     if patterns:
         add_families(lines, patterns)
+    if operation:
+        lines = [line for line in lines if not ((match := OPERATION.match(line)) and match[1] == entry)]
+        lines.append(f"Operation {entry}: " + ", ".join(dict.fromkeys(map(folded, operation))))
     updated = "\n".join(lines) + "\n"
     if updated != original:
         write(SYNONYMS, updated)
@@ -809,9 +818,35 @@ def import_languages():
     return list(dict.fromkeys(["en", *codes]))
 
 
-def entry_vocabulary(entry, values, pending):
+def operation_forms(term):
+    """Local task descriptions can include literal inflections, independent of global equivalents."""
+    return {phrase_key(term)} if valid_alias(term, compound=True) else word_forms(term)
+
+
+def check_operation(doc, operation, private, pending):
+    if len(operation) > MAX_OPERATION_TERMS:
+        die(f"Supply at most {MAX_OPERATION_TERMS} expressions for one operation.")
+    subjects = [folded(doc["title"]), folded(doc["subjects"][0])]
+    tools = {phrase_key(name) for name in tool_names(doc["tools"])}
+    anchored = False
+    for term in operation:
+        forms = operation_forms(folded(term))
+        if not forms or SECRETS.search(term):
+            die("Use short generic operation terms or literal word families.")
+        for form in forms:
+            if (form in pending or form in private or private.intersection(form.split())
+                    or any(mentions_tool(form, name) for name in tools)):
+                die("Keep tool names, private terms and pending suggestions out of operations.")
+            if re.fullmatch(r"[a-z]+(?: [a-z]+)*", form) and any(
+                    re.search(rf"\b{re.escape(form)}\b", phrase_key(subject)) for subject in subjects):
+                anchored = True
+    if not anchored:
+        die("Include an English operation from the entry title or keywords.")
+
+
+def entry_vocabulary(entry, values, operation, pending):
     """Validate the keeper's own terms against a saved entry, independently of the prompt queue."""
-    if not 1 <= len(values) <= MAX_ENTRY_PAIRS:
+    if len(values) > MAX_ENTRY_PAIRS:
         die(f"Supply 1 to {MAX_ENTRY_PAIRS} equivalents with --add for one --entry.")
     notes = load_wiki()
     docs, _ = documents(notes, "", True, False, "entries", "")
@@ -821,6 +856,8 @@ def entry_vocabulary(entry, values, pending):
     doc = matches[0]
     subjects = [folded(str(item)) for item in (doc["title"], *doc["subjects"])]
     private = private_names(notes, current_project(notes)[0])
+    if operation:
+        check_operation(doc, operation, private, pending)
     translations = set()
     for value in values:
         alias, sep, english = folded(value).partition("=")
@@ -839,9 +876,9 @@ def entry_vocabulary(entry, values, pending):
 
 def synonyms(args):
     """Review by exact pair under the writer lock. Other sessions can add candidates during review."""
-    if bool(args.entry) != bool(args.add) or (args.add and (args.accept or args.reject)):
-        die("Use --entry and --add together, separately from pending decisions.")
-    change = args.accept or args.reject or args.forms or args.add
+    if bool(args.entry) != bool(args.add or args.set_operation) or (args.entry and (args.accept or args.reject)):
+        die("Use --entry with --add or --set-operation, separately from pending decisions.")
+    change = args.accept or args.reject or args.forms or args.entry
     with locked(read_only=not change):
         pairs = pending_pairs()
         languages = import_languages() if args.languages else []
@@ -864,17 +901,19 @@ def synonyms(args):
         pending = {pair[0] for _, pair in pairs} - {alias for alias, _ in translations}
         if any(pending.intersection(word_forms(pattern)) for pattern in args.forms):
             die("A family includes a pending or rejected term. Review it separately or omit that form.")
-        if args.add:
-            translations = entry_vocabulary(args.entry, args.add, pending)
-        if translations or args.forms:
-            add_synonyms(translations, args.forms)
+        if args.entry:
+            translations = entry_vocabulary(args.entry, args.add, args.set_operation, pending)
+        if translations or args.forms or args.set_operation:
+            add_synonyms(translations, args.forms, args.entry, args.set_operation)
         if accept or reject:
             save_pairs([pair for pair in pairs if pair not in (accept | reject)])
         if languages:
             extra = sorted({code for code, _ in accept if code and code not in languages})
             print("Languages: " + ", ".join(languages + extra))
-        if args.add:
+        if args.entry:
             print(f"Checked {len(translations)} equivalents for {args.entry}.")
+            if args.set_operation:
+                print(f"Set operation terms for {args.entry}.")
         else:
             print(f"Accepted {len(accept)}, rejected {len(reject)}.")
         if args.forms:
@@ -2015,6 +2054,9 @@ def purge_plan(project, keep, drop):
     ids = re.compile(r"\b(?:" + "|".join(sorted(gone_ids)) + r")\b") if gone_ids else None
     if ids:
         state[WIKI / "log.md"] = ids.sub("(deleted)", state[WIKI / "log.md"])
+        if SYNONYMS in old:
+            state[SYNONYMS] = "".join(line for line in old[SYNONYMS].splitlines(keepends=True)
+                                      if not ((match := OPERATION.match(line)) and match[1] in gone_ids))
     for path in folder(INBOX):
         head, briefs = split_briefs(old[path])
         if path.name.startswith("importing-") and any(belongs(m, project) for m, _ in briefs):
@@ -2280,7 +2322,18 @@ def prompt_in_scope(doc, prompt, visible_tools=()):
     return True
 
 
-def prompt_matches(docs, terms, known, prompt=""):
+def matches_operation(value, prompt, terms, known):
+    """Check a candidate's task without making its wording an alias for the topic."""
+    expressions = {form for term in value.split(",") for form in operation_forms(folded(term.strip()))}
+    groups = {known[term] for term in terms if term in known}
+    if any(known[expression] in groups for expression in expressions if expression in known):
+        return True
+    # Keep short words and the original order, including in continuous scripts.
+    tokens = [folded(token) for token in prompt_tokens(prompt, expressions)]
+    return any(term in expressions for term in phrases(tokens, expressions))
+
+
+def prompt_matches(docs, terms, known, prompt="", operations=None):
     """Prefer two concepts together. Fall back only to a whole, reviewed compound keyword."""
     compounds = compound_keywords(terms, known)
     needed = 1 if len(terms) == 1 and not compounds else 2
@@ -2321,7 +2374,18 @@ def prompt_matches(docs, terms, known, prompt=""):
 
     eligible = [doc for doc in docs if prompt_eligible(doc)]
     visible_tools = tool_names(tool for doc in eligible for tool in doc["tools"])
-    candidates, fallback = [], []
+
+    def corroborated_pair(doc):
+        # A question can name the method directly in another language. Require
+        # two whole keywords independently supported by both title and claim.
+        if not compounds:
+            return False
+        shared = concepts(doc["title"]) & concepts(doc["claim"])
+        keys = {folded(key.strip()) for key in str(doc["subjects"][0]).split(",")} - visible_tools
+        hits = {key for key in keys if lookup.get(key) in shared}
+        return bool(hits & compounds) and len({lookup[key] for key in hits}) >= 2
+
+    candidates, fallback, methods = [], [], []
     for doc in eligible:
         if direct_match(doc):
             matches = candidates
@@ -2331,8 +2395,18 @@ def prompt_matches(docs, terms, known, prompt=""):
         else:
             continue
         # Exclude an out-of-scope hit before it can hide an applicable fallback.
-        if prompt_in_scope(doc, prompt, visible_tools):
-            matches.append(doc)
+        if not prompt_in_scope(doc, prompt, visible_tools):
+            continue
+        # Check both direct and compound hits before breaking ties. A diagnostic
+        # code already identifies a specific failure, but still needs tool scope.
+        if needed == 2 and doc["kind"] == "entry" and operations and doc["id"] in operations:
+            if not matches_operation(operations[doc["id"]], prompt, terms, known):
+                if corroborated_pair(doc):
+                    methods.append(doc)
+                continue
+        matches.append(doc)
+    if not candidates and not fallback and len(methods) == 1:
+        candidates = methods
     if not candidates and len(fallback) > 1:
         # A shared keyword and tool may describe several different operations.
         # Do not let document length or file order decide between identical clues.
@@ -2401,14 +2475,16 @@ def prompt_context(args, event):
     started = time.perf_counter()
     if args.client == "copilot":
         return
-    known = synonym_lookup()
+    vocabulary = vocabulary_lines()
+    known = synonym_lookup(vocabulary)
     terms = prompt_terms(event.get("prompt"), known)
     if not terms:
         return
     notes = load_wiki()
     project, _ = current_project(notes)
     docs, _ = documents(notes, project, False, False, "", "")
-    matches = prompt_matches(docs, terms, known, event.get("prompt"))
+    operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
+    matches = prompt_matches(docs, terms, known, event.get("prompt"), operations)
     header = "Journal matches. Check applicability with journal.py read ID."
     lines = {}
     remaining = min(480, args.chars) - len(header)
@@ -3051,6 +3127,8 @@ def main():
     sub.add_argument("--entry", metavar="JRN-ID", help="Current, Verified entry that supplies the English search terms")
     sub.add_argument("--add", nargs="+", default=[], metavar="TERM=ENGLISH",
                      help="add up to 16 keeper-reviewed equivalents of up to six words each for --entry")
+    sub.add_argument("--set-operation", nargs="+", default=[], metavar="TERM",
+                     help="replace the prompt-only operation terms of --entry with up to 32 expressions or word families")
     sub.add_argument("--accept", nargs="+", default=[], metavar="[CODE:]TERM=ENGLISH", help="add pending equivalents to synonyms.md")
     sub.add_argument("--reject", nargs="+", default=[], metavar="[CODE:]TERM=ENGLISH", help="discard these pending pairs")
     sub.add_argument("--forms", nargs="+", default=[], metavar="FAMILY",
