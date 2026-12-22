@@ -368,13 +368,16 @@ def separate_tools(text):
     return "".join(result)
 
 
+CONTINUOUS_SCRIPTS = ("CJK UNIFIED", "CJK COMPATIBILITY", "HIRAGANA", "KATAKANA", "HANGUL",
+                      "THAI", "LAO", "KHMER", "MYANMAR")
+
+
 def separate_scripts(text, known):
     """Recognize reviewed terms in continuous text before splitting the surrounding runs."""
     if text.isascii():
         return text
-    joined = ("CJK UNIFIED", "CJK COMPATIBILITY", "HIRAGANA", "KATAKANA", "HANGUL", "THAI", "LAO", "KHMER", "MYANMAR")
-    if known and any(unicodedata.name(c, "").startswith(joined) for c in text):
-        aliases = {word for word in known if len(word) >= 2 and unicodedata.name(word[0], "").startswith(joined)}
+    if known and any(unicodedata.name(c, "").startswith(CONTINUOUS_SCRIPTS) for c in text):
+        aliases = {word for word in known if len(word) >= 2 and unicodedata.name(word[0], "").startswith(CONTINUOUS_SCRIPTS)}
         if aliases:
             pattern = "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
             parts = re.split(f"({pattern})", text, flags=re.IGNORECASE)
@@ -582,11 +585,13 @@ def documents(notes, project, every_project, every_status, kind, domain):
         if note.kind == "guidelines" and kind != "entries" and props.get("status") in GUIDE_STATES:
             for rule, title, body, sources in eligible_rules(note, notes):
                 cited = [source.props for source in sources]
+                fields = [(p.get("title", ""), p.get("keywords", "")) for p in cited]
                 keys = " ".join(f"{p.get('title')} {p.get('keywords')} {p.get('applies_when')}" for p in cited)
                 lines = dict(re.findall(r"^- ([A-Z][a-z ]+): (.*)$", body, re.M))
                 result.append(dict(
                     id=rule, kind="rule", title=title, keys=keys, status=rule_status(note, rule, title, body),
-                    subjects=[p.get("title", "") for p in cited] + [p.get("keywords", "") for p in cited],
+                    tools=[tool for p in cited for tool in as_list(p.get("tools"))],
+                    sources=fields, subjects=[subject for pair in fields for subject in pair],
                     claim=lines.get("Do", ""), when=rule_scope(props, lines), confidence="",
                     date=props.get("last_consolidated", ""), projects=[props.get("scope", "")],
                     warnings=expiry_warnings(sources, today),
@@ -597,6 +602,7 @@ def documents(notes, project, every_project, every_status, kind, domain):
             document = dict(
                 id=short(note.name), kind="entry", title=props.get("title", ""), status=props.get("status", ""),
                 keys=f"{props.get('keywords')} {props.get('applies_when')} {' '.join(as_list(props.get('tools')))}",
+                tools=as_list(props.get("tools")),
                 subjects=[props.get("keywords", ""), *as_list(props.get("tools"))],
                 claim=props.get("summary", ""), when=props.get("applies_when", ""), confidence=props.get("confidence", ""),
                 date=entry_date(props), projects=as_list(props.get("projects")),
@@ -2229,6 +2235,44 @@ def prompt_eligible(doc):
 PROMPT_HOST = re.compile(r"(?<![\w.-])((?:https?://|[\w-]+\.)[\w-]+(?:\.[\w-]+)*)\.([a-z]{2,})(?![\w(-]|\.\w)", re.I)
 
 
+def mentions_tool(text, name):
+    """Match a complete tool name, preserving punctuation and boundaries between scripts."""
+    if name not in text:
+        return False
+    # Keep names such as C, C++, C# and dotted names distinct. Adjacent words
+    # in continuous scripts do not need a space, even around punctuation.
+    def attached(c, edge):
+        if not c.isalpha():
+            return c in "+#" or word_character(c)
+        script = unicodedata.name(c, "")
+        if script.startswith(CONTINUOUS_SCRIPTS):
+            return False
+        return not edge.isalpha() or script.startswith("LATIN ") == unicodedata.name(edge, "").startswith("LATIN ")
+
+    for match in re.finditer(re.escape(name), text):
+        start, end = match.span()
+        if start and (attached(text[start - 1], name[0]) or
+                      (start >= 2 and text[start - 1] in ".-" and attached(text[start - 2], name[0]))):
+            continue
+        if end < len(text) and (attached(text[end], name[-1]) or
+                                (end + 1 < len(text) and text[end] in ".-" and attached(text[end + 1], name[-1]))):
+            continue
+        return True
+    return False
+
+
+def prompt_in_scope(doc, prompt):
+    """Verification tools restrict advice only when its own title or conditions name them."""
+    if not doc["tools"]:
+        return True
+    fields = [" ".join(folded(field).split()) for field in (doc["title"], doc["when"])]
+    names = {re.sub(r" v?\d+(?:\.\d+)*(?:[-+]\S+)?$", "", " ".join(folded(tool).split()))
+             for tool in doc["tools"]}
+    required = {name for name in names if name and any(mentions_tool(field, name) for field in fields)}
+    question = " ".join(folded(prompt).split())
+    return not required or any(mentions_tool(question, name) for name in required)
+
+
 def prompt_matches(docs, terms, known, prompt=""):
     """Prefer two concepts together. Fall back only to a whole, reviewed compound keyword."""
     compounds = compound_keywords(terms, known)
@@ -2249,17 +2293,46 @@ def prompt_matches(docs, terms, known, prompt=""):
             return value
         return PROMPT_HOST.sub(lambda m: m[0] if m[2].casefold() in suffixes else m[1], value)
 
+    def concepts(text):
+        return {lookup[word] for word in pattern.findall(folded(searchable(text)))}
+
+    def direct_match(doc):
+        subjects = [doc["title"]] if doc["kind"] == "rule" else [doc["title"], *doc["subjects"]]
+        if any(len(concepts(part)) >= needed for subject in subjects for part in str(subject).split(",")):
+            return True
+        # A rule can cite a long entry about several subjects. Require support
+        # for a source-only hit in the rule itself or the same entry's other field.
+        for title, keywords in doc.get("sources", ()):
+            for subject, other in ((title, keywords), (keywords, title)):
+                for part in str(subject).split(","):
+                    hits = concepts(part)
+                    if len(hits) < needed:
+                        continue
+                    if needed == 1 or any(hits & concepts(field) for field in (doc["title"], doc["when"], str(other))):
+                        return True
+        return False
+
     candidates, fallback = [], []
     for doc in docs:
         if not prompt_eligible(doc):
             continue
-        subjects = [doc["title"], *doc["subjects"]]
-        if any(len({lookup[word] for word in pattern.findall(folded(searchable(part)))}) >= needed
-               for subject in subjects for part in str(subject).split(",")):
-            candidates.append(doc)
+        if direct_match(doc):
+            matches = candidates
         elif compounds and doc["kind"] == "entry" and any(
                 folded(key.strip()) in compounds for key in str(doc["subjects"][0]).split(",")):
-            fallback.append(doc)
+            matches = fallback
+        else:
+            continue
+        # Exclude an out-of-scope hit before it can hide an applicable fallback.
+        if prompt_in_scope(doc, prompt):
+            matches.append(doc)
+    if not candidates and len(fallback) > 1:
+        # A shared keyword and tool may describe several different operations.
+        # Do not let document length or file order decide between identical clues.
+        evidence = {doc["id"]: frozenset(slot for field in [doc["title"], *doc["subjects"]]
+                                         for slot in concepts(str(field))) for doc in fallback}
+        counts = collections.Counter(evidence.values())
+        fallback = [doc for doc in fallback if counts[evidence[doc["id"]]] == 1]
     if not candidates and not fallback:
         return []
     with contextlib.closing(sqlite3.connect(":memory:")) as base:

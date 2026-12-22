@@ -157,7 +157,16 @@ Use `--tool` once per known tool version. The command compares dotted numbers fo
 
 For example, `OK, thanks` adds nothing. A question about `git worktree` can surface a verified note. A later question about SQLite can bring up a different one. Returning to Git in the same session skips the IDs already shown.
 
-The hook looks for two distinct concepts together in a title, keyword or tool name, or a specific error code such as `E42`. If neither matches, a known expression can suggest an entry when its English equivalent matches a whole keyword with at least two distinct content words. The hook considers only Current, Verified entries for this project or all projects, and Approved rules with eligible sources. Expired advice stays out. Use `find` for broader searches.
+The hook looks for two distinct concepts together in a title, keyword or tool name, or a specific error code such as `E42`. It considers only Current, Verified entries for this project or all projects, and Approved rules with eligible sources. Expired advice stays out.
+
+### How the hook checks which advice applies
+
+A question about the same topic can call for different advice depending on the tool. For example, a note about setting a rate limit in Finch can match “Come imposto il limite di frequenza in Finch?” Once the keeper has recorded the translation, you can ask in Italian or any other language with a matching expression. “Limite di frequenza” alone or a question about another tool will skip that Finch-specific note. Use `find` to search across tools.
+
+- The hook checks recorded tool names against the title and conditions of each entry or rule. If one or more names appear there, the question needs to mention at least one of them. A tool used only to test general advice does not restrict it. Rules use the tools recorded on their sources and their own title and scope.
+- Names are matched locally, ignoring case, extra spaces and version numbers recorded after the name. The hook keeps punctuation such as the `++` in `C++`. It uses no list of products or languages. A missing tool label or an unfamiliar abbreviation can affect the result.
+- If the match comes only from a rule's source, at least one of the matched concepts must also occur in the rule title, its conditions or the other field of that same source. Exact diagnostics still qualify directly.
+- When no stronger match survives, a known expression can match an entire compound keyword. If several entries match the same set of concepts in their titles, keywords and tools, the hook withholds those ambiguous suggestions. Add the operation or use `find` to see the alternatives.
 
 The hook and `find` rank notes by how many distinct concepts from the question they cover. A term, its translations and its forms in `synonyms.md` count as one concept in any language. At equal coverage, each concept scores two points in the title and one in the entry summary or the rule’s `Do` line. Repeating a term in the same field adds no points. The full-text score (BM25) breaks remaining ties. The hook shows up to two notes with the best overall coverage.
 
@@ -192,7 +201,7 @@ Languages: it, ja
 
 Run `journal.py synonyms --languages` to check the list and any pending suggestions. If you omit the line, the keeper starts with English. It adds the languages of suggestions it accepts for that import only. The keeper skips doubtful translations. Each entry can contribute up to 16 generic pairs of up to six parts each. The keeper does this work during import. The hook uses only the local dictionary.
 
-Both `find` and the hook prefer the longest known expression, including short words and elisions. In the example above, both “l’elenco di controllo degli accessi” and “l'elenco di controllo degli accessi” match `access control list`. A compound keyword can suggest a note on the same subject for a different tool. Check its title and conditions before applying it.
+Both `find` and the hook prefer the longest known expression, including short words and elisions. In the example above, both “l’elenco di controllo degli accessi” and “l'elenco di controllo degli accessi” match `access control list`. Check the title and conditions before applying a suggestion.
 
 To cover older notes, ask the keeper for vocabulary only and give their entry IDs. This leaves notes and pending briefs untouched.
 

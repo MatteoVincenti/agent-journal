@@ -223,7 +223,7 @@ A domain can have several guideline pages. Continue its rule numbering across th
 - **author**: the product that wrote the brief, as one capitalised word (Claude, Codex, Copilot), or Owner, as the brief header says. The product names the author because a model name changes every few months; the model, when known, goes in **models**.
 - **models**: the `Model:` lines of the grouped briefs, without repeats. Omit it when no brief has one.
 - **date**: the date of the finding.
-- **tools** and **checked** give the tool versions tested and the date of the last successful verification. Omit unknown values.
+- **tools** lists the tools used, preferably with their tested versions. Keep the name alone when its version is unknown. **checked** gives the date of the last successful verification. Omit an unknown date.
 - **valid_until** gives the last day the evidence applies, if known. Never assign a default lifetime.
 
 Before editing a legacy guideline, run `approvals "Guideline — <title>" --start` once. It preserves all active versions on an Approved page and none on a Draft page. An existing Draft page has no reliable record of earlier approvals. New pages start as Draft. Superseded pages remain inactive. Run `links --write` after changing the page status.
@@ -252,7 +252,9 @@ Languages: it, zh
 
 For each new or updated Current, Verified entry with valid dates, the keeper can add up to 16 generic pairs with `synonyms --entry JRN-34 --add`. English heads must occur in the title, keywords or tools. Each term can have up to 80 characters and six parts separated by spaces, apostrophes or hyphens. The command checks the source, structure, pending terms and conflicts before writing. The keeper judges equivalence.
 
-Both `find` and the prompt hook match the longest adjacent expression first and count a group once. If no diagnostic or two-concept match exists, the hook can suggest an eligible entry when the group's English head equals a whole comma-separated keyword with at least two distinct content words.
+Both `find` and the prompt hook match the longest adjacent expression first and count a group once. If no diagnostic or two-concept match applies, the hook can suggest an eligible entry when the group's English head equals a whole comma-separated keyword with at least two distinct content words. The hook withholds fallback entries that match identical sets of concepts across their titles, keywords and tools.
+
+**Prompt scope.** A recorded tool named in an entry's title or `applies_when` restricts automatic suggestions. A rule uses its own title, scope and Applies to, with tool names from its sources. If any tools restrict a result, the question must mention at least one complete name. Case, extra spaces and a trailing numeric version in the record do not affect name matching. For a match based only on a cited title or keyword, at least one matching concept must also occur in the rule's title or conditions or the other field of that same citation. An exact diagnostic skips the second check. These filters leave manual searches unchanged.
 
 Each optional `  Forms: ` line follows its group with two spaces of indentation. One choice of 2 to 32 literal alternatives can occur anywhere. An empty alternative is allowed. Each expanded form must meet the same length and word limits as a term. At least one form must appear explicitly in the group. The tool rejects conflicting families before writing. When reading a hand-edited dictionary, explicit terms take priority. Ambiguous derived forms and malformed or detached families are ignored.
 
