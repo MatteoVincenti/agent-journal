@@ -96,6 +96,8 @@ When the keeper's answer has a `PROMOTE:` line other than `none`, the same knowl
 
 Each import also reviews one small batch of earlier entries and Approved rules. For an explicit request between imports, launch the keeper with "Vocabulary only" and the requested IDs or the next batch. Pass extra language codes only when requested. Add "preview only" to see the JSON without saving, or "operations only" to change just the existing entry operations. The keeper follows the [keeper procedure](references/keeper.md) without claiming briefs or editing entries. Keep test questions and expected results out of its input.
 
+For an explicit correction to reviewed expressions, pass “Vocabulary only, revise existing vocabulary” with specific IDs. Add “preview only” for a proposed change. Give the keeper the IDs and requested language codes only. Do not share the questions or expected results.
+
 The two agents follow [references/keeper.md](references/keeper.md) and [references/curator.md](references/curator.md). If one of them is not available, start a general agent and give it the absolute path of that file and the same input. If your client cannot launch agents, follow the file yourself.
 
 No file here names a model: an agent uses the one that its client chooses. When the client lets you choose at launch, take a cheaper model that copies text exactly for the keeper, and one with sound judgement for the curator.

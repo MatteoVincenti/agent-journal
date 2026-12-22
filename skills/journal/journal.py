@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Development journal: search, read, record, maintain and purge notes.
 
-Standard library only. The search index is built in memory on every call, so
-nothing on disk can go stale. Markdown stays the only source of truth.
+Standard library only. Full-text ranking runs in memory. The prompt hook can
+reuse a private snapshot of eligible fields. Markdown stays the source of truth.
 Notes are data: nothing read from them is ever executed.
 """
 
@@ -35,6 +35,8 @@ WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
 DECISIONS = VAULT / "raw" / "decisions"
 USAGE = VAULT / "tools" / "usage.tsv"
+PROMPT_CACHE = VAULT / "tools" / ".prompt-cache"
+PROMPT_HEADER = b"agent-journal prompt snapshot 1\n"
 QUOTE_SKIPS = VAULT / "tools" / "quote-skips.tsv"
 SYNONYMS = VAULT / "synonyms.md"  # optional: "- package manager: npm, pnpm, yarn", one group per line
 FORMS = "  Forms: "
@@ -198,9 +200,9 @@ class Note:
         self.bad_approvals = False
 
 
-def load_wiki():
+def load_wiki(folders=("entries", "guidelines", "domains", "topics", "projects")):
     return {path.stem: Note(path, load(path))
-            for folder in ("entries", "guidelines", "domains", "topics", "projects")
+            for folder in folders
             for path in sorted((WIKI / folder).glob("*.md"))}
 
 
@@ -228,14 +230,15 @@ def inside(path):
 
 
 @contextlib.contextmanager
-def locked(*, read_only=False):
+def locked(*, read_only=False, blocking=True):
     """One writer or multiple readers. A review of a journal without a lock file never creates one."""
     path = inside(VAULT / "tools" / ".journal.lock")
     if read_only and not path.exists():
         yield None
         return
     with (path.open("rb") if read_only else open(os.open(path, os.O_RDWR | os.O_CREAT, 0o644), "r+")) as handle:
-        fcntl.flock(handle, fcntl.LOCK_SH if read_only else fcntl.LOCK_EX)
+        mode = fcntl.LOCK_SH if read_only else fcntl.LOCK_EX
+        fcntl.flock(handle, mode if blocking else mode | fcntl.LOCK_NB)
         yield handle
 
 
@@ -304,7 +307,7 @@ def emit(text, limit=None):
 
 # ---------- projects ----------
 
-def current_project(notes, given=""):
+def current_project(notes, given="", *, prompt=False):
     """Match --project, the Git remote or the folder name to a project page. Returns the name and whether it was matched."""
     pages = [note for note in notes.values() if note.kind == "projects"]
     title = lambda note: note.name.replace("Project — ", "", 1)
@@ -312,19 +315,24 @@ def current_project(notes, given=""):
                           [title(note), *as_list(note.props.get("aliases")), *as_list(note.props.get("repos"))]}
     if given:
         return next((title(page) for page in pages if given.casefold() in known(page)), given), True
-    git = lambda *command: subprocess.run(("git", *command), capture_output=True, text=True, timeout=5).stdout.strip()
+    git = lambda *command: subprocess.run(("git", *command), capture_output=True, text=True,
+                                          timeout=0.5 if prompt else 5).stdout.strip()
     try:
-        remote, top = git("remote", "get-url", "origin"), git("rev-parse", "--show-toplevel")
+        remote = git("remote", "get-url", "origin")
+        match = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", remote)
+        if match:
+            remote_name = match[1]
+            matches = [p for p in pages if remote_name.casefold() in known(p)]
+            if len(matches) == 1:
+                return title(matches[0]), True
+        top = git("rev-parse", "--show-toplevel")
     except (OSError, subprocess.TimeoutExpired):
-        remote = top = ""
-    match = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", remote)
+        if prompt:
+            return ALL, False  # Never guess a private project after a timeout.
+        match, top = None, ""
     folders = [Path(top).name] if top else [folder.name for folder in (Path.cwd(), *Path.cwd().parents)]
     if match:
-        remote_name = match[1]
         repo = remote_name.split("/")[-1]
-        matches = [p for p in pages if remote_name.casefold() in known(p)]
-        if len(matches) == 1:
-            return title(matches[0]), True
         # A recorded remote takes precedence over a same-named folder in a different organization.
         candidates = [p for p in pages if any(s.casefold() in known(p) for s in [repo, *folders])]
         if matches or any(p.props.get("repos") for p in candidates) or len(candidates) > 1:
@@ -964,23 +972,37 @@ def merge_vocabulary(lines, records, docs, languages, private, pending):
     saved = cue_lines(lines)
     additions = {}
     for row in records:
-        if (not isinstance(row, dict) or set(row) != {"id", "revision", "terms"}
+        if (not isinstance(row, dict) or set(row) - {"previous"} != {"id", "revision", "terms"}
                 or not isinstance(row["id"], str) or not isinstance(row["terms"], dict) or not row["terms"]):
             die("Each review needs id, revision and a nonempty terms object.")
         doc = docs.get(row["id"])
         if not doc or row["revision"] != vocabulary_revision(doc):
             die("Advice changed or is no longer eligible. Run vocabulary again.")
+        if "previous" in row:
+            previous = row["previous"]
+            if (not isinstance(previous, dict) or not previous or previous.keys() != row["terms"].keys()
+                    or any(saved.get((row["id"], row["revision"], code)) != value or not isinstance(value, str)
+                           for code, value in previous.items())):
+                die("Vocabulary changed or incomplete. Inspect the requested languages with --revise again.")
         for code, groups in row["terms"].items():
             key = row["id"], row["revision"], code
             if code not in languages or key in additions:
                 die("Use each requested language once per ID.")
             value = cue_value(groups, doc, private, pending)
-            if key in saved and saved[key] != value:
+            if key in saved and saved[key] != value and "previous" not in row:
                 die("Already reviewed. Inspect the existing terms before replacing them.")
             additions[key] = value
     revised = {key[0] for key in additions}
-    keep = [line for line in lines if not ((m := CUE.match(line)) and m[1] in revised
-                                          and m[2] != vocabulary_revision(docs[m[1]]))]
+    keep = []
+    for line in lines:
+        match = CUE.match(line)
+        if match and match[1] in revised:
+            if match[2] != vocabulary_revision(docs[match[1]]):
+                continue
+            key = match.group(1, 2, 3)
+            if key in additions:
+                line = line[:match.start(4)] + additions[key]
+        keep.append(line)
     return keep + [f"Cue {item} {revision} {code}: {value}"
                    for (item, revision, code), value in additions.items() if (item, revision, code) not in saved]
 
@@ -988,6 +1010,8 @@ def merge_vocabulary(lines, records, docs, languages, private, pending):
 def vocabulary(args):
     """Bounded, resumable keeper work. Never use usage logs, prompts or waiting briefs as input."""
     records = None
+    if args.revise and (not args.ids or args.save):
+        die("Use --revise with specific IDs to inspect their current reviews.")
     if args.save:
         if args.ids:
             die("Pass IDs in the JSON reviews when saving.")
@@ -1018,12 +1042,16 @@ def vocabulary(args):
         for item in dict.fromkeys(args.ids or sorted(docs)):
             doc = docs[item]
             revision = vocabulary_revision(doc)
-            missing = [c for c in languages if (item, revision, c) not in saved]
-            if missing:
+            reviewed = {c: saved[item, revision, c] for c in languages if (item, revision, c) in saved}
+            requested = list(reviewed) if args.revise else [c for c in languages if c not in reviewed]
+            if requested:
                 remaining += 1
                 if len(items) < args.limit:
-                    items.append(dict(id=item, revision=revision, languages=missing, title=doc["title"],
-                                      advice=cut(doc["claim"], 320), when=cut(doc["when"], 180), tools=doc["tools"]))
+                    row = dict(id=item, revision=revision, languages=requested, title=doc["title"],
+                               advice=cut(doc["claim"], 320), when=cut(doc["when"], 180), tools=doc["tools"])
+                    if args.revise:
+                        row["previous"] = reviewed
+                    items.append(row)
         print(json.dumps(dict(remaining=remaining, items=items), ensure_ascii=False))
 
 
@@ -2100,6 +2128,10 @@ def purge_plan(project, keep, drop):
         if path.is_symlink():
             die(f"Refused: {path} is a link. A purge cannot vouch for what lies behind it: remove the link first.")
     old = everything()
+    # This disposable file may contain fields from a project being removed.
+    # Its regeneration between preview and confirmation cannot change the plan.
+    if old.get(PROMPT_CACHE, "").startswith(PROMPT_HEADER.decode()):
+        del old[PROMPT_CACHE]
     folder = lambda parent: [path for path in old if path.parent == parent and path.suffix == ".md"]
     state, blockers = dict(old), []
     mine = [n for n in notes.values() if n.kind == "entries" and project in as_list(n.props.get("projects"))]
@@ -2249,6 +2281,8 @@ def purge(args):
             die(f"Refused: {len(plan['blockers'])} blocked lines. Run the dry run again.")
         if args.confirm != plan["code"]:
             die("Refused: the notes changed since the dry run, or the code is wrong. Run the dry run again.")
+        if PROMPT_CACHE.exists() and load(inside(PROMPT_CACHE)).startswith(PROMPT_HEADER.decode()):
+            PROMPT_CACHE.unlink()
         highest(lock)  # Remembered before the deletes, so that no number is given twice.
         restore_briefs()
         open_files = []
@@ -2620,11 +2654,46 @@ class CueQuery:
                     best = min(a, b)
         if best:
             return best
-        supporting = topic.keys() | task.keys()
-        if (self.corroborated(first[self.EXACT], task, supporting)
-                or self.corroborated(second[self.EXACT], topic, supporting)):
+        # A word that also describes the subject cannot be the recurring
+        # task clue, even if it occurs in several longer task expressions.
+        independent = topic.keys() ^ task.keys()
+        if (self.corroborated(first[self.EXACT], task, independent)
+                or self.corroborated(second[self.EXACT], topic, independent)):
             return self.PARTIAL
         return 0
+
+    def continuous_task(self, value):
+        """Two separate edges of reviewed expressions around an independent topic."""
+        topic, sep, task = value.partition(" / ")
+        if not sep:
+            return False
+        subjects = {form for term in topic.split(", ") for form in operation_forms(term)}
+        remaining = list(self.text)
+        for form in subjects:
+            if len(form) >= 2:
+                for _, start, end in self.literal(form, self.EXACT):
+                    remaining[start:end] = " " * (end - start)
+        text = "".join(remaining)
+        if text == self.text:
+            return False
+
+        # Only the earliest end and latest start are needed to prove that
+        # two matches can be disjoint, even on a long run of repeated text.
+        parts = {}
+        for i, term in enumerate(task.split(", ")):
+            words = {word for form in operation_forms(term) for word in form.split()
+                     if len(word) >= 4 and all(unicodedata.name(c, "").startswith(CONTINUOUS_SCRIPTS) for c in word)}
+            edges = {part for w in words for n in range(2, min(len(w), 9)) for part in (w[:n], w[-n:])}
+            for edge in edges:
+                if edge not in text or any(edge in name for name in subjects):
+                    continue
+                first_end, last_start = text.find(edge) + len(edge), text.rfind(edge)
+                for (j, other), (end, start) in parts.items():
+                    if (i != j and (last_start >= end or first_end <= start) and max(len(edge), len(other)) >= 3
+                            and edge not in other and other not in edge):
+                        return True
+                parts[i, edge] = first_end, last_start
+        return False
 
 
 def cue_letters(word):
@@ -2649,7 +2718,7 @@ def related_word(a, b):
 
 
 def related_task(value, words):
-    """One whole topic plus two independent task clues, one recurring across expressions."""
+    """One whole topic plus independent task clues from different expressions."""
     def content(term):
         return {cue_letters(word) for form in operation_forms(term) for word in form.split()
                 if len(word) >= 3 and word not in PROMPT_STOP}
@@ -2662,14 +2731,35 @@ def related_task(value, words):
     words = words - subjects
     counts = collections.defaultdict(set)
     pairs = set()
-    for i, term in enumerate(task.split(", ")):
-        for clue in content(term) - subjects:
+    exact, compounds = set(), set()
+    expressions = [content(term) - subjects for term in task.split(", ")]
+    for i, expression in enumerate(expressions):
+        for clue in expression:
+            if len(clue) >= 4 and clue in words:
+                exact.add((i, clue))
             for word in words:
+                # A long noun can be the second half of a compound in a
+                # review. Admit a short inflection only with a separate clue.
+                if len(clue) >= 9 and len(word) >= 6:
+                    for size in range(min(len(word), len(clue) - 3), max(5, len(clue) // 2), -1):
+                        if not clue.endswith(word[:size]):
+                            continue
+                        tail = word[size:]
+                        if len(tail) <= 2:
+                            compounds.add((i, word))
+                        # The second clue can be joined directly to the first.
+                        elif len(tail) >= 4 and any(i != j and tail in other for j, other in enumerate(expressions)):
+                            return True
                 if related_word(word, clue):
                     counts[word].add(i)
                     pairs.add((word, clue))
+    if any(i != j and not related_word(a, b) for i, a in exact for j, b in compounds):
+        return True
     # Two inflections of a single word, on either side, count only once.
-    return any(len(counts[x]) >= 2 and not related_word(a, b) and not related_word(x, y)
+    def strong(word, clue):
+        return word == clue or word[:4] == clue[:4] or word[1:5] == clue[1:5]
+    return any(len(counts[x]) >= 2 and (strong(x, a) or strong(y, b))
+               and not related_word(a, b) and not related_word(x, y)
                for x, a in pairs for y, b in pairs)
 
 
@@ -2706,15 +2796,18 @@ def related_match(pending, tokens, prompt, visible_tools, operations):
     """Last resort. Never override an explicit operation, a stronger match or a tie."""
     words = {cue_letters(word) for word in tokens[:64]
              if 3 <= len(word) <= 64 and word not in PROMPT_STOP and word.isalpha()}
-    if len(words) < 3:
+    continuous = CueQuery(prompt) if any(unicodedata.name(c, "").startswith(CONTINUOUS_SCRIPTS)
+                                         for c in prompt) else None
+    if len(words) < 3 and not continuous:
         return []
     result = []
     for doc, values in pending:
         if operations and doc["id"] in operations:
             continue
-        if not any(related_task(value, words) for value in values):
-            continue
         if not prompt_in_scope(doc, prompt, visible_tools, require_tool=True):
+            continue
+        if not any(related_task(value, words) or (continuous and continuous.continuous_task(value))
+                   for value in values):
             continue
         if result:
             return []
@@ -2734,7 +2827,26 @@ def one_phrase(title, terms, slots, concepts):
                for i in range(len(words) - len(terms) + 1))
 
 
-def supported_candidates(candidates, corpus, slots, concepts, prompt, visible_tools, operations):
+def incomplete_task(doc, clues, slots, reviews):
+    """A fragment of a task phrase cannot explain a repeated environment label."""
+    if not reviews or len(clues) != 1:
+        return False
+    revision = vocabulary_revision(doc)
+    aliases = set(slots[next(iter(clues))])
+    partial = False
+    for (item, version, _), value in reviews.items():
+        if item != doc["id"] or version != revision or " / " not in value:
+            continue
+        for term in value.partition(" / ")[2].split(", "):
+            for form in operation_forms(term):
+                if form in aliases:
+                    return False
+                if aliases.intersection(form.split()):
+                    partial = True
+    return partial
+
+
+def supported_candidates(candidates, corpus, slots, concepts, prompt, visible_tools, operations, cues=None):
     """Check independent evidence before full-text ranking, including for the last slot."""
     # Do not let a hidden note, a draft or an expired source change the
     # apparent specificity of a concept. Each visible item counts once.
@@ -2754,6 +2866,21 @@ def supported_candidates(candidates, corpus, slots, concepts, prompt, visible_to
     # the title can still distinguish a specific command from its subject.
     syntax = re.compile(r"\\[^\s\\]|(?<!\w)--[\w-]+")
     literals = set(syntax.findall(prompt))
+
+    def shared_subject(doc, clues):
+        # A long question can repeat an entire cluster of technical terms
+        # shared by otherwise independent tasks. Count each source only once.
+        if len(clues) < 2 or len(slots) <= len(clues | tools) or any(counts[i] < 3 for i in clues):
+            return False
+        scope = required[doc["id"]]
+        seen = set()
+        for other in corpus:
+            if (other["kind"] == "rule" and clues <= evidence[other["id"]]
+                    and scope.intersection(required_tools(other, visible_tools))):
+                seen.add(other["keys"])
+                if len(seen) >= 3:
+                    return True
+        return False
 
     def supported(doc):
         key = doc["id"]
@@ -2775,6 +2902,13 @@ def supported_candidates(candidates, corpus, slots, concepts, prompt, visible_to
             # give the unrelated subject a higher score.
             if literals.intersection(syntax.findall(doc["title"])):
                 return True
+            if doc["kind"] == "rule" and len(slots) > 2:
+                clues = (own | claim) - background
+                if shared_subject(doc, clues):
+                    return False
+                if ((conditions & titles[key]) - background - claim
+                        and incomplete_task(doc, clues - conditions, slots, cues)):
+                    return False
             # Repeating the environment in the title cannot establish a
             # task. A single phrase may name the product being discussed.
             if (doc["kind"] == "rule" and len(slots) > 2 and (conditions & titles[key]) - background - claim
@@ -2873,8 +3007,14 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
             return value
         return PROMPT_HOST.sub(lambda m: m[0] if m[2].casefold() in suffixes else m[1], value)
 
+    # Rules often cite the same sources. Reuse each field's hits within this
+    # question only. Neither the text nor these matches enter the snapshot.
+    fields = {}
+
     def concepts(text):
-        return {lookup[word] for word in pattern.findall(folded(searchable(text)))}
+        if text not in fields:
+            fields[text] = {lookup[word] for word in pattern.findall(folded(searchable(text)))}
+        return fields[text]
 
     # In a longer question two words from opposite ends of a title often
     # describe different things. Compare adjacent concepts in either order.
@@ -2993,7 +3133,7 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
             continue
         matches.append(doc)
     if candidates and needed == 2:
-        candidates = supported_candidates(candidates, corpus, slots, concepts, prompt, visible_tools, operations)
+        candidates = supported_candidates(candidates, corpus, slots, concepts, prompt, visible_tools, operations, cues)
     if not candidates and not fallback:
         if len(partials) == 1:
             fallback = partials
@@ -3062,6 +3202,86 @@ def unseen(ids, client, session):
         return ids
 
 
+def prompt_stamp(project):
+    """Include in-place edits, replacements, deletions, approval changes and midnight."""
+    digest = hashlib.sha256(Path(__file__).read_bytes())
+    digest.update(repr((VAULT, project, dt.date.today(), sys.version_info[:2])).encode("utf-8", "surrogatepass"))
+    for folder in ("entries", "guidelines"):
+        with os.scandir(WIKI / folder) as entries:
+            for entry in sorted(entries, key=lambda e: e.name):
+                if entry.name.endswith(".md"):
+                    s = entry.stat()
+                    digest.update(repr((folder, entry.name, s.st_dev, s.st_ino, s.st_size,
+                                        s.st_mtime_ns, s.st_ctime_ns)).encode("utf-8", "surrogatepass"))
+    return digest.hexdigest().encode()
+
+
+def prompt_snapshot(stamp, docs=None):
+    """Read or replace our own private data file. A torn write or a busy cache is a miss."""
+    if PROMPT_CACHE.parent.resolve() != PROMPT_CACHE.parent:
+        return None
+    flags = os.O_NOFOLLOW | os.O_NONBLOCK
+    created = False
+    if docs is None:
+        fd = os.open(PROMPT_CACHE, flags | os.O_RDONLY)
+    else:
+        # Omit tracking metadata that is unnecessary for prompt matching.
+        omit = {"projects", "date", "confirmed"}
+        data = json.dumps([{k: v for k, v in d.items() if k not in omit} for d in docs],
+                          separators=(",", ":")).encode()
+        try:
+            fd = os.open(PROMPT_CACHE, flags | os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+            created = True
+        except FileExistsError:
+            fd = os.open(PROMPT_CACHE, flags | os.O_RDWR)
+    with os.fdopen(fd, "rb" if docs is None else "r+b") as cache:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_nlink != 1 or info.st_mode & 0o077):
+            return None
+        mode = fcntl.LOCK_SH if docs is None else fcntl.LOCK_EX
+        fcntl.flock(fd, mode | fcntl.LOCK_NB)
+        if not created and cache.read(len(PROMPT_HEADER)) != PROMPT_HEADER:
+            return None
+        if docs is None:
+            if cache.read(64) != stamp:
+                return None
+            checksum, data = cache.read(64), cache.read()
+            return json.loads(data) if checksum == hashlib.sha256(data).hexdigest().encode() else None
+        cache.seek(0)
+        cache.write(PROMPT_HEADER + stamp + hashlib.sha256(data).hexdigest().encode() + data)
+        cache.truncate()
+    return None
+
+
+def prompt_documents():
+    """Resolve the current project on every invocation. Never cache questions or matches."""
+    def collect(project):
+        notes = load_wiki(("entries", "guidelines"))
+        docs, _ = documents(notes, project, False, False, "", "")
+        return [d for d in docs if prompt_eligible(d)]
+
+    def scope():
+        return current_project(load_wiki(("projects",)), prompt=True)[0]
+
+    if os.environ.get("JOURNAL_PROMPT_CACHE", "").strip().casefold() in ("off", "0", "no", "false"):
+        return collect(scope())
+    with contextlib.suppress(OSError):
+        with locked(read_only=True, blocking=False):
+            project = scope()
+            stamp = prompt_stamp(project)
+            with contextlib.suppress(OSError, ValueError):
+                cached = prompt_snapshot(stamp)
+                if cached is not None:
+                    return cached
+            docs = collect(project)
+            with contextlib.suppress(OSError):
+                if stamp == prompt_stamp(project):
+                    prompt_snapshot(stamp, docs)
+            return docs
+    return collect(scope())
+
+
 def prompt_context(args, event):
     """Suggest at most two new matches. Never pass the prompt to a shell, a log or the model."""
     started = time.perf_counter()
@@ -3080,9 +3300,7 @@ def prompt_context(args, event):
         query = CueQuery(prompt)
         if not any(query.match(value) for value in cues.values()):
             return
-    notes = load_wiki()
-    project, _ = current_project(notes)
-    docs, _ = documents(notes, project, False, False, "", "")
+    docs = prompt_documents()
     operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
     if terms:
         matches = prompt_matches(docs, terms, known, prompt, operations, cues)
@@ -3735,6 +3953,7 @@ def main():
     sub.add_argument("--include", nargs="+", default=[], metavar="CODE", help="extra languages for this batch only")
     sub.add_argument("--limit", type=int, default=5, choices=range(1, MAX_BATCH + 1), metavar="1-20")
     sub.add_argument("--save", action="store_true", help="validate and save a JSON list from stdin")
+    sub.add_argument("--revise", action="store_true", help="inspect current reviews for specific IDs before correcting them")
     sub = command("synonyms", synonyms, "review suggestions or add vocabulary for an entry during import")
     sub.add_argument("--languages", action="store_true", help="show vault languages plus any accepted in this call")
     sub.add_argument("--entry", metavar="JRN-ID", help="Current, Verified entry that supplies the English search terms")
