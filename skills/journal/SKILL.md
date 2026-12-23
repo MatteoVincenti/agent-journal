@@ -55,17 +55,18 @@ When the briefing asks for a date check or you see a warning, run `python3 "$J" 
 python3 "$J" add --author NAME --project my-app --type Lesson <<'BRIEF'
 What happened: one or two sentences, with tool names and versions.
 What to do next time: the action and when it applies.
-Evidence: the command, run, file or source that shows it, with commands and output quoted in backticks. Mark what you did not check as "Unverified:".
+Command: the command used, when useful. Omit this line otherwise.
+Evidence: describe the run, file or source. Quote exact tool output only. Mark what you did not check as "Unverified:".
 BRIEF
 ```
 
-- Run exactly **one `add` per shell tool call**. Keep the receipt and run `python3 "$J" review --project NAME --receipt ID` in a separate call before submitting another brief. Use the original project and Brief ID. Inspect the reason and the original evidence if the check is missing. The hook skips multiple receipts. Never repeat a successful write to trigger the hook.
+- Run exactly **one `add` per shell tool call**. Keep the receipt and run `python3 "$J" review --project NAME --receipt ID` in a separate call before submitting another brief. Use the original project and Brief ID. For a missing or partial check, inspect the original evidence. If the original session log is available, append `--transcript /absolute/path/to/session.jsonl` to the receipt review for a read-only comparison. Check the unmatched positions, starting at 1. Never copy a transcript into the vault. The hook skips multiple receipts. Never repeat a successful write to trigger the hook.
 - `--project` is the short name of the repository or folder you work in, without its owner, also for a finding that applies everywhere: the import decides what becomes a note for all projects. Use "All projects" only for a finding that comes from no project.
 - `--author` is the product you run in, as one capitalised word, such as Claude, Codex, Copilot or Cursor, or Owner when the owner dictates the brief. It is never the name of a model. `--model` is optional: the model you run on, as your client names it, only when you know it for certain; never guess it. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
 - Search first. If a note already says it, record a brief only when you extend, correct or contradict it, and name its ID.
 - When you applied a rule or a note, add one line per ID: `Applied: TST-12 held` when it worked, or `Applied: JRN-34 failed: <why>` when it did not. Evidence then shows the run. These lines are how the journal learns which rules to trust: a rule that keeps holding is confirmed, one that fails goes back to the curator.
 - A dead end is worth a brief too: what you tried, why it failed, and what to try instead. Use `--type Experiment`.
-- Keep the finding and its evidence, not logs, stack traces or conversations. Quote exact tool output in backticks. A hook may report literal matches. Check the actual command, outcome and scope yourself. Keep the printed Brief ID to distinguish concurrent writes.
+- Keep the finding and its evidence, not logs, stack traces or conversations. Use backticks for literal output snippets of 6–200 characters. Keep commands on the optional `Command:` line before `Evidence:`. Leave paraphrases unquoted. A hook may report literal matches. Check the actual command, outcome and scope yourself. Keep the printed Brief ID to distinguish concurrent writes.
 - The tool refuses text that looks like a credential. Describe the credential without its value.
 - If a command fails, report the error. Check for an existing receipt or matching brief before retrying a write.
 - Do not record routine work on the journal itself.
@@ -94,7 +95,7 @@ When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journa
 
 When the keeper's answer has a `PROMOTE:` line other than `none`, the same knowledge now holds in two or more projects. For each note on it, ask the owner, one note at a time, with these choices: all projects; only projects that use a given language, framework or tool (name the one the note is about); only the projects listed; or an answer of their own. Then edit the note's frontmatter: "All projects" is added to `projects` for the first two choices, and `applies_when` names the technology for the second. Run `python3 "$J" links --write` and `check`. A note for all projects can then become a rule through the curator. Never promote a note without the owner's answer.
 
-Each import also reviews one small batch of earlier entries and Approved rules. For an explicit request between imports, launch the keeper with "Vocabulary only" and the requested IDs or the next batch. Pass extra language codes only when requested. Add "preview only" to see the JSON without saving, or "operations only" to change just the existing entry operations. The keeper follows the [keeper procedure](references/keeper.md) without claiming briefs or editing entries. Keep test questions and expected results out of its input.
+Each import also reviews up to 20 earlier entries and Approved rules. Use `vocabulary --coverage` to distinguish pending work from deliberate skips. When the owner asks to clear the backlog, launch the keeper with “Vocabulary only, catch up” for the requested scope. For an explicit request between imports, launch the keeper with "Vocabulary only" and the requested IDs or the next batch. Pass extra language codes only when requested. Add "preview only" to see the JSON without saving, or "operations only" to change just the existing entry operations. The keeper follows the [keeper procedure](references/keeper.md) without claiming briefs or editing entries. Keep test questions and expected results out of its input.
 
 For an explicit correction to reviewed expressions, pass “Vocabulary only, revise existing vocabulary” with specific IDs. Add “preview only” for a proposed change. Give the keeper the IDs and requested language codes only. Do not share the questions or expected results.
 

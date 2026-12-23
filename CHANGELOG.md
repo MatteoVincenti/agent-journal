@@ -13,13 +13,18 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
+- `vocabulary --coverage` reports pending work, deliberate skips and current reviews per language. The keeper can work through a backlog between imports on request.
+- `review --receipt ID --transcript PATH` checks earlier tool output against the original receipt without changing the saved brief. An optional `Command:` line separates commands from quoted evidence.
 - `vocabulary ID --revise` lets the keeper inspect and correct overly broad task expressions without overwriting a concurrent review.
-- The keeper reviews five older eligible entries or Approved rules at each import. `vocabulary` lists outstanding work by language and revision. `vocabulary --save` checks a batch before saving it in the local dictionary.
+- The keeper reviews up to 20 older eligible entries or Approved rules at each import. `vocabulary` lists outstanding work by language and revision. `vocabulary --save` checks a batch before saving it in the local dictionary.
 - The keeper generates multilingual synonyms, compound expressions and word forms during import. `synonyms --languages` shows the vault preferences. `synonyms --entry ID --add` checks new vocabulary against an eligible entry.
 - Search recognizes expressions of up to six parts. When no stronger match exists, a reviewed expression can match an entire compound keyword in the prompt hook.
 
 ### Fixed
 
+- A common phrase alone no longer identifies unscoped advice when a tool or a more specific subject is present. Comparisons can match across clauses when three concepts also occur in the advice.
+- The prompt hook checks terms before expensive scope comparisons, reuses word forms and stops searches after two seconds. Interrupted searches leave session IDs untouched and have a separate counter.
+- Quote checks recognize nested tool output, additional quotation marks, equivalent Unicode composition and terminal colors.
 - The prompt hook checks whether multiple rules for the same tool share all recognized clues. An isolated word from a longer task expression can no longer turn a repeated environment label into evidence for that task.
 - Prompt suggestions filter scattered word pairs in entries and repeated setup details in rules. When ordinary matches fail, a named tool, a whole topic word and two independent task clues can recover related spellings from a single vocabulary review.
 - Prompt suggestions check tool conditions before titles and distinguish a task from platform details and common words. Rules citing the same evidence compete on their own titles and instructions before either suggestion is shown.

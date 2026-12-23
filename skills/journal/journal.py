@@ -13,6 +13,7 @@ import datetime as dt
 import difflib
 import errno
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ from pathlib import Path
 import random
 import re
 import shlex
+import signal
 import sqlite3
 import stat
 import subprocess
@@ -47,6 +49,7 @@ MAX_ENTRY_PAIRS = 16
 OPERATION = re.compile(r"^Operation (JRN-\d+):[ \t]*(.*)$")
 CUE = re.compile(r"^Cue ([A-Z]+-\d+) ([0-9a-f]{16}) ([a-z]{2,3}): (.+)$")
 MAX_BATCH = 20
+PROMPT_SECONDS = 2.0  # Reserve part of the client's three seconds for startup and delivery.
 MAX_OPERATION_TERMS = 32
 COMMON_RATIO = 10  # Require more than ubiquitous terms when the question has a much rarer subject.
 LANGUAGE_CODE = re.compile(r"[A-Za-z]{2,3}")
@@ -829,6 +832,7 @@ def import_languages():
     return list(dict.fromkeys(["en", *codes]))
 
 
+@functools.lru_cache(maxsize=8192)
 def operation_forms(term):
     """Local task descriptions can include literal inflections, independent of global equivalents."""
     return {phrase_key(term)} if valid_alias(term, compound=True) else word_forms(term)
@@ -1010,6 +1014,8 @@ def merge_vocabulary(lines, records, docs, languages, private, pending):
 def vocabulary(args):
     """Bounded, resumable keeper work. Never use usage logs, prompts or waiting briefs as input."""
     records = None
+    if args.coverage and (args.revise or args.save):
+        die("Use --coverage without --save or --revise.")
     if args.revise and (not args.ids or args.save):
         die("Use --revise with specific IDs to inspect their current reviews.")
     if args.save:
@@ -1038,6 +1044,22 @@ def vocabulary(args):
         if set(args.ids) - docs.keys():
             die("Choose only visible, eligible entry or rule IDs.")
         saved = cue_lines(lines)
+        if args.coverage:
+            selected = {i: vocabulary_revision(docs[i]) for i in args.ids or docs}
+            totals = {}
+            missing = set()
+            for code in languages:
+                counts = dict(reviewed=0, skipped=0, pending=0)
+                for item, revision in selected.items():
+                    value = saved.get((item, revision, code))
+                    if value is None:
+                        missing.add(item)
+                        counts["pending"] += 1
+                    else:
+                        counts["skipped" if value == "-" else "reviewed"] += 1
+                totals[code] = counts
+            print(json.dumps(dict(eligible=len(selected), remaining=len(missing), languages=totals)))
+            return
         items, remaining = [], 0
         for item in dict.fromkeys(args.ids or sorted(docs)):
             doc = docs[item]
@@ -1295,7 +1317,11 @@ def add(args):
     body = sys.stdin.read().replace("\r\n", "\n").replace("\r", "\n").strip()
     problems = []
     labels = ("What happened", "What to do next time", "Evidence")
-    fields = re.split(r"(?m)^(What happened|What to do next time|Evidence|Applied):", body)
+    fields = re.split(r"(?m)^(What happened|What to do next time|Command|Evidence|Applied):", body)
+    if "Command" in fields[1::2]:
+        labels += ("Command",)
+        if "Evidence" in fields[1::2] and fields[1::2].index("Command") > fields[1::2].index("Evidence"):
+            problems.append("put 'Command:' before 'Evidence:'")
     for label in labels:
         values = [value.strip() for key, value in zip(fields[1::2], fields[2::2]) if key == label]
         if not values or not values[0]:
@@ -2805,10 +2831,12 @@ def related_match(pending, tokens, prompt, visible_tools, operations):
     for doc, values in pending:
         if operations and doc["id"] in operations:
             continue
-        if not prompt_in_scope(doc, prompt, visible_tools, require_tool=True):
-            continue
         if not any(related_task(value, words) or (continuous and continuous.continuous_task(value))
                    for value in values):
+            continue
+        # Scope can require comparing every visible tool with both fields.
+        # Pay that cost only for reviews with a plausible topic and task.
+        if not prompt_in_scope(doc, prompt, visible_tools, require_tool=True):
             continue
         if result:
             return []
@@ -2891,7 +2919,12 @@ def supported_candidates(candidates, corpus, slots, concepts, prompt, visible_to
                 counts[slot] < limit for slot in evidence[key]):
             return False
         if not required[key]:
-            return True
+            # A broad search is still useful on its own. Once a tool or
+            # a more specific subject is recognized, require more than
+            # the same ubiquitous phrase in an unscoped citation.
+            if not tools and counts.keys() <= common:
+                return True
+            return bool((evidence[key] | concepts(doc["claim"])) - background)
         conditions = concepts(doc["when"])
         own = titles[key] | conditions
         if doc["kind"] == "entry":
@@ -3049,6 +3082,11 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
         subjects = [doc["title"]]
         if doc["kind"] == "entry":
             subjects.extend(doc["subjects"] if needed == 1 else doc["subjects"][:1])
+            # A comparison may put each option in a different clause. Do
+            # not weaken the local pair check for a scattered two-word hit.
+            title = concepts(doc["title"])
+            if len(title) >= 3 and len(title & concepts(doc["claim"])) >= 3:
+                return True
         # A reviewed operation supplies its own independent check below.
         match = concepts if operation else subject_hits
         for subject in subjects:
@@ -3283,9 +3321,30 @@ def prompt_documents():
     return collect(scope())
 
 
-def prompt_context(args, event):
-    """Suggest at most two new matches. Never pass the prompt to a shell, a log or the model."""
-    started = time.perf_counter()
+class PromptDeadline(Exception):
+    """The search exhausted the hook's share of the client timeout."""
+
+
+@contextlib.contextmanager
+def prompt_budget():
+    """Limit CLI search only. Never replace a timer owned by an embedding process."""
+    if signal.getitimer(signal.ITIMER_REAL)[0]:
+        yield
+        return
+
+    def expired(signum, frame):
+        raise PromptDeadline
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, PROMPT_SECONDS)
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def prompt_search(args, event):
     if args.client == "copilot":
         return
     vocabulary = vocabulary_lines()
@@ -3319,6 +3378,21 @@ def prompt_context(args, event):
         if line:
             lines[doc["id"]] = line
             remaining -= len(line)
+    return header, lines
+
+
+def prompt_context(args, event):
+    """Do not mark any IDs seen until a complete search can be delivered."""
+    started = time.perf_counter()
+    try:
+        with prompt_budget():
+            result = prompt_search(args, event)
+    except PromptDeadline:
+        record_usage("prompt_budget", 0, 0, started)
+        return
+    if result is None:
+        return
+    header, lines = result
     fresh = unseen(list(lines), args.client, event.get("session_id"))
     text = header + "".join(lines[key] for key in fresh) if fresh else ""
     if text:
@@ -3367,6 +3441,29 @@ def outputs(value):
             yield from outputs(value.get(key))
 
 
+def response_text(value):
+    """Unwrap Codex text blocks without treating adjacent metadata as output."""
+    for text in outputs(value):
+        decoded = shell_result(text)
+        if isinstance(decoded, dict):
+            yield from outputs(decoded["output"])
+        elif text.lstrip().startswith("["):
+            try:
+                parts = json.loads(text)
+            except ValueError:
+                yield text
+                continue
+            if (isinstance(parts, list) and len(parts) == 3 and type(parts[0]) is int
+                    and parts[1] is None and isinstance(parts[2], str)):
+                yield parts[2]
+            elif isinstance(parts, list) and any(isinstance(p, dict) and p.get("type") == "input_text" for p in parts):
+                yield from outputs(parts)
+            else:
+                yield text
+        else:
+            yield text
+
+
 def tool_results(row):
     """Recognize tool results, excluding assistant messages, prompts, command arguments and unknown records."""
     if not isinstance(row, dict):
@@ -3381,7 +3478,7 @@ def tool_results(row):
     if row.get("role") == "user" and kind != "user":
         return
     if kind in ("function_call_output", "custom_tool_call_output"):
-        yield from outputs(row.get("output"))
+        yield from response_text(row.get("output"))
     elif kind == "tool_result" or row.get("role") == "tool":
         yield from outputs(row.get("content"))
     elif kind == "user" and isinstance(row.get("message"), dict):
@@ -3541,6 +3638,47 @@ def post_tool_transcript(event, client):
     return None
 
 
+def quote_text(text):
+    """Ignore terminal colour and canonical Unicode composition, never case or wording."""
+    return unicodedata.normalize("NFC", re.sub(r"\x1b\[[0-9;:]*m", "", text))
+
+
+def evidence_quotes(body):
+    evidence = re.split(r"(?m)^Evidence:", body, maxsplit=1)
+    if len(evidence) != 2:
+        return []
+    evidence = re.split(r"(?m)^(?:Applied|Suggested type|Date|Model|Brief ID|Grounding):", evidence[1], maxsplit=1)[0]
+    pairs = [("\x60", "\x60"), ('"', '"'), ("“", "”"), ("«", "»"), ("「", "」"), ("『", "』")]
+    pattern = "|".join(fr"{a}([^{b}\n]{{6,200}}){b}" for a, b in pairs)
+    return list(dict.fromkeys(next(filter(None, group)) for group in re.findall(pattern, quote_text(evidence))))
+
+
+def compare_quotes(transcript, event, receipt, body, *, replay=False):
+    """Match only earlier tool outputs. A replay must find the original add receipt."""
+    items = evidence_quotes(body)
+    missing = dict(enumerate(items, 1))
+    compared = False
+    found = False
+    for row in transcript_rows(transcript, event, receipt):
+        for text in tool_results(row):
+            if receipt in text and ADDED.search(text) and receipt_id(text) == receipt:
+                found = True
+                break
+            if (not missing or not text.strip() or receipt in text
+                    or "Evidence:" in text or "What to do next time:" in text):
+                continue
+            compared = True
+            output = quote_text(text)
+            missing = {i: item for i, item in missing.items() if item not in output}
+        if found or (not missing and not replay):
+            break
+    if replay and not found:
+        die("No matching add receipt in this transcript. Check the original session.")
+    if items and not compared:
+        return None
+    return dict(total=len(items), unmatched=list(missing))
+
+
 def ground(event, client):
     """Attach a quote count only to the exact pending brief printed by a successful add."""
     output = add_output(event) or ""
@@ -3564,29 +3702,19 @@ def ground(event, client):
     if not pair:
         return None
     match, body = pair
-    evidence = re.split(r"(?m)^Evidence:", body, maxsplit=1)[1]
-    evidence = re.split(r"(?m)^(?:Applied|Suggested type|Date|Model|Brief ID):", evidence, maxsplit=1)[0]
-    items = list(dict.fromkeys(a or b for a, b in re.findall(r"`([^`\n]{6,200})`|\"([^\"\n]{6,200})\"", evidence)))
-    missing, compared = list(items), False
     try:
         transcript = post_tool_transcript(event, client)
         if not transcript or not transcript.is_file():
             return skipped_quotes([receipt], "transcript_unavailable")
-        for row in transcript_rows(transcript, event, receipt):
-            for text in tool_results(row):
-                if not text.strip() or receipt in text or "Evidence:" in text or "What to do next time:" in text:
-                    continue
-                compared = True
-                missing = [item for item in missing if item not in text]
-            if not missing:
-                break
+        result = compare_quotes(transcript, event, receipt, body)
     except TimeoutError:
         return skipped_quotes([receipt], "incomplete_log")
     except (OSError, ValueError):
         return skipped_quotes([receipt], "transcript_unavailable")
-    if items and not compared:
+    if result is None:
         return skipped_quotes([receipt], "no_tool_output")
-    line = (f"Grounding: {len(items) - len(missing)} of {len(items)} quoted items found in the session" if items
+    total, missing = result["total"], result["unmatched"]
+    line = (f"Grounding: {total - len(missing)} of {total} quoted items found in the session" if total
             else "Grounding: nothing quoted to check")
     # Scanning can be slow. Recheck under the writer lock in case of a claim or another hook.
     with locked():
@@ -3812,6 +3940,8 @@ def review_entries(notes, project, today, actual):
 
 def review(args):
     """Read the selected project's evidence without logging the review or creating a lock file."""
+    if args.transcript and not args.receipt:
+        die("Use --transcript with --receipt ID and the original local transcript.")
     notes = load_wiki()
     project, _ = current_project(notes, args.project)
     today = dt.date.today().isoformat()
@@ -3819,11 +3949,25 @@ def review(args):
     ignored = sum(version is None for _, version in args.tool)
     with locked(read_only=True):  # A claim or archive must not move a batch between the two directory scans.
         briefs = brief_counts(project, args.receipt)
+        if args.transcript:
+            bodies = [b for h, b in review_briefs() if (belongs(h, project) or belongs(h, ALL))
+                      and receipt_id(b) == args.receipt]
+            if len(bodies) != 1 or not args.transcript.is_file():
+                die("A replay needs one visible brief and a local transcript file.")
     if args.receipt:
         reason = briefs["reason"]
         line = f"Quote check: {briefs['grounding']}."
         if reason:
             line += f" Reason: {reason}. {SKIP_REASONS.get(reason, 'Check the hook settings.')} Do not resubmit."
+        if args.transcript:
+            result = compare_quotes(args.transcript, {}, args.receipt, bodies[0], replay=True)
+            if result is None:
+                die("No usable tool output before the receipt.")
+            briefs["replay"] = result
+            missing = result["unmatched"]
+            line += f" Replay matched {result['total'] - len(missing)} of {result['total']} quotes."
+            if missing:
+                line += " Unmatched positions: " + ", ".join(map(str, missing)) + "."
         emit(json.dumps(briefs) if args.json else line)
         return
     report = dict(project=project, as_of=today, ignored_tools=ignored, searches=search_counts(),
@@ -3901,7 +4045,7 @@ def stats(args):
     with contextlib.suppress(OSError):
         for command, date, hits, size, elapsed in usage_rows():
             usage[command].append((date, hits, size, elapsed))
-    for command in ("find", "retry", "read", "context", "prompt"):
+    for command in ("find", "retry", "read", "context", "prompt", "prompt_budget"):
         sample = usage[command]
         n = len(sample)
         if not n:
@@ -3949,6 +4093,7 @@ def main():
     sub.add_argument("--section", action="append")
     sub.add_argument("--chars", type=int, default=3600)
     sub = command("vocabulary", vocabulary, "list pending vocabulary for entries and rules or save a keeper review")
+    sub.add_argument("--coverage", action="store_true", help="count reviewed, skipped and pending items by language")
     sub.add_argument("ids", nargs="*", help="restrict the work list to these eligible IDs")
     sub.add_argument("--all-projects", action="store_true", help="include other projects during a keeper import")
     sub.add_argument("--include", nargs="+", default=[], metavar="CODE", help="extra languages for this batch only")
@@ -4025,6 +4170,7 @@ def main():
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
     sub.add_argument("--receipt", metavar="ID", type=nonempty_receipt, help="show the quote check for one visible Brief ID")
+    sub.add_argument("--transcript", type=Path, help="recheck earlier output in a local session log without editing the brief")
     sub.add_argument("--json", action="store_true")
     sub.add_argument("--tool", type=tool_argument, action="append", default=[], metavar="NAME=VERSION",
                      help="compare a known dotted version with recorded tools (repeat for other tools)")
