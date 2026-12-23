@@ -19,10 +19,10 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 
 If you already have a journal, follow [Update an existing journal](#update-an-existing-journal).
 
-For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below targets `v1.3.0`. Use it once that tag is listed. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
+For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.4.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.3.0 -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.4.0 -g -a claude-code -a codex
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
@@ -55,7 +55,17 @@ Show me the changes to existing vault and client files before applying them.
 Report the installed version, the active thresholds and the result of the check command.
 ```
 
-**Upgrading from 1.1 or 1.2** requires no note migration. Keep your domain rows and pending briefs. If you renamed the domain table heading or columns, compare them with [Domains and topics](skills/journal/SCHEMA.md#domains-and-topics) before the next import. Review the optional [hooks](#hooks) with your agent. After setup, check that the script in the vault reports `journal.py 1.3.0`. See the [changelog](CHANGELOG.md) for all changes.
+**Upgrading to 1.4.0** requires no note migration or forced import. Keep your domain rows and pending briefs. If you renamed the domain table heading or columns, compare them with [Domains and topics](skills/journal/SCHEMA.md#domains-and-topics) before the next import. Review the optional [hooks](#hooks) with your agent.
+
+After the update, check the script in the vault. Replace the example path with your own.
+
+```bash
+J="/path/to/your/journal/tools/journal.py"
+python3 "$J" --version
+python3 "$J" vocabulary --coverage
+```
+
+The first command should print `journal.py 1.4.0`. The second shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
 
 ## How it works
 

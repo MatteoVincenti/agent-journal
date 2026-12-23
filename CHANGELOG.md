@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-23
+
+Existing journals need no migration. Follow [Update it](skills/journal/SETUP.md#update-it) to preserve local thresholds and vocabulary.
+
 ### Changed
 
 - The prompt hook reuses eligible fields in an optional, owner-only vault cache. It checks project scope and source changes on every search and bounds Git lookups. A confirmed purge removes the cache.
@@ -148,7 +152,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.1.0...v1.2.0
 [1.2.0-rc.1]: https://github.com/MatteoVincenti/agent-journal/commit/4af36bb1fe919d9e655e2d7e76b48002217f93df
