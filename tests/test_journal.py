@@ -223,9 +223,15 @@ class JournalTest(unittest.TestCase):
         else:
             command = hooks[event][0]["hooks"][0]["command"]
         env = dict(PATH=os.environ["PATH"], HOME=str(self.home), TMPDIR=str(self.home), PYTHONDONTWRITEBYTECODE="1")
+        usage = self.vault / "tools/usage.tsv"
+        offset = usage.stat().st_size if usage.exists() else 0
         result = subprocess.run(shlex.split(command), input=json.dumps(payload), env=env, cwd=self.home,
                                 capture_output=True, text=True)
         self.assertEqual(0, result.returncode, result.stderr)
+        if event == "UserPromptSubmit" and usage.exists():
+            # A timeout must not pass a negative control or look like a language mismatch.
+            self.assertNotIn(b"\tprompt_budget\t", usage.read_bytes()[offset:],
+                             f"{client} exhausted the prompt search budget")
         return result.stdout
 
     def test_rule_approvals_preserve_79_of_94_and_require_the_reviewed_version(self):

@@ -340,6 +340,8 @@ python3 -m unittest discover -s tests
 
 They cover search, refused credentials, parallel writers, links, simulated hooks for the three clients, expiry, project isolation, read-only review and a deletion that is interrupted at each write and then run again.
 
+CI runs the suite on Linux and macOS with Python 3.9 and 3.15. Add `-v` to see which test is running. The tests that run the configured prompt hooks flag an interrupted search even when the expected response is empty. A separate test checks that a slow search leaves the same suggestions available on the next prompt.
+
 ## Versions
 
 Releases follow [Semantic Versioning](https://semver.org/), and [CHANGELOG.md](CHANGELOG.md) lists what changed. A new major version means that a command changed meaning or that existing notes need a migration. `python3 journal.py --version` prints the version of your copy. The guide has the steps to [update](skills/journal/SETUP.md#update-it) and to [remove](skills/journal/SETUP.md#remove-it) everything.
