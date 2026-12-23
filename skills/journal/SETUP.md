@@ -59,7 +59,7 @@ This is a supervised conversion. There is no automatic conversion for arbitrary 
 
 For both installation and updates, use `~/.agents/skills/journal` after `npx skills add`. The installer replaces the distributed files in this folder on each update. Steps 4 and 5 put the vault path back into the skill and the two procedures. Keep notes and journal settings in the vault.
 
-If you prefer Git, run `git clone --depth 1 --branch v1.3.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
+If you prefer Git, run `git clone --depth 1 --branch v1.4.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
 
 ```bash
 SRC="/absolute/path/of/the/folder/with/this/guide"
@@ -378,7 +378,7 @@ Update the keeper procedure and the vault script together. Preserve `synonyms.md
 
 No migration or forced import is required. Each regular import reviews up to 20 earlier eligible entries or Approved rules after new work. The keeper can review specific IDs between imports or work through a backlog on request with “Vocabulary only, catch up”. Confirm progress with `vocabulary --all-projects --coverage`. Keep the instructions for review and the owner's import thresholds intact.
 
-For 1.3, check that the vault's `SCHEMA.md` still has the heading `## Domains and topics` and the columns `Domain`, `Rule ID prefix`, `Scope` and `Topics` in that order. Keep the owner's rows. Show any proposed heading changes to the owner before editing. Existing entries need no migration.
+When upgrading from a version before 1.3, check that the vault's `SCHEMA.md` still has the heading `## Domains and topics` and the columns `Domain`, `Rule ID prefix`, `Scope` and `Topics` in that order. Keep the owner's rows. Show any proposed heading changes to the owner before editing. Existing entries need no migration.
 
 When upgrading from 1.1 to 1.2 or later, expect step 5 to print `EXISTS` for the agent files and for the section in each global instruction file. The profiles now allow web search and MCP tools for limited evidence checks. The global instructions are shorter. Show each difference to the owner and replace files only after approval. Offer the optional hooks described in step 5. Existing entries and briefs stay valid without migration. The fields `confirmed`, `models`, `valid_until` and `Grounding:` are optional.
 
