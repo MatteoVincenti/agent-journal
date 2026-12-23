@@ -27,8 +27,8 @@ jobs:
             os: ubuntu-24.04 # The newest image for which setup-python offers Python 3.9.
             timeout: 10
           - name: macOS
-            os: macos-26 # Exercise the prompt deadline on Apple Silicon.
-            timeout: 20 # Both Python suites run in sequence and can exceed 15 minutes together.
+            os: macos-26-intel # The hosted arm64 queue can expire before a runner is available.
+            timeout: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,5 +48,17 @@ jobs:
           python-version: |
             3.9
             3.15
-      - run: python3.9 -m unittest discover -s tests -v
-      - run: python3.15 -m unittest discover -s tests -v
+      - name: Test Python 3.9 and 3.15
+        shell: bash
+        run: |
+          # Each suite creates its own temporary home and vault. Report both outcomes.
+          set -o pipefail
+          run_journal_suite() {
+            "$1" -m unittest discover -s tests -v 2>&1 | awk -v python="$1" '{ print python, $0; fflush() }'
+          }
+          run_journal_suite python3.9 &
+          older=$!
+          status=0
+          run_journal_suite python3.15 || status=1
+          wait "$older" || status=1
+          exit "$status"

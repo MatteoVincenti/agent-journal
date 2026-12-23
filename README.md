@@ -340,7 +340,7 @@ python3 -m unittest discover -s tests
 
 They cover search, refused credentials, parallel writers, links, simulated hooks for the three clients, expiry, project isolation, read-only review and a deletion that is interrupted at each write and then run again.
 
-CI runs the suite on Linux and macOS with Python 3.9 and 3.15. Add `-v` to see which test is running. The tests that run the configured prompt hooks flag an interrupted search even when the expected response is empty. A separate test checks that a slow search leaves the same suggestions available on the next prompt.
+CI runs Python 3.9 and 3.15 in parallel on each Linux and macOS runner. Each suite uses a separate temporary vault. Add `-v` locally to see which test is running. The tests that run the configured prompt hooks flag an interrupted search even when the expected response is empty. A separate test checks that a slow search leaves the same suggestions available on the next prompt.
 
 ## Versions
 
