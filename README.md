@@ -184,6 +184,8 @@ If another recognizable term points away from a single subject, the hook looks f
 
 When ordinary matching finds nothing, the hook can recognize related spellings in one keeper review. It needs the tool, a whole topic word and two distinct words that support the task. One must match at least two reviewed expressions. For example, a question about a thermometer can use “termómetro” and “temperaturas mínimas” when the review contains “termometro”, “temperatura minima” and “temperatura massima”. A second qualifying item makes the hook stay silent. The check never adds a synonym or bypasses an entry's operation filter.
 
+When the hook recognizes a tool or a more specific subject, a phrase common across the journal cannot identify unscoped advice on its own. For comparisons that span several clauses, three distinct concepts shared by the question, the entry title and the advice can establish a match. Tool and operation checks still apply.
+
 These are local text checks. They cannot translate unfamiliar words. If the hook recognizes only the tool and a shared subject, it can miss useful advice as well as skip an unrelated suggestion. Mention the symptom or intended outcome, ask the keeper to review the language, or use `find` for broader results. The prompt filters leave manual search unchanged.
 
 ### Paraphrases and compound words
@@ -218,13 +220,21 @@ The first useful question reads the project pages, entries and guidelines. Later
 
 The hook checks the project and source files each time. A different project, a new day, an edited source or a script update requires a fresh read. Changes to `synonyms.md` apply on the next question. If the cache is unavailable the hook reads Markdown directly. A confirmed project purge clears the cache. You can delete it at any time or set `JOURNAL_PROMPT_CACHE=off` in the client's environment to disable reuse and writes.
 
-The client still allows three seconds. The hook limits each Git lookup to half a second and uses only shared knowledge if project detection times out. A busy machine or a cold read can still exceed the client limit. The `prompt` times in `stats` exclude interpreter startup. Measure the complete command when investigating a timeout.
+The client allows three seconds. The hook reserves one second for startup and delivery by stopping its search after two seconds. An interrupted search sends nothing, leaves every ID available for the next question and increments `prompt_budget` in `stats`. Each Git lookup has half a second. If project detection times out, the hook uses only shared knowledge. The timer starts inside Python. A stalled process or slow startup can still exceed the client limit. Measure the complete command when investigating a timeout.
 
 ### Hook setup and quote checks
 
 When updating an earlier test build, follow [Update it](skills/journal/SETUP.md#update-it) to remove the journal's old startup command. The updated tool silently accepts that command while older configurations still reference it.
 
 Run **one `add` per shell tool call**. Check `journal.py review --project NAME --receipt ID` before writing the next brief. The report distinguishes multiple receipts, an unavailable transcript, an incomplete log and no usable output. The reason is `unknown` when the hook left no diagnostic. A skipped comparison counts as missing. Zero matches means the hook checked actual output. Never resubmit a saved brief just to retry the check.
+
+Put an optional `Command:` line before `Evidence:`. Reserve quotes in the evidence for exact snippets of tool output, 6–200 characters each. Describe other observations in plain text. To investigate a missing or partial check, run the following command with the original local session log.
+
+```bash
+python3 "$J" review --project NAME --receipt ID --transcript /path/to/session.jsonl
+```
+
+The report shows how many quotes matched and the positions of any missing quotes, starting at 1. It considers only recognized tool output before the original receipt, ignores terminal colors and accepts equivalent Unicode composition. It leaves the brief and its original check intact.
 
 | Client | File |
 | --- | --- |
@@ -253,7 +263,9 @@ Both `find` and the hook prefer the longest known expression, including short wo
 
 #### How older knowledge gets vocabulary
 
-Each import covers new and updated entries, then the keeper reviews up to five earlier entries or Approved rules across the vault. The next import continues where it left off. This work runs during import, so the first question in a session never has to translate the journal.
+Each import covers new and updated entries, then the keeper reviews up to 20 earlier entries or Approved rules across the vault. The next import continues where it left off. This work runs during import, so the first question in a session never has to translate the journal.
+
+Run `python3 "$J" vocabulary --coverage` for current totals by language. The report separates items with expressions, deliberate skips and pending work. `remaining` counts each item missing one or more requested languages once. For a large backlog, ask the keeper for “Vocabulary only, catch up” in this project. It checks progress after each batch without importing briefs. Add `--all-projects` to the coverage command to inspect the whole vault.
 
 Run `python3 "$J" vocabulary` to see the number of eligible items still waiting in this project and the next five. Use `--all-projects` for the whole vault or `--limit 10` for a larger batch, up to 20. The count includes the items shown. To review specific items between imports, ask the keeper for “Vocabulary only” with their IDs. Use “preview only” to inspect the proposed terms without saving. Existing notes, approvals and pending briefs stay intact.
 

@@ -1,6 +1,8 @@
 """Tests for journal.py on an invented journal. Run: python3 -m unittest discover -s tests"""
+import argparse
 import datetime as dt
 import fcntl
+import io
 import json
 import os
 import re
@@ -1400,6 +1402,28 @@ class JournalTest(unittest.TestCase):
         self.assertEqual([], ids("Finch-jobs with delays"))
         self.assertEqual(["TST-2"], ids("Finch jobs with backups"))
 
+    def test_vocabulary_coverage_separates_skips_stale_reviews_and_hidden_topics(self):
+        def coverage():
+            return json.loads(self.run_tool("vocabulary", "--coverage", "--include", "ar").stdout)
+        before = coverage()
+        self.assertEqual(1, before["eligible"])
+        self.assertEqual(1, before["remaining"])
+        self.assertEqual({"en", "ar"}, set(before["languages"]))
+        item, = json.loads(self.run_tool("vocabulary").stdout)["items"]
+        row = dict(id=item["id"], revision=item["revision"],
+                   terms={"en": [["pattern"], ["anchor"]], "ar": []})
+        saved = self.run_tool("vocabulary", "--include", "ar", "--save", text=json.dumps([row]))
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        after = coverage()
+        self.assertEqual(0, after["remaining"])
+        self.assertEqual(dict(reviewed=1, skipped=0, pending=0), after["languages"]["en"])
+        self.assertEqual(dict(reviewed=0, skipped=1, pending=0), after["languages"]["ar"])
+        self.assertNotIn("pattern", json.dumps(after))
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text().replace("Prefer the anchored pattern", "Check the pattern"))
+        self.assertEqual(before, coverage())
+        self.assertNotEqual(0, self.run_tool("vocabulary", "--coverage", "--save", text="[]").returncode)
+
     def test_vocabulary_backlog_covers_visible_rules_and_entries_once_per_revision_and_language(self):
         def batch(*args):
             output = self.run_tool("vocabulary", *args, cwd=self.home / "my-app")
@@ -1737,6 +1761,36 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(["TST-1"], ids("Otter archive repair"))
         self.assertEqual(["TST-2"], ids("Otter archive backups"))
 
+    def test_common_subject_alone_cannot_resurface_through_unscoped_advice(self):
+        j = runpy.run_path(str(TOOL))
+        def item(n, title, kind):
+            return dict(id=f"TST-{n}", status="Current" if kind == "entry" else "Approved",
+                        confidence="Verified", warnings=[], kind=kind, tools=[],
+                        title=title, when="", subjects=["change proposal"], keys="change proposal",
+                        claim=title, text=title)
+        docs = [item(n, "Automate a change proposal", ("rule", "entry")[n % 2]) for n in range(12)]
+        docs.append(item(15, "Apply a label", "rule"))
+        docs[0]["tools"] = ["Orchid"]
+        docs[0]["when"] = "Orchid"
+        docs[1]["title"] = "Read the queue if the change proposal is stalled"
+        def ids(q):
+            return [d["id"] for d in j["prompt_matches"](docs, j["prompt_terms"](q, {}), {}, q)]
+        for q in ["Orchid label a change proposal", "Orchid フォント change proposal", "Orchid cambiar change proposal"]:
+            self.assertEqual([], ids(q))
+        self.assertIn("TST-1", ids("Orchid change proposal stalled queue"))
+
+    def test_distinctive_terms_across_clauses_need_confirmation_in_the_advice(self):
+        j = runpy.run_path(str(TOOL))
+        title = "Prefer flatten, reserve combine for exceptional cases, keep preserve for emergencies"
+        doc = dict(id="JRN-8", kind="entry", status="Current", confidence="Verified", warnings=[],
+                   tools=[], title=title, when="Selecting a method", subjects=["selection"],
+                   keys="selection", claim="Choose flatten over combine or preserve.", text=title)
+        def matches(q):
+            return j["prompt_matches"]([doc], j["prompt_terms"](q, {}), {}, q)
+        self.assertTrue(matches("Orchid preserve the history of the change with flatten or combine"))
+        doc["claim"] = "Choose a format."
+        self.assertFalse(matches("Orchid preserve the history of the change with flatten or combine"))
+
     def test_prompt_scoped_pair_needs_more_than_a_tool_and_a_ubiquitous_word(self):
         module = runpy.run_path(str(TOOL))
         find = module["prompt_matches"]
@@ -1984,6 +2038,25 @@ class JournalTest(unittest.TestCase):
         self.assertEqual("", submit("wombat filter"))
         self.assertIn("Incidental hit", self.run_tool("find", "wombat", "filter").stdout)
 
+    def test_slow_prompt_returns_without_consuming_session_ids_and_records_its_own_counter(self):
+        with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
+            j = runpy.run_path(str(TOOL))
+        import time
+        import signal
+        event = json.dumps(dict(prompt="wombat filter", session_id="held"))
+        output = unittest.mock.Mock()
+        before = signal.getsignal(signal.SIGALRM)
+        with unittest.mock.patch.dict(j["hook"].__globals__, PROMPT_SECONDS=0.03,
+                                      prompt_documents=lambda: time.sleep(1), unseen=output), \
+                unittest.mock.patch("sys.stdin", io.StringIO(event)):
+            start = time.monotonic()
+            j["hook"](argparse.Namespace(event="prompt", client="codex", chars=480))
+            self.assertLess(time.monotonic() - start, 0.75)
+        self.assertEqual(before, signal.getsignal(signal.SIGALRM))
+        output.assert_not_called()
+        self.assertIn("prompt_budget: 1", self.run_tool("stats").stdout)
+        self.assertIn("TST-1", self.hook("prompt", text=event).stdout)
+
     def test_prompt_snapshot_is_private_and_never_decides_scope_or_freshness(self):
         with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
             j = runpy.run_path(str(TOOL))
@@ -2132,6 +2205,8 @@ class JournalTest(unittest.TestCase):
 
     def test_brief_rejects_empty_sections_and_disguised_metadata(self):
         for body in ("What happened:   \nWhat to do next time: b\nEvidence: c",
+                     "What happened: a\nWhat to do next time:\nCommand: tool\nEvidence: value",
+                     BODY + "\nCommand: appended",
                      BODY + "\n Grounding: 1 of 1", BODY + "\rGrounding: 1 of 1", BODY + "\nEvidence: two"):
             with self.subTest(body=body):
                 self.assertEqual(2, self.run_tool("add", "--author", "Codex", "--project", "app", text=body).returncode)
@@ -2154,6 +2229,39 @@ class JournalTest(unittest.TestCase):
     def hook(self, *args, text="", **env):
         return subprocess.run([sys.executable, str(TOOL), "hook", *args], input=text, capture_output=True, text=True,
                               env={**os.environ, "JOURNAL_VAULT": str(self.vault), "TMPDIR": str(self.home), **env}, cwd=self.home)
+
+    def test_quote_replay_is_read_only_scoped_and_stops_at_the_original_receipt(self):
+        body = BODY.replace("Evidence: c", "Command: `not an output`\nEvidence: `line with café` and `never printed`")
+        added = self.run_tool("add", "--author", "Codex", "--project", "my-app", text=body)
+        receipt = added.stdout.strip().split()[-1]
+        log = self.vault / "sample.jsonl"
+        self.assertEqual(0, added.returncode, added.stderr)
+
+        def result(text, *, wrapped=False):
+            output = json.dumps([0, None, text]) if wrapped else json.dumps({"exit_code": 0, "output": text})
+            return json.dumps({"type": "response_item", "payload": {"type": "function_call_output",
+                               "output": [{"type": "input_text", "text": output}]}}) + "\n"
+
+        content = result("line with \x1b[32mcafe\u0301\x1b[0m")
+        content += json.dumps({"type": "user", "message": {"content": [{"type": "text", "text": "never printed"}]}}) + "\n"
+        content += json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use",
+                              "input": {"command": "never printed"}}]}}) + "\n"
+        log.write_text(content + result(added.stdout, wrapped=True) + result("never printed"))
+        original = self.inbox.read_bytes()
+
+        def replay(project="my-app"):
+            return self.run_tool("review", "--project", project, "--receipt", receipt, "--transcript", str(log), "--json")
+
+        checked = replay()
+        self.assertEqual(0, checked.returncode, checked.stderr)
+        report = json.loads(checked.stdout)
+        self.assertEqual("missing", report["grounding"])
+        self.assertEqual(dict(total=2, unmatched=[2]), report["replay"])
+        self.assertNotIn("never printed", checked.stdout)
+        self.assertNotEqual(0, replay("other-app").returncode)
+        log.write_text(content + result("never printed"))
+        self.assertNotEqual(0, replay().returncode)
+        self.assertEqual(original, self.inbox.read_bytes())
 
     def test_grounding_marks_evidence_the_session_never_showed(self):
         transcript = self.vault / "grounding.jsonl"
