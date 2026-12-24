@@ -406,6 +406,204 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(2, self.run_tool("review", "--tool", "missing-equals").returncode)
         self.assertEqual([], self.review("--project", "other-app", "--tool", "Codex CLI=0.180.0")["recheck"])
 
+    def test_impact_follows_exact_sources_and_per_rule_approval_without_changing_review(self):
+        guide = "Guideline — Testing"
+        path = self.vault / "wiki/guidelines" / (guide + ".md")
+        entry = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        entry.write_text(entry.read_text(encoding="utf-8").replace(
+            "type: entry", "type: entry\ntools:\n  - Widget CLI 2.0\n  - Widget CLI 2.1\nchecked: 2026-01-03"
+        ), encoding="utf-8")
+        self.assertEqual(0, self.run_tool("approvals", guide, "--start").returncode)
+        link = f"[[{entry.stem}]]"
+        extra = (f"### TST-2 A changed rule\n- Sources: {link}, [[{entry.stem}|again]]\n\n"
+                 f"### TST-3 Old (Retired)\n- Source: {link}\n\n"
+                 f"### TST-4 Obsolete name\n- Source: [[JRN-3 Old title]]\n\n"
+                 f"### TST-5 Wrong line\n- Do: See {link}\n\n")
+        path.write_text(path.read_text(encoding="utf-8").replace("## Evidence", extra + "## Evidence"), encoding="utf-8")
+        args = ("--project", "my-app", "--tool", "widget  cli=v3.0")
+        before = self.review(*args)
+        self.assertNotIn("rules", before)
+        self.assertFalse(before["suspended_rules"])
+        result = self.review("--impact", *args)
+        self.assertEqual(1, result["schema_version"])
+        self.assertEqual("eligible_shared_rules", result["scope"])
+        self.assertEqual([("TST-1", "Approved"), ("TST-2", "Draft")],
+                         [(rule["id"], rule["status"]) for rule in result["rules"]])
+        for rule in result["rules"]:
+            self.assertFalse(rule["withheld_by_expiry"])
+            source, = rule["sources"]
+            self.assertEqual(("JRN-3", "Consolidated"), (source["id"], source["status"]))
+            self.assertEqual(["version_mismatch"], source["reasons"])
+            self.assertEqual("2026-01-03", source["checked"])
+            self.assertEqual(["2.0", "2.1"], source["versions"][0]["recorded"])
+        same = self.review("--impact", "--tool", "Widget CLI=2.1", "--tool", "Unknown=nightly")
+        self.assertEqual(([], 1), (same["rules"], same["ignored_tools"]))
+        self.assertEqual(before, self.review(*args))
+        output = self.run_tool("review", "--impact", *args).stdout
+        self.assertIn("TST-1 [Approved]", output)
+        self.assertIn("TST-2 [Draft]", output)
+        self.assertIn("before approval", output)
+        self.assertNotIn("Old title", output)
+
+    def test_impact_keeps_expiry_and_compatibility_separate_on_the_same_rule(self):
+        today = dt.date.today().isoformat()
+        for title, until in (("Late", "2000-01-01"), ("Today", today), ("Undated", None)):
+            options = {"valid_until": until} if until else {}
+            self.assertEqual(0, self.create(title=title, projects=["All projects"], **options).returncode)
+        path = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        text = path.read_text(encoding="utf-8").replace(
+            "- Sources: ", "- Sources: [[JRN-4 Late]], [[JRN-5 Today]], [[JRN-6 Undated]], ")
+        path.write_text(text, encoding="utf-8")
+        source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        source.write_text(source.read_text(encoding="utf-8").replace(
+            "type: entry", "type: entry\ntools:\n  - Lens 1.0\nvalid_until: tomorrow"), encoding="utf-8")
+        args = ("--impact", "--project", "my-app", "--tool", "Lens=4.0")
+        rule, = self.review(*args)["rules"]
+        self.assertTrue(rule["withheld_by_expiry"])
+        problems = {s["id"]: s["reasons"] for s in rule["sources"]}
+        self.assertEqual({"JRN-3": ["invalid_valid_until", "missing_checked", "version_mismatch"],
+                          "JRN-4": ["expired"]}, problems)
+        output = self.run_tool("review", *args).stdout
+        self.assertIn("before reuse", output)
+        self.assertIn("2000-01-01", output)
+        self.assertNotIn("tomorrow", output)
+
+    def test_impact_skips_ineligible_rules_and_never_opens_briefs_or_usage(self):
+        path = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        ref = "[[JRN-3 Match a whole word with the wombat filter]]"
+        text = path.read_text(encoding="utf-8")
+        private = next((self.vault / "wiki/entries").glob("JRN-2 *"))
+        source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        source.write_text(source.read_text(encoding="utf-8").replace(
+            "type: entry", "type: entry\nvalid_until: 2000-01-01"), encoding="utf-8")
+        self.assertEqual(1, len(self.review("--impact", "--project", "other-app")["rules"]))
+        for bad in (f"[[{private.stem}]]", "[[JRN-7 Missing]]"):
+            path.write_text(text.replace(ref, f"{ref}, {bad}"), encoding="utf-8")
+            self.assertEqual([], self.review("--impact", "--project", "other-app")["rules"])
+        path.write_text(text, encoding="utf-8")
+        (self.vault / "tools/.journal.lock").unlink()
+        for item in (self.inbox, self.vault / "tools/usage.tsv"):
+            if item.exists():
+                item.unlink()
+            item.mkdir()  # A mistaken read as a regular file must fail.
+
+        def snapshot():
+            return {p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None) for p in self.vault.rglob("*")}
+
+        before = snapshot()
+        args = ("--impact", "--project", "my-app")
+        first = self.review(*args)
+        self.assertEqual(first, self.review(*args))
+        self.assertEqual("TST-1", first["rules"][0]["id"])
+        for value in ("other-app", "JRN-2", "walrus", "wombat", "briefs", "searches", str(self.vault)):
+            self.assertNotIn(value, json.dumps(first))
+        self.assertEqual(before, snapshot())
+
+    def test_impact_rejects_conflicting_facts_and_receipt_options(self):
+        for args in (("--receipt", "f" * 32), ("--transcript", "absent"),
+                     ("--tool", "a TOOL=1.0", "--tool", "A   Tool=2.0")):
+            result = self.run_tool("review", "--impact", *args)
+            self.assertEqual(2, result.returncode)
+            self.assertIn("--impact", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual([], self.review("--impact", "--tool", "One=1.0", "--tool", "one=v1.0")["rules"])
+
+    def test_setup_reports_a_divergent_claude_skill_without_writing_through_it(self):
+        self.follow("<<'FILL'", self.vault)
+        for kind in ("directory", "other-link", "broken-link", "correct-link"):
+            with self.subTest(kind=kind):
+                home = self.home / ("claude " + kind)
+                alias = home / ".claude/skills/journal"
+                shared = home / ".agents/skills/journal"
+                other = home / "second copy"
+                alias.parent.mkdir(parents=True)
+                if kind == "directory":
+                    alias.mkdir()
+                elif kind == "correct-link":
+                    alias.symlink_to(shared)
+                else:
+                    if kind == "other-link":
+                        other.mkdir()
+                    alias.symlink_to(other)
+                for _ in range(2):
+                    output = self.follow("put() {", self.vault, HOME=str(home))
+                    self.assertTrue((shared / "SKILL.md").is_file())
+                    if kind == "correct-link":
+                        self.assertTrue(alias.samefile(shared))
+                        self.assertIn(f"already right: {alias}", output)
+                    else:
+                        self.assertFalse((alias / "SKILL.md").exists())
+                        self.assertIn(f"CHECK Claude skill link: {alias}", output)
+                    self.assertEqual(kind != "directory", alias.is_symlink())
+
+    def test_impact_rejects_ambiguous_shared_ids_without_printing_note_contents(self):
+        path = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        text = path.read_text(encoding="utf-8")
+        source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        source.write_text(source.read_text(encoding="utf-8").replace(
+            "type: entry", "type: entry\nvalid_until: 2000-01-01"), encoding="utf-8")
+        other = source.with_name("JRN-3 Zeta Confidential duplicate.md")
+        shutil.copyfile(source, other)
+        for key in ("TST-1", "TST-2"):
+            extra = f"### {key} Unexpected\n- Source: [[{other.stem}]]\n\n"
+            path.write_text(text.replace("## Evidence", extra + "## Evidence"), encoding="utf-8")
+            result = self.run_tool("review", "--impact", "--json")
+            self.assertEqual((2, ""), (result.returncode, result.stdout))
+            self.assertIn("journal.py check", result.stderr)
+            self.assertNotIn("Confidential", result.stderr)
+        path.write_text(text, encoding="utf-8")
+        other.write_text(source.read_text(encoding="utf-8").replace("All projects", "other-app"), encoding="utf-8")
+        duplicate = self.run_tool("review", "--project", "my-app", "--impact")
+        self.assertEqual((2, ""), (duplicate.returncode, duplicate.stdout))
+        self.assertNotIn("other-app", duplicate.stderr)
+        other.unlink()
+        retired = "### TST-1 Old (Retired)\n- Do: Historical only.\n\n"
+        for ambiguous in (retired, retired.replace("TST-1", "JRN-3")):
+            path.write_text(text.replace("## Evidence", ambiguous + "## Evidence"), encoding="utf-8")
+            self.assertEqual(2, self.run_tool("review", "--impact").returncode)
+        integrity = self.run_tool("check", "--json")
+        self.assertEqual({"ambiguous-id": ["JRN-3"]}, json.loads(integrity.stdout))
+        self.assertEqual(1, integrity.returncode)
+        path.write_text(text, encoding="utf-8")
+        source.write_text(source.read_text(encoding="utf-8").replace("entry_id: JRN-3", "entry_id: JRN-88"), encoding="utf-8")
+        self.assertEqual(2, self.run_tool("review", "--impact").returncode)
+
+    def test_impact_runs_from_the_standalone_copy_and_skips_unrelated_files(self):
+        tool = self.vault / "tools/journal.py"
+        shutil.copyfile(TOOL, tool)
+        for folder in ("domains", "topics"):
+            (self.vault / "wiki" / folder / "unreadable.md").mkdir()
+        env = {**os.environ, "HOME": str(self.home)}
+        env.pop("JOURNAL_VAULT", None)
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", str(tool), "review", "--impact", "--json",
+                                 "--project", "my-app"], cwd=self.home, env=env, capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([], json.loads(result.stdout)["rules"])
+
+    def test_setup_checks_the_shared_destination_before_writing_and_verifies_new_aliases(self):
+        self.follow("<<'FILL'", self.vault)
+        home = self.home / "reversed alias"
+        shared = home / ".agents/skills/journal"
+        alias = home / ".claude/skills/journal"
+        alias.mkdir(parents=True)
+        shared.parent.mkdir(parents=True)
+        shared.symlink_to(alias)
+        env = dict(os.environ, HOME=str(home), VAULT=str(self.vault), SRC=str(SKILL))
+        result = subprocess.run(["bash", "-c", guide("put() {")], capture_output=True, text=True, env=env)
+        self.assertEqual([], list(alias.iterdir()))
+        self.assertEqual(1, result.returncode)
+        self.assertIn("CHECK shared skill directory", result.stdout)
+
+        shared.unlink()
+        alias.rmdir()
+        alias.parent.rmdir()
+        redirected = home / "separate" / "client" / "skill folder"
+        redirected.mkdir(parents=True)
+        alias.parent.symlink_to(redirected)
+        shown = self.follow("put() {", self.vault, HOME=str(home))
+        self.assertIn(f"linked: {alias}", shown)
+        self.assertTrue(alias.samefile(shared))
+
     def test_suspended_source_needs_curator_review_and_approval_of_replacement(self):
         source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
         source.write_text(source.read_text(encoding="utf-8").replace(

@@ -36,11 +36,15 @@ Run the [focused command](../../DEVELOPMENT.md#test-an-update) against an invent
 | Expected result | Test |
 | --- | --- |
 | Initial setup creates the client profiles and leaves an existing hook file for manual merging. | `test_the_guide_works_from_an_empty_folder_to_the_deletion_of_the_demo` |
+| A separate Claude skill directory, wrong link or broken link gets a warning on both runs. The shared link continues to work. | `test_setup_reports_a_divergent_claude_skill_without_writing_through_it` |
+| A redirected shared directory stops automatic copies. A new Claude link resolves to the shared directory even at a different directory depth. | `test_setup_checks_the_shared_destination_before_writing_and_verifies_new_aliases` |
 | Reading thresholds leaves the vault unchanged even when one brief makes the import due. | `test_the_guide_checks_thresholds_without_claiming_a_due_inbox` |
 | Two simulated reinstalls restore the script path in the skill and both procedures. The client instruction sections and hook counts stay stable. The inbox is byte-for-byte unchanged. | `test_reinstalling_the_skill_restores_the_vault_path_without_claiming_briefs` |
 | An update from a clone stages replacements for locally edited skill files, leaving those files and the inbox untouched. | `test_update_from_a_clone_preserves_custom_files_and_pending_briefs` |
 
 ## Manual checks
+
+Use the [diagnostic checklist](../../skills/journal/SETUP.md#diagnose-an-incomplete-update) to distinguish a supported variation from an interrupted update. Record any client stage that remains unobserved.
 
 Use an [isolated installation](../../DEVELOPMENT.md#check-the-installer-or-a-live-client) with one invented brief, a custom domain, a synonym, non-default thresholds and an unrelated client setting. Record their values and the inbox contents before starting.
 

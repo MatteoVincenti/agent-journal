@@ -48,6 +48,8 @@ Show me the changes to existing vault and client files before applying them.
 Report the installed version, the active thresholds and the result of the check command.
 ```
 
+If an update appears incomplete, use the [diagnostic checklist](skills/journal/SETUP.md#diagnose-an-incomplete-update). Check the shared files, the vault script and the selected clients separately. A configured hook still needs a client check. If Claude Code points to a different copy, confirm the destination before changing either copy.
+
 **Upgrading to 1.5.0** requires no note migration or forced import. The prompt hook can use existing reviews to recognize a task even when the words describing it are far apart. Keep your domain rows and pending briefs. If you renamed the domain table heading or columns, compare them with [Domains and topics](skills/journal/SCHEMA.md#domains-and-topics) before the next import. Review the optional [hooks](#hooks) with your agent.
 
 If you use Claude Code, verify that its link points to the shared skill directory after the update. Follow the [cleanup checks](skills/journal/SETUP.md#check-for-leftover-files) before removing old files. Check the installed skill and the script the clients run. Replace the example vault path with your own.
@@ -88,6 +90,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
 | Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) |
+| Trace a version change or expired source to shared rules | [`journal.py review --impact`](#which-rules-need-review) on the development branch |
 
 Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
 
@@ -136,12 +139,26 @@ python3 /path/to/journal/tools/journal.py review --tool "Codex CLI=0.180.0"
 | --- | --- |
 | Quote checks | Inspect the listed Brief IDs for missing hook results. Complete, partial and zero matches count literal quotes found in tool output. Briefs with nothing quoted or an invalid result have separate counts. |
 | Applied | Compare reports that advice held or failed. The journal counts a receipt once across the inbox, claimed batches and archives. Older briefs without an ID have separate totals. |
-| Entries and rules | Recheck expired advice, tools without a verification date and known version differences. The report names each affected rule and the sources the curator needs to review. |
+| Entries and rules | Recheck expired advice, tools without a verification date and known version differences. The standard report names the rules already withheld by expiry checks. |
 | Searches | See how many first searches and retries returned nothing. Counts cover the whole vault, including with `--project`. The anonymous log cannot tie a retry to a search or a project. |
 
 An entry can have an optional `valid_until` date in [its frontmatter](skills/journal/SCHEMA.md#frontmatter). For example, `valid_until: 2027-03-31` includes March 31 in local time. From April 1 the briefing skips the entry and any rule that cites it. A malformed deadline also keeps the advice out of the briefing. `find` and `read` still show a warning. Use `find --all-status` to see a consolidated source. Entries without a deadline stay valid regardless of age. Existing journals need no migration.
 
 Use `--tool` once per known tool version. The command compares dotted numbers for the same tool name without running any tool named in a note. A difference calls for a compatibility check. It leaves confidence and the briefing unchanged.
+
+### Which rules need review?
+
+The development version adds `review --impact`. Check `review --help` on your trusted copy first. The published 1.5.0 script predates this option.
+
+```bash
+python3 /path/to/journal/tools/journal.py review --project my-app --tool "Widget CLI=3.0" --impact
+```
+
+Suppose `JRN-72` records Widget CLI 2.0. If an Approved rule and a Draft both cite it, the report lists each rule with that source and both versions. Check what the tool did in the original evidence. A version recorded for a screenshot may have no bearing on the procedure. Follow up with `read RULE-ID` and `read JRN-72 --section Evidence`.
+
+An expired source can already be keeping a rule out of prompt suggestions. Recheck that evidence before reuse. A draft still needs owner approval. With no `--tool`, the report still checks deadlines and verification dates.
+
+Only active shared rules with eligible sources appear. The report does not determine whether their scope matches a particular task. Run `check` separately for broken citations. Use the ordinary `review` for uncited entries, brief receipts and search counts. The [JSON format](skills/journal/SCHEMA.md#rule-impact) describes exactly what this read-only view returns.
 
 ## Hooks
 

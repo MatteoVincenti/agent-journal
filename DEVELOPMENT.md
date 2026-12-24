@@ -55,17 +55,29 @@ To opt in on every commit, first inspect `git config --get core.hooksPath` and `
 
 ## Test an update
 
-Run the four checks for [updating a journal with a pending brief](docs/stories/update-an-existing-journal.md).
+Run the six checks for [updating a journal with a pending brief](docs/stories/update-an-existing-journal.md).
 
 ```bash
 python3 -m unittest discover -s tests -v \
   -k test_the_guide_works_from_an_empty_folder \
   -k test_the_guide_checks_thresholds \
+  -k test_setup_reports_a_divergent_claude_skill \
+  -k test_setup_checks_the_shared_destination \
   -k test_reinstalling_the_skill \
   -k test_update_from_a_clone
 ```
 
-Look for four test names and a final `OK`. The first test exercises initial setup in a separate vault. The others check the inbox before and after reading thresholds, reinstalling the skill and preparing an update from a clone. The reinstall test copies the templates twice to simulate the installer. It cannot tell which skills `npx` offers or whether a running client has loaded its hooks.
+Look for six test names and a final `OK`. The tests exercise initial setup, redirected skill paths, threshold checks, reinstallation and an update from a clone. The reinstall test copies the templates twice to simulate the installer. It cannot tell which skills `npx` offers or whether a running client has loaded its hooks.
+
+## Test evidence review
+
+Use the [impact story](docs/stories/review-evidence-impact.md) to compare the additional view with ordinary review on the same invented inputs.
+
+```bash
+python3 -m unittest discover -s tests -p test_journal.py -k test_impact -k test_review_
+```
+
+Check exact source links separately from decisions about a tool's relevance. Confirm the standard text and JSON, search eligibility and approval state still agree with the baseline.
 
 ## Check the documentation
 

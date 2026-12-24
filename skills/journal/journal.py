@@ -2006,9 +2006,10 @@ def inspect(args):
     found += [("orphan-raw", path.stem) for path in RAW.glob("*.md") if path.stem not in known]
     all_rules = [(rule, note.name) for note in notes.values() if note.kind == "guidelines" for rule, _, _ in rules(note)]
     for rule, total in collections.Counter(key for key, _ in all_rules).items():
-        if total < 2:
-            continue
-        found.append(("duplicate-rule", rule))
+        if rule in known:
+            found.append(("ambiguous-id", rule))
+        if total > 1:
+            found.append(("duplicate-rule", rule))
     for note in notes.values():
         if note.kind == "guidelines":
             if note.props.get("status") == "Per-rule":
@@ -4049,6 +4050,81 @@ def version_mismatches(tools, actual):
             for name, (label, version) in actual.items() if name in recorded and version not in recorded[name]]
 
 
+def entry_finding(note, today, actual):
+    """Use the same reasons for a standalone entry and every rule citing it."""
+    props = note.props
+    tools = as_list(props.get("tools"))
+    issue = expiry_issue(note, today)
+    reasons = [issue] if issue else []
+    if tools and not valid_date(props.get("checked")):
+        reasons.append("invalid_checked" if "checked" in props else "missing_checked")
+    mismatches = version_mismatches(tools, actual) if actual else []
+    if mismatches:
+        reasons.append("version_mismatch")
+    if not reasons:
+        return None
+    item = dict(id=short(note.name), status=props["status"], reasons=reasons)
+    if issue == "expired":
+        item["valid_until"] = props["valid_until"]
+    if mismatches:
+        item["versions"] = mismatches
+    return item
+
+
+def review_impact(notes, project, today, actual, ignored):
+    """Group exact, eligible citations by rule. A version difference alone never withholds advice."""
+    # A follow-up read resolves IDs across the whole wiki, including retired rules and uncited entries.
+    ids = collections.Counter(short(note.name) for note in notes.values() if note.kind == "entries")
+    ids.update(key for note in notes.values() if note.kind == "guidelines" for key, _, _ in rules(note))
+    findings, affected = {}, []
+    for guide in notes.values():
+        if guide.kind != "guidelines" or guide.props.get("status") not in GUIDE_STATES:
+            continue
+        for key, title, body, sources in eligible_rules(guide, notes):
+            issues = []
+            for source in sources:
+                if source.name not in findings:
+                    identity = short(source.name)
+                    if (not re.fullmatch(r"JRN-[1-9][0-9]*", identity) or not source.name.startswith(identity + " ")
+                            or source.props.get("entry_id") != identity or ids[identity] != 1):
+                        die("Invalid or ambiguous source ID in --impact. Run journal.py check.")
+                    finding = entry_finding(source, today, actual) if visible_entry(source, project) else None
+                    if finding and valid_date(source.props.get("checked")):
+                        finding["checked"] = source.props["checked"]
+                    findings[source.name] = finding
+                if findings[source.name]:
+                    issues.append(findings[source.name])
+            if issues:
+                if ids[key] != 1:
+                    die("Ambiguous rule ID in --impact. Run journal.py check.")
+                affected.append(dict(id=key, status=rule_status(guide, key, title, body), sources=issues,
+                                     withheld_by_expiry=any(expiry_issue(source, today) for source in sources)))
+    return dict(schema_version=1, scope="eligible_shared_rules", as_of=today, ignored_tools=ignored, rules=affected)
+
+
+def impact_text(report):
+    lines = [f"Shared rules to review on {report['as_of']}: {len(report['rules'])}",
+             "Only eligible citations are included. Run journal.py check for broken links.",
+             "A version difference alone leaves approvals and retrieval unchanged."]
+    if report["ignored_tools"]:
+        lines.append(f"Skipped {report['ignored_tools']} unrecognized tool versions.")
+    for rule in report["rules"]:
+        if rule["withheld_by_expiry"]:
+            action = "Withheld by expiry checks. Recheck sources before reuse."
+        elif rule["status"] == "Draft":
+            action = "Review sources before approval."
+        else:
+            action = "Check whether the advice still applies."
+        lines.append(f"{rule['id']} [{rule['status']}] {action}")
+        for source in rule["sources"]:
+            reasons = ", ".join(reason.replace("_", " ", 1) for reason in source["reasons"])
+            dates = "".join(f", {field} {source[field]}" for field in ("checked", "valid_until") if field in source)
+            lines.append(f"  {source['id']} [{source['status']}{dates}]: {reasons}")
+            for item in source.get("versions", []):
+                lines.append(f"    {item['tool']}: recorded {', '.join(item['recorded'])}, supplied {item['actual']}")
+    return "\n".join(lines)
+
+
 def review_entries(notes, project, today, actual):
     counts = dict(total=0, current=0, with_tools=0, confirmed=0, missing_checked=0)
     suspended, recheck = [], []
@@ -4076,32 +4152,32 @@ def review_entries(notes, project, today, actual):
             counts["missing_checked"] += int(unchecked)
         elif note.name not in cited:
             continue
-        issue = expiry_issue(note, today)
-        reasons = [issue] if issue else []
-        if unchecked:
-            reasons.append("invalid_checked" if "checked" in props else "missing_checked")
-        mismatches = version_mismatches(tools, actual) if actual else []
-        if mismatches:
-            reasons.append("version_mismatch")
-        if reasons:
-            item = dict(id=short(note.name), status=props["status"], reasons=reasons)
-            if issue == "expired":
-                item["valid_until"] = props["valid_until"]
-            if mismatches:
-                item["versions"] = mismatches
+        item = entry_finding(note, today, actual)
+        if item:
             recheck.append(item)
     return dict(entries=counts, recheck=recheck, suspended_rules=suspended)
 
 
 def review(args):
     """Read the selected project's evidence without logging the review or creating a lock file."""
+    today = dt.date.today().isoformat()
+    actual = {name.casefold(): (name, version) for name, version in args.tool if version}
+    ignored = sum(version is None for _, version in args.tool)
+    if args.impact:
+        if args.receipt or args.transcript:
+            die("Use --impact separately from --receipt and --transcript.")
+        if any(version and version != actual[name.casefold()][1] for name, version in args.tool):
+            die("Use one version per tool in --impact. Run separate reviews for different environments.")
+        with locked(read_only=True):
+            notes = load_wiki(("entries", "guidelines", "projects"))
+            project, _ = current_project(notes, args.project)
+            report = review_impact(notes, project, today, actual, ignored)
+        emit(json.dumps(report, ensure_ascii=False) if args.json else impact_text(report))
+        return
     if args.transcript and not args.receipt:
         die("Use --transcript with --receipt ID and the original local transcript.")
     notes = load_wiki()
     project, _ = current_project(notes, args.project)
-    today = dt.date.today().isoformat()
-    actual = {name.casefold(): (name, version) for name, version in args.tool if version}
-    ignored = sum(version is None for _, version in args.tool)
     with locked(read_only=True):  # A claim or archive must not move a batch between the two directory scans.
         briefs = brief_counts(project, args.receipt)
         if args.transcript:
@@ -4325,6 +4401,7 @@ def main():
     sub.add_argument("--chars", type=int, default=480, help="limit extra prompt context to at most 480 characters")
     command("stats", stats, "counts of notes and of tool use")
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
+    sub.add_argument("--impact", action="store_true", help="group sources needing review by eligible shared rule")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
     sub.add_argument("--receipt", metavar="ID", type=nonempty_receipt, help="show the quote check for one visible Brief ID")
     sub.add_argument("--transcript", type=Path, help="recheck earlier output in a local session log without editing the brief")
