@@ -2560,6 +2560,67 @@ class JournalTest(unittest.TestCase):
         forged = self.run_tool("add", "--author", "Claude", "--project", "my-app", text=BODY + "\nGrounding: 9 of 9 quoted items found")
         self.assertIn("Grounding line is written by the hook", forged.stderr)
 
+    def test_thresholds_persist_partial_edits_and_isolate_process_overrides(self):
+        path = self.vault / "tools/thresholds.json"
+        report = json.loads(self.run_tool("thresholds", "--json").stdout)
+        defaults = dict(briefs=40, hours=72, entries_per_domain=20)
+        self.assertEqual(defaults, report["effective"])
+        self.assertFalse(path.exists())
+        self.assertEqual(0, self.run_tool("thresholds", "--briefs", "20", "--hours", "24").returncode)
+        with unittest.mock.patch.dict(os.environ, JOURNAL_IMPORT_BRIEFS="3", JOURNAL_IMPORT_HOURS="invalid"):
+            result = self.run_tool("thresholds", "--entries-per-domain", "5", "--json")
+            report = json.loads(result.stdout)
+            self.assertEqual(dict(briefs=3, hours=24, entries_per_domain=5), report["effective"])
+            self.assertIn("JOURNAL_IMPORT_BRIEFS", report["environment"])
+            self.assertIn("JOURNAL_IMPORT_HOURS", report["environment"])
+        saved = dict(briefs=20, hours=24, entries_per_domain=5)
+        self.assertEqual(saved, report["saved"])
+        self.assertEqual(saved, json.loads(path.read_text(encoding="utf-8")))
+        before = path.stat().st_mtime_ns
+        self.assertIn("briefs=20 hours=24 entries_per_domain=5", self.run_tool("thresholds", "--hours", "24").stdout)
+        self.assertEqual(before, path.stat().st_mtime_ns)
+        self.assertEqual(defaults, json.loads(self.run_tool("thresholds", "--reset", "--json").stdout)["effective"])
+        self.assertEqual({}, json.loads(self.run_tool("thresholds", "--json").stdout)["saved"])
+
+    def test_thresholds_control_import_age_count_and_consolidation(self):
+        self.assertEqual(0, self.run_tool("thresholds", "--briefs", "2", "--hours", "24", "--entries-per-domain", "1").returncode)
+        self.assertEqual(0, self.create(title="Queue", projects=["All projects"]).returncode)
+        self.assertIn("CONSOLIDATE: Testing (1)", self.run_tool("stats").stdout)
+        def add():
+            return self.run_tool("add", "--author", "Owner", "--project", "my-app", text=BODY).stdout
+        self.assertNotIn("Import due", add())
+        self.assertIn("2 briefs or 24 h", self.run_tool("claim").stdout)
+        self.assertIn("Import due", add())
+        self.assertIn("claimed ", self.run_tool("claim").stdout)
+        old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=25)
+        self.inbox.write_text(f"## Brief {old:%Y-%m-%dT%H:%MZ} Codex my-app\n{BODY}\n", encoding="utf-8")
+        self.assertIn("Import due", self.run_tool("find", "quokka", "--project", "my-app").stdout)
+        self.assertIn("Import due", self.run_tool("context", "--project", "my-app").stdout)
+        self.assertIn("claimed ", self.run_tool("claim").stdout)
+
+    def test_thresholds_reject_invalid_settings_before_any_inbox_write(self):
+        path = self.vault / "tools/thresholds.json"
+        for args in (("--hours", "0"), ("--briefs", "-2"), ("--entries-per-domain", "3.5"), ("--reset", "--hours", "1")):
+            self.assertEqual(2, self.run_tool("thresholds", *args).returncode)
+            self.assertFalse(path.exists())
+        before = self.inbox.read_bytes()
+        for bad in ('{"briefs":false}', '{"hours":0}', '{"briefs":1,"briefs":2}', '[]', '{"secret":1}', '{'):
+            path.write_text(bad, encoding="utf-8")
+            result = self.run_tool("thresholds", "--briefs", "4")
+            self.assertEqual(2, result.returncode)
+            self.assertIn("thresholds.json", result.stderr)
+            self.assertNotIn("secret", result.stderr)
+            self.assertEqual(bad, path.read_text(encoding="utf-8"))
+        for args in (("claim", "--force"), ("add", "--author", "Owner", "--project", "my-app"), ("check",)):
+            self.assertNotEqual(0, self.run_tool(*args, text=BODY).returncode)
+        self.assertEqual(before, self.inbox.read_bytes())
+        self.assertEqual(0, self.run_tool("review", "--impact").returncode)
+        path.unlink()
+        path.symlink_to(self.inbox)
+        self.assertEqual(2, self.run_tool("thresholds", "--reset").returncode)
+        self.assertTrue(path.is_symlink())
+        self.assertEqual(before, self.inbox.read_bytes())
+
     def test_the_import_thresholds_can_be_set(self):
         self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY)
         env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "JOURNAL_IMPORT_BRIEFS": "1"}
@@ -2572,11 +2633,11 @@ class JournalTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ):
             for name in ("JOURNAL_IMPORT_BRIEFS", "JOURNAL_IMPORT_HOURS", "JOURNAL_CONSOLIDATE_ENTRIES"):
                 os.environ.pop(name, None)
-            self.assertEqual("briefs=40 hours=72 entries_per_domain=20",
-                             self.follow("runpy.run_path", self.vault).strip())
-            output = self.follow("runpy.run_path", self.vault, JOURNAL_IMPORT_BRIEFS="1",
+            self.assertIn("briefs=40 hours=72 entries_per_domain=20",
+                          self.follow("journal.py\" thresholds", self.vault))
+            output = self.follow("journal.py\" thresholds", self.vault, JOURNAL_IMPORT_BRIEFS="1",
                                  JOURNAL_IMPORT_HOURS="24", JOURNAL_CONSOLIDATE_ENTRIES="12")
-            self.assertEqual("briefs=1 hours=24 entries_per_domain=12", output.strip())
+            self.assertIn("briefs=1 hours=24 entries_per_domain=12", output)
         self.assertEqual(before, self.tree())
 
     def test_check_refuses_a_rule_that_cites_a_missing_entry(self):
@@ -3420,9 +3481,16 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(0, self.run_tool("add", "--author", "Owner", "--project", "existing", text=BODY).returncode)
         pending = self.inbox.read_bytes()
         script = self.vault / "tools/journal.py"
+        self.assertEqual(0, self.run_tool("thresholds", "--briefs", "20", "--hours", "24").returncode)
+        settings = script.with_name("thresholds.json")
+        original = settings.read_bytes()
         for _ in range(2):
             # npx replaces the distributed templates, even when the version has not changed.
             shutil.copytree(SKILL, skill, dirs_exist_ok=True)
+            shutil.copyfile(skill / "journal.py", script)
+            self.assertEqual(original, settings.read_bytes())
+            output = self.follow('journal.py" thresholds', self.vault, **env)
+            self.assertIn("briefs=20 hours=24 entries_per_domain=20", output)
             self.assertIn("{{VAULT}}", (skill / "SKILL.md").read_text(encoding="utf-8"))
             self.follow("<<'FILL'", self.vault, **env)
             self.follow("put() {", self.vault, **env)

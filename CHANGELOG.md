@@ -4,8 +4,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-24
+
+Existing journals need no note migration or forced import. Use [Update it](skills/journal/SETUP.md#update-it) to move any thresholds previously edited in the script to the vault once.
+
 ### Added
 
+- `thresholds` saves import and consolidation limits in the vault across skill and script updates. It shows saved and effective values, supports partial changes and reset, and keeps environment overrides local to the process.
 - `review --impact` shows which eligible shared rules cite evidence that needs another check. It keeps existing approvals and retrieval decisions intact. The optional JSON view has its own schema version.
 - The update guide includes a checklist for distinguishing an incomplete installation from a supported configuration or an unverified client.
 
@@ -180,7 +185,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.2.0...v1.3.0

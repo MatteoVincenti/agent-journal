@@ -44,6 +44,7 @@ Also look for a line `## Development journal` in `~/.claude/CLAUDE.md`, `~/.code
 2. **Which agents use it?** Claude Code, Codex, GitHub Copilot CLI, or another one (see "Another client").
 3. **Is there already a journal, a memory folder or a notes section in the instruction files?** If so, agree with the user on what happens to it before you continue.
 4. **Which languages do you use for questions?** English is included. For any others, agree on the short ISO 639 codes to put in the vault's `synonyms.md`. Leave the default when the user has no preference.
+5. **When should imports and consolidation run?** Offer the defaults of 40 waiting briefs or 72 hours and 20 shared entries per domain. For a new vault, save any requested changes after step 3 using [the threshold command](#check-the-active-thresholds). For an existing vault, keep saved preferences without asking again.
 
 ## Upgrade a legacy journal
 
@@ -59,7 +60,7 @@ This is a supervised conversion. There is no automatic conversion for arbitrary 
 
 For both installation and updates, use `~/.agents/skills/journal` after `npx skills add`. The installer replaces the distributed files in this folder on each update. Steps 4 and 5 put the vault path back into the skill and the two procedures. Keep notes and journal settings in the vault.
 
-If you prefer Git, run `git clone --depth 1 --branch v1.5.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
+If you prefer Git, run `git clone --depth 1 --branch v1.6.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
 
 ```bash
 SRC="/absolute/path/of/the/folder/with/this/guide"
@@ -362,30 +363,46 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 ## Check the active thresholds
 
-Run this in a shell opened by each client, with `VAULT` set to the absolute path of the existing journal as in [step 2](#step-2-get-the-files). It loads the installed script and prints the values that process sees. It leaves the inbox untouched even when an import is due. Avoid using `claim` to test settings because it can move waiting briefs.
+Use the trusted script in the vault. The command with no options is read-only, even for a due inbox. A new vault uses 40 waiting briefs or 72 hours since the oldest brief, whichever comes first. The default consolidation limit is 20 Current entries shared across projects in one domain.
+
+```bash
+python3 "${VAULT:?}/tools/journal.py" thresholds
+```
+
+To save a preference, specify only the options the owner selected. For example, `python3 "$VAULT/tools/journal.py" thresholds --briefs 20 --hours 24 --entries-per-domain 20` sets all three. Expect `Effective: briefs=20 hours=24 entries_per_domain=20` unless a process override applies. No restart is required. `thresholds --reset` clears all stored choices. Use it only on request. No threshold command claims a batch.
+
+The optional `tools/thresholds.json` belongs to the vault. Leave it in place during updates. It is a UTF-8 JSON object up to 4096 bytes with optional keys `briefs`, `hours` and `entries_per_domain`. Use each key once with an integer from 1 to 999999999. If the file is invalid, keep it and inspect the problem with the owner. Correct the data before retrying. Do not follow links or replace an unreadable file.
+
+Use `thresholds --json` to compare `saved` and `effective`. The `environment` list names any of `JOURNAL_IMPORT_BRIEFS`, `JOURNAL_IMPORT_HOURS` and `JOURNAL_CONSOLIDATE_ENTRIES` present in that process. Numeric overrides take priority, with values below one raised to one. An invalid integer falls back to the saved value or distribution default. The command never copies overrides into the file. Check the client environment if two clients disagree.
+
+### Upgrading from a script without the thresholds command
+
+Run this only for an older trusted script, before replacing it. The first line shows the current process values. The second isolates the defaults in that copy, excluding any environment overrides.
 
 ```bash
 python3 -B - "${VAULT:?}/tools/journal.py" <<'PY'
-import runpy, sys
+import os, runpy, sys
 
-j = runpy.run_path(sys.argv[1])
-print(f"briefs={j['CLAIM_COUNT']} hours={j['CLAIM_HOURS']} entries_per_domain={j['CONSOLIDATE_COUNT']}")
+for label in ("effective", "script"):
+    if label == "script":
+        for key in ("JOURNAL_IMPORT_BRIEFS", "JOURNAL_IMPORT_HOURS", "JOURNAL_CONSOLIDATE_ENTRIES"):
+            os.environ.pop(key, None)
+    j = runpy.run_path(sys.argv[1])
+    print(f"{label} briefs={j['CLAIM_COUNT']} hours={j['CLAIM_HOURS']} entries_per_domain={j['CONSOLIDATE_COUNT']}")
 PY
 ```
 
-The distributed defaults print `briefs=40 hours=72 entries_per_domain=20`. Either import limit makes the batch due. The last number controls consolidation of Current entries shared with all projects in one domain.
-
-To change the limits, set `JOURNAL_IMPORT_BRIEFS`, `JOURNAL_IMPORT_HOURS` or `JOURNAL_CONSOLIDATE_ENTRIES` to positive integers in the environment that launches the client. For example, with `JOURNAL_IMPORT_BRIEFS=20` and `JOURNAL_IMPORT_HOURS=24` and the default consolidation threshold, expect `briefs=20 hours=24 entries_per_domain=20`. Restart the client and repeat the check. If a client opened from the Dock shows different values, check which variables reach its shell.
+If a comparison with the matching tag confirms local edits to those defaults, use the new trusted script to store only the edited numbers **before** replacing the old script. For example, if the only edits set 20 briefs and 24 hours, use `JOURNAL_VAULT="$VAULT" python3 "$SRC/journal.py" thresholds --briefs 20 --hours 24`. Verify the saved values. If a preference file already exists, preserve it and resolve any disagreement with the owner. Keep client overrides separate. Unmodified older scripts require no conversion.
 
 ## Update it
 
-1. Recover `VAULT` and the selected clients from the existing global instructions. Skip step 3 and the demo in step 6. The demo would claim pending briefs. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. [Record the active thresholds](#check-the-active-thresholds) for each client.
+1. Recover `VAULT` and the selected clients from the existing global instructions. Skip step 3 and the demo in step 6. The demo would claim pending briefs. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. [Check the active thresholds](#check-the-active-thresholds) in each available client. For versions before 1.6, use the [older script check](#upgrading-from-a-script-without-the-thresholds-command) instead.
 2. Compare `$VAULT/tools/journal.py` with `skills/journal/journal.py` from the **tag matching the vault version**. A freshly downloaded skill may already be newer. Record any local edits to the script. Environment settings still apply after an update if the client keeps passing them. If you still need to run `npx`, save custom edits to the skill outside its installation folder first.
 3. Use the target release already downloaded with `npx` or Git. If you still need it, choose a [published tag](https://github.com/MatteoVincenti/agent-journal/releases) with the owner and run the README install command with that tag. Set `SRC` as in [Get the files](#step-2-get-the-files). Read the new guide and the files it lists. Compare `python3 "$SRC/journal.py" --version` with the vault version. Confirm any downgrade with the owner.
 4. [Fill in the paths](#step-4-fill-in-the-paths) even if the versions match. The installer may have restored the placeholders. Reapply any agreed skill edits to the prepared files in `$VAULT/setup`. Compare them with their destinations and show the owner the differences before replacing anything.
 5. Compare the new script with the installed copy. If they differ, use the result of the comparison in item 2. Resolve any uncertainty about local edits with the owner before replacing the script.
    - **No local edits.** Show the diff. After approval, run `cp "$SRC/journal.py" "$VAULT/tools/journal.py"`.
-   - **Local edits.** Run `cp "$SRC/journal.py" "$VAULT/setup/journal.py"` and reapply the approved edits to that copy. For example, preserve a custom default such as `setting("JOURNAL_IMPORT_HOURS", 24)` so an explicit environment value still takes precedence. Show the diff against both the new release and the installed script. Once approved, run `cp "$VAULT/setup/journal.py" "$VAULT/tools/journal.py"`.
+   - **Local edits.** Move legacy threshold edits into vault preferences as described above. Keep `tools/thresholds.json` outside the update. For any other approved edits run `cp "$SRC/journal.py" "$VAULT/setup/journal.py"` and reapply only those other edits to that copy. Show the differences against the release and the installed script. After approval install the reviewed copy. If only thresholds changed, install the unmodified release script.
 6. [Connect the selected clients](#step-5-connect-the-agents). Resolve each `EXISTS` or `MERGE` with the agreed changes. Keep the vault's domain table, notes, pending briefs and synonyms. Preserve unrelated instructions and hooks. Leave the working folder in place until verification passes.
 7. Verify that `SKILL.md` and both files in `references/` name `$VAULT/tools/journal.py`, the client profiles point to the installed procedures and any enabled hooks use the vault script. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Repeat the threshold check in each client and compare with the recorded values. Report the installed version, results and any client you could not check. Resolve unexpected differences before you [remove the working folder](#remove-the-working-folder) and any temporary clone.
 
@@ -412,7 +429,7 @@ Compare only files and clients the owner selected. Start with the first uncertai
 | Claude reports `CHECK Claude skill link`. | Confirm the intended shared directory before inspecting any other target. A matching filename is insufficient. |
 | A profile points to the right procedure but a requested hook names an old vault. | Compare the specific client, event and command. Review only the relevant differences with the owner. Confirm trust and execution separately after any approved correction. |
 | A clone installed three shared files or Copilot lacks a prompt hook. | These are supported configurations. Check only the chosen clients and events. |
-| The owner confirmed custom thresholds. | Preserve them and [check the values](#check-the-active-thresholds) separately in each selected client. |
+| Clients disagree on thresholds. | Compare [saved and effective values](#check-the-active-thresholds). Check the named environment overrides and confirm the vault path before changing anything. |
 | A hook is configured but a question produced no suggestion. | A terminal setting cannot prove what a client inherited. Check trust, invocation, delivery and the question's relevance separately. Record unobserved stages as unknown. |
 | The original tag is unavailable or settings are unreadable. | Record what differs, keep the files and request the missing evidence. Do not infer the cause or remove a file. |
 

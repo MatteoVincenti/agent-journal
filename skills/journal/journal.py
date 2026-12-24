@@ -32,7 +32,7 @@ import unicodedata
 import zipfile
 from pathlib import Path
 
-VERSION = "1.5.0"  # The release that this file belongs to: each journal keeps its own copy.
+VERSION = "1.6.0"  # The release that this file belongs to: each journal keeps its own copy.
 VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents[1]).resolve()
 WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
@@ -56,6 +56,14 @@ COMMON_RATIO = 10  # Require more than ubiquitous terms when the question has a 
 LANGUAGE_CODE = re.compile(r"[A-Za-z]{2,3}")
 ALL = "All projects"
 NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
+THRESHOLDS = VAULT / "tools" / "thresholds.json"
+LIMITS = {
+    "briefs": ("JOURNAL_IMPORT_BRIEFS", 40),
+    "hours": ("JOURNAL_IMPORT_HOURS", 72),
+    "entries_per_domain": ("JOURNAL_CONSOLIDATE_ENTRIES", 20),
+}
+
+
 def setting(name, default):
     """A whole number from 1 in the environment variable `name`, or the default."""
     try:
@@ -64,10 +72,7 @@ def setting(name, default):
         return default
 
 
-# An import is due at this many briefs or this age of the oldest one: JOURNAL_IMPORT_BRIEFS and JOURNAL_IMPORT_HOURS change them.
-CLAIM_COUNT, CLAIM_HOURS = setting("JOURNAL_IMPORT_BRIEFS", 40), setting("JOURNAL_IMPORT_HOURS", 72)
 STALE_IMPORT_HOURS = 1
-CONSOLIDATE_COUNT = setting("JOURNAL_CONSOLIDATE_ENTRIES", 20)  # entries for all projects that make a domain due for the curator
 # A header that does not follow the format still starts a brief: its groups are None and nothing is lost with its neighbour.
 AUTHOR = r"(?!All\b)[A-Z][A-Za-z0-9-]{0,29}"  # One capitalised word: the product that wrote the brief, or Owner.
 NAME_OF_MODEL = r"[A-Za-z0-9][A-Za-z0-9._:/+-]*(?: [A-Za-z0-9._:/+-]+){0,5}"  # The model as the client names it, optional.
@@ -1171,7 +1176,64 @@ def split_briefs(text):
     return text[:marks[0].start()] if marks else text, [(m, text[m.end():e]) for m, e in zip(marks, ends)]
 
 
-def inbox_state():
+def valid_threshold(value):
+    return type(value) is int and 1 <= value <= 999_999_999
+
+
+def saved_thresholds():
+    """Read one complete revision. A damaged file must never silently change when a batch is claimed."""
+    def unique_keys(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError
+        return fields
+
+    try:
+        fd = os.open(inside(THRESHOLDS), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return {}
+    try:
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ValueError
+            data = stream.read(4097)
+        if len(data) > 4096:
+            raise ValueError
+        saved = json.loads(data.decode("utf-8"), object_pairs_hook=unique_keys)
+        if not isinstance(saved, dict) or any(k not in LIMITS or not valid_threshold(v) for k, v in saved.items()):
+            raise ValueError
+        return saved
+    except (ValueError, RecursionError):
+        die("Invalid tools/thresholds.json. Check the names and positive integers in SETUP.md before retrying.")
+
+
+def active_thresholds(saved):
+    return {key: setting(name, saved.get(key, default)) for key, (name, default) in LIMITS.items()}
+
+
+def thresholds(args):
+    changes = {key: getattr(args, key) for key in LIMITS if getattr(args, key) is not None}
+    if args.reset and changes:
+        die("Use --reset on its own to clear the saved thresholds.")
+    if not all(valid_threshold(value) for value in changes.values()):
+        die("Use whole numbers from 1 to 999999999 for thresholds.")
+    with locked(read_only=not (changes or args.reset)):
+        previous = saved_thresholds()
+        saved = {} if args.reset else {**previous, **changes}
+        if saved != previous:
+            write(THRESHOLDS, json.dumps(saved, indent=2, sort_keys=True) + "\n")
+    effective = active_thresholds(saved)
+    environment = [name for name, _ in LIMITS.values() if name in os.environ]
+    if args.json:
+        print(json.dumps(dict(saved=saved, effective=effective, environment=environment)))
+        return
+    print("Saved in tools/thresholds.json:", " ".join(f"{key}={saved[key]}" for key in LIMITS if key in saved) or "none")
+    if environment:
+        print("Environment variables set:", ", ".join(environment))
+    print("Effective:", " ".join(f"{key}={value}" for key, value in effective.items()))
+
+
+def inbox_state(limits):
     now, count, ages = dt.datetime.now(dt.timezone.utc), 0, []
     for path in [INBOX / "inbox.md", *INBOX.glob("purging-*-inbox.md")]:
         with contextlib.suppress(FileNotFoundError):
@@ -1180,7 +1242,7 @@ def inbox_state():
                 with contextlib.suppress(ValueError):
                     ages.append((now - dt.datetime.strptime(match[1] or "", "%Y-%m-%dT%H:%MZ").replace(tzinfo=dt.timezone.utc)).total_seconds() / 3600)
     oldest = max(ages, default=0)
-    return count, oldest, count >= CLAIM_COUNT or oldest >= CLAIM_HOURS
+    return count, oldest, count >= limits["briefs"] or oldest >= limits["hours"]
 
 
 def belongs(match, project):
@@ -1204,7 +1266,7 @@ def find(args):
                                 title="", keys="", claim="", text=RECEIPT.sub("", body)))
     briefs = [{"brief": b["brief"], "file": b["file"], "id": b["id"], "text": cut(b["text"], 220),
                "matched_words": b["matched"], "query_words": b["words"]} for b in rank(pending, terms, args.limit, lookup)]
-    count, oldest, due = inbox_state()
+    count, oldest, due = inbox_state(active_thresholds(saved_thresholds()))
     if args.json:
         fields = ("id", "kind", "title", "status", "confidence", "date", "projects", "claim", "when")
         output = json.dumps({"project": project, "results": [{**{k: r[k] for k in fields}, "matched_words": r["matched"], "query_words": r["words"],
@@ -1360,9 +1422,10 @@ def add(args):
     receipt = os.urandom(16).hex()
     trailer = f"\nBrief ID: {receipt}\nSuggested type: {args.type}\nDate: {args.date or dt.date.today()}\n" + (f"Model: {args.model}\n" if args.model else "")
     with locked():
+        limits = active_thresholds(saved_thresholds())
         restore_briefs()
         append(INBOX / "inbox.md", f"\n{header}\n{body}{trailer}")
-        count, oldest, due = inbox_state()
+        count, oldest, due = inbox_state(limits)
     print(f"Added. {count} briefs waiting, oldest {oldest:.0f} h." + (" Import due: journal.py claim" if due else ""))
     print(f"Brief ID: {receipt}")
 
@@ -1373,6 +1436,7 @@ def claim(args):
             if not path.exists() and not decision_file(path).exists() and not archive_file(path).exists())
     claimed = []
     with locked():
+        limits = active_thresholds(saved_thresholds())
         restore_briefs()
         opened = sorted(INBOX.glob("importing-*.md"))
         for path in opened:
@@ -1385,7 +1449,7 @@ def claim(args):
                     target = next(free)
                     os.rename(inside(path), target)
                     claimed.append(target)
-        count, oldest, due = inbox_state()
+        count, oldest, due = inbox_state(limits)
         if due or (args.force and count):
             target = next(free)
             with contextlib.suppress(FileNotFoundError):
@@ -1395,7 +1459,9 @@ def claim(args):
                 head = split_briefs(load(target))[0].strip() or "# Inbox"
                 if not (INBOX / "inbox.md").exists():
                     append(INBOX / "inbox.md", head + "\n")
-    print("\n".join(f"claimed {path}" for path in claimed) or f"Nothing to claim: {count} briefs, oldest {oldest:.0f} h. An import is due at {CLAIM_COUNT} briefs or {CLAIM_HOURS} h; --force claims them now.")
+    print("\n".join(f"claimed {path}" for path in claimed) or
+          f"Nothing to claim: {count} briefs, oldest {oldest:.0f} h. An import is due at "
+          f"{limits['briefs']} briefs or {limits['hours']} h; --force claims them now.")
 
 
 def archive_file(batch):
@@ -1968,6 +2034,7 @@ def check(args):
 
 
 def inspect(args):
+    saved_thresholds()
     notes = load_wiki()
     index = load(WIKI / "index.md")
     found = []
@@ -2401,7 +2468,7 @@ def context(args):
     rules_to_show = [row[2] for row in ranked[:max(0, args.rules)]]
     entries = [f"{p.get('entry_id', '')} {cut(p.get('title', ''), 80)} [{p.get('applies_when', '')}]: {p.get('summary', '')}"
                for p in recent[:3]]
-    count, oldest, due = inbox_state()
+    count, oldest, due = inbox_state(active_thresholds(saved_thresholds()))
     if not rules_to_show and not entries and not due and not needs_review:
         record_usage("context", 0, 0, started)
         return
@@ -4253,20 +4320,22 @@ def review_text(report):
 
 
 def stats(args):
+    limits = active_thresholds(saved_thresholds())
     notes = load_wiki()
     count = {}
     for note in notes.values():
         key = f"{note.kind} {note.props.get('status', '')}".strip()
         count[key] = count.get(key, 0) + 1
     print("; ".join(f"{key}: {value}" for key, value in sorted(count.items())))
-    waiting, oldest, _ = inbox_state()
+    waiting, oldest, _ = inbox_state(limits)
     print(f"briefs waiting: {waiting}, oldest {oldest:.0f} h")
     ready = {}
     for note in notes.values():
         if note.kind == "entries" and note.props.get("status") == "Current" and ALL in as_list(note.props.get("projects")):
             domain = note.props.get("domain") or "no domain"
             ready[domain] = ready.get(domain, 0) + 1
-    due = [f"{domain} ({total})" for domain, total in sorted(ready.items()) if total >= CONSOLIDATE_COUNT and domain != "no domain"]
+    due = [f"{domain} ({total})" for domain, total in sorted(ready.items())
+           if total >= limits["entries_per_domain"] and domain != "no domain"]
     print("CONSOLIDATE: " + (", ".join(due) or "none"))
     shared = [f"{short(note.name)} ({', '.join(as_list(note.props.get('projects')))})" for note in sorted(notes.values(), key=lambda n: number(n.name))
               if note.kind == "entries" and note.props.get("status") == "Current"
@@ -4400,6 +4469,12 @@ def main():
     sub.add_argument("--rules", type=int, help=argparse.SUPPRESS)
     sub.add_argument("--chars", type=int, default=480, help="limit extra prompt context to at most 480 characters")
     command("stats", stats, "counts of notes and of tool use")
+    sub = command("thresholds", thresholds, "show active thresholds or save changes for this vault across updates")
+    sub.add_argument("--briefs", type=int, help="waiting briefs before an import is due")
+    sub.add_argument("--hours", type=int, help="age of the oldest brief in hours before an import is due")
+    sub.add_argument("--entries-per-domain", type=int, help="shared Current entries before consolidation is due")
+    sub.add_argument("--reset", action="store_true", help="clear all three saved values, leaving environment overrides in effect")
+    sub.add_argument("--json", action="store_true", help="print saved values, effective values and environment variable names")
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
     sub.add_argument("--impact", action="store_true", help="group sources needing review by eligible shared rule")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")

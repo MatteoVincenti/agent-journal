@@ -12,10 +12,10 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 
 If you already have a journal, follow [Update an existing journal](#update-an-existing-journal).
 
-For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.5.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
+For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.6.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.5.0 --skill journal -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.6.0 --skill journal -g -a claude-code -a codex
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
@@ -34,7 +34,7 @@ Finish with the report of step 7.
 
 ## Update an existing journal
 
-Check the installed version with `python3 "/path/to/your/journal/tools/journal.py" --version`. Before updating, [check your thresholds](skills/journal/SETUP.md#check-the-active-thresholds) in each client. The installer can replace the entire `~/.agents/skills/journal` folder. Move personal files and save local edits outside it before running the command.
+Check the installed version with `python3 "/path/to/your/journal/tools/journal.py" --version`. Saved [thresholds](#configure-thresholds) live in the vault and survive updates. The installer can replace the entire `~/.agents/skills/journal` folder. Move personal files and save local edits outside it before running the command.
 
 Run the [same install command](#set-it-up-with-your-agent) with the new [release tag](https://github.com/MatteoVincenti/agent-journal/releases). `npx` replaces the skill files, including `SKILL.md` and the procedures in `references/`. Your vault still runs its previous script until your agent completes [the update](skills/journal/SETUP.md#update-it). Give it this prompt.
 
@@ -42,7 +42,7 @@ Run the [same install command](#set-it-up-with-your-agent) with the new [release
 I installed the new skill with npx. Read ~/.agents/skills/journal/SETUP.md
 and the files it lists. Follow "Update it" using that folder as the source.
 Reuse my existing vault path and clients. Skip the demo.
-Preserve my thresholds, domain rows, pending briefs and client settings.
+Preserve my domain rows, pending briefs and client settings.
 Identify any local edits to the vault script before replacing it.
 Show me the changes to existing vault and client files before applying them.
 Report the installed version, the active thresholds and the result of the check command.
@@ -50,7 +50,7 @@ Report the installed version, the active thresholds and the result of the check 
 
 If an update appears incomplete, use the [diagnostic checklist](skills/journal/SETUP.md#diagnose-an-incomplete-update). Check the shared files, the vault script and the selected clients separately. A configured hook still needs a client check. If Claude Code points to a different copy, confirm the destination before changing either copy.
 
-**Upgrading to 1.5.0** requires no note migration or forced import. The prompt hook can use existing reviews to recognize a task even when the words describing it are far apart. Keep your domain rows and pending briefs. If you renamed the domain table heading or columns, compare them with [Domains and topics](skills/journal/SCHEMA.md#domains-and-topics) before the next import. Review the optional [hooks](#hooks) with your agent.
+**Upgrading to 1.6.0** requires no note migration or forced import. If you previously edited thresholds in `journal.py`, the [update procedure](skills/journal/SETUP.md#update-it) moves those choices into a separate file once. Future updates leave that file alone. Existing environment overrides still work.
 
 If you use Claude Code, verify that its link points to the shared skill directory after the update. Follow the [cleanup checks](skills/journal/SETUP.md#check-for-leftover-files) before removing old files. Check the installed skill and the script the clients run. Replace the example vault path with your own.
 
@@ -62,7 +62,7 @@ python3 "$J" check
 python3 "$J" vocabulary --coverage
 ```
 
-Both version checks should print `journal.py 1.5.0`. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
+Both version checks should print `journal.py 1.6.0`. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
 
 ## How it works
 
@@ -90,7 +90,8 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
 | Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) |
-| Trace a version change or expired source to shared rules | [`journal.py review --impact`](#which-rules-need-review) on the development branch |
+| Trace a version change or expired source to shared rules | [`journal.py review --impact`](#which-rules-need-review) |
+| Set import and consolidation thresholds for all clients using a vault | [`journal.py thresholds`](#configure-thresholds) |
 
 Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
 
@@ -98,22 +99,25 @@ Use `find --retry` only for a second, more specific search. `stats` separates re
 
 By default, an import is due when **40 briefs** are waiting or the oldest has waited **72 hours**, whichever comes first. The next `find` or `add` reports `Import due` so the agent can start the import. The journal runs no timer in the background.
 
-| Environment variable | Default | What it controls |
-| --- | ---: | --- |
-| `JOURNAL_IMPORT_BRIEFS` | 40 | Number of waiting briefs across the vault |
-| `JOURNAL_IMPORT_HOURS` | 72 | Age of the oldest waiting brief in hours |
-| `JOURNAL_CONSOLIDATE_ENTRIES` | 20 | Current entries shared with all projects in one domain before `stats` flags it for consolidation |
-
-Use positive whole numbers. For example, to import after 20 briefs or 24 hours, run these commands in a terminal and start your agent from that terminal.
+Ask your agent to “import after 20 briefs or 24 hours and review each domain after 20 shared entries”. You can also run the command yourself. Substitute the absolute path to your vault.
 
 ```bash
-export JOURNAL_IMPORT_BRIEFS=20
-export JOURNAL_IMPORT_HOURS=24
+J="/path/to/your/journal/tools/journal.py"
+python3 "$J" thresholds --briefs 20 --hours 24 --entries-per-domain 20
+python3 "$J" thresholds
 ```
 
-The two import settings leave the consolidation threshold unchanged. Contradictions and suspended rules can trigger a review below that threshold.
+The second command only reads settings. Look for `Effective: briefs=20 hours=24 entries_per_domain=20`. Choices are saved in `tools/thresholds.json` inside the vault. Each client reads them on its next command, including apps opened from the macOS Dock. There is no need to change the script, export variables or reapply the settings after an update.
 
-For future sessions, set the variables in the environment that launches each client. An app opened from the macOS Dock may miss your shell settings. [Check the active thresholds](skills/journal/SETUP.md#check-the-active-thresholds) from each client before and after an update.
+| Option | Default | What it controls | Optional environment override |
+| --- | ---: | --- | --- |
+| `--briefs` | 40 | Waiting briefs across the vault | `JOURNAL_IMPORT_BRIEFS` |
+| `--hours` | 72 | Age of the oldest waiting brief in hours | `JOURNAL_IMPORT_HOURS` |
+| `--entries-per-domain` | 20 | Current entries shared across projects in one domain before `stats` flags it for consolidation | `JOURNAL_CONSOLIDATE_ENTRIES` |
+
+Use positive whole numbers up to nine digits. `python3 "$J" thresholds --hours 48` changes only the age limit. `python3 "$J" thresholds --reset` clears all three saved choices. Neither command starts an import. Contradictions and suspended rules can still trigger review below the consolidation threshold.
+
+An environment variable takes precedence for that process only. If clients disagree, [check the saved and effective values](skills/journal/SETUP.md#check-the-active-thresholds) in each client. Remove unwanted overrides from the environment that starts the client.
 
 ## Review imports and rule changes
 
@@ -148,7 +152,7 @@ Use `--tool` once per known tool version. The command compares dotted numbers fo
 
 ### Which rules need review?
 
-The development version adds `review --impact`. Check `review --help` on your trusted copy first. The published 1.5.0 script predates this option.
+Use `review --impact` to trace each source that needs a check to the shared rules citing it. This optional report runs only when requested.
 
 ```bash
 python3 /path/to/journal/tools/journal.py review --project my-app --tool "Widget CLI=3.0" --impact
