@@ -4,7 +4,7 @@ These instructions apply to changes in this repository. For day-to-day use, foll
 
 ## Choose the task
 
-Start with the row that matches the change. Open other sections only if the change affects them.
+Start with the row that matches the change. Use the [documentation map](#documentation-map) for the relevant rules and guides. Read their prerequisites first.
 
 | Task | Read first | What to check |
 | --- | --- | --- |
@@ -16,6 +16,20 @@ Start with the row that matches the change. Open other sections only if the chan
 | Change project removal | [Project removal](skills/journal/SKILL.md#a-project-is-renamed-or-deleted) | Test the dry run, confirmation after a change and recovery after interruption in an invented vault. |
 | Edit documentation | The section being changed and the code or procedure it describes | Follow local links. Test changed commands in isolation. Several tests execute shell blocks from [SETUP.md](skills/journal/SETUP.md). |
 | Prepare a release | [Version policy](CONTRIBUTING.md#versions) | Run `test_every_file_names_the_same_release` and check the installation command against the intended tag. |
+
+## Documentation map
+
+Run `python3 scripts/docs.py --write` to refresh this table. Keep [user stories](docs/stories/) with their tasks above.
+
+<!-- BEGIN:docs-map -->
+
+| Document | Type | Read when | Read first |
+| --- | --- | --- | --- |
+| [guides/test-search.md](docs/guides/test-search.md) | guide | Changing how a question selects or ranks journal suggestions | — |
+| [obsidian-or-notion.md](docs/obsidian-or-notion.md) | reference | Choosing where to read, share or publish journal material | — |
+| [rules/documentation.md](docs/rules/documentation.md) | rule | Adding, moving or editing a document or changing the map | — |
+
+<!-- END:docs-map -->
 
 ## Keep development separate from installation
 

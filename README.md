@@ -372,7 +372,7 @@ Releases follow [Semantic Versioning](https://semver.org/), and [CHANGELOG.md](C
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for issues and pull requests and [DEVELOPMENT.md](DEVELOPMENT.md) for local checks. [AGENTS.md](AGENTS.md) points coding agents to the files and tests for each task. These guides stay in the repository. The installed skill works without a checkout.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for issues and pull requests and [DEVELOPMENT.md](DEVELOPMENT.md) for local checks. The [documentation map](AGENTS.md#documentation-map) shows when to open each guide, including [how to test search](docs/guides/test-search.md). After editing a document, [check the map and links](DEVELOPMENT.md#check-the-documentation). These guides stay in the repository. The installed skill works without a checkout.
 
 Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report a vulnerability in private, as [SECURITY.md](SECURITY.md) says.
 

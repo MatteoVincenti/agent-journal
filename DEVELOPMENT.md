@@ -26,6 +26,19 @@ python3 -m unittest discover -s tests -v \
 
 Look for four test names and a final `OK`. The first test exercises initial setup in a separate vault. The others check the inbox before and after reading thresholds, reinstalling the skill and preparing an update from a clone. The reinstall test copies the templates twice to simulate the installer. It cannot tell which skills `npx` offers or whether a running client has loaded its hooks.
 
+## Check the documentation
+
+After changing a document, follow the [documentation rule](docs/rules/documentation.md). Run the first command when the [map](AGENTS.md#documentation-map) needs updating. The second runs offline and leaves the checkout untouched.
+
+```bash
+python3 scripts/docs.py --write
+python3 scripts/docs.py --check
+```
+
+Review the change in `AGENTS.md` and commit it with the documents. CI runs `--check` once on Linux. To test the checker itself, run `python3 -m unittest discover -s tests -p test_docs.py`.
+
+The checker verifies that a story names existing tests. Run those tests to check the behaviour. For changes to retrieval, see [Test search](docs/guides/test-search.md).
+
 ## Run the full suite
 
 ```bash
