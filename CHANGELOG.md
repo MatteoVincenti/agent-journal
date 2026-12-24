@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The README now explains the journal workflow entirely in text.
+
 ## [1.5.0] - 2026-12-24
 
 Existing journals need no migration or vocabulary rebuild. Follow [Update it](skills/journal/SETUP.md#update-it) to update the vault script and keep local settings.
@@ -153,7 +157,7 @@ This test build ran on the development branch without a published tag. Version 1
 
 ### Changed
 
-- The README explains how the journal works with an animation, and the project has a logo.
+- The README adds an overview of how a brief can help a later session.
 
 ## [1.0.0] - 2026-12-18
 
