@@ -60,7 +60,7 @@ This is a supervised conversion. There is no automatic conversion for arbitrary 
 
 For both installation and updates, use `~/.agents/skills/journal` after `npx skills add`. The installer replaces the distributed files in this folder on each update. Steps 4 and 5 put the vault path back into the skill and the two procedures. Keep notes and journal settings in the vault.
 
-If you prefer Git, run `git clone --depth 1 --branch v1.6.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
+If you prefer Git, run `git clone --depth 1 --branch v1.6.1 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
 
 ```bash
 SRC="/absolute/path/of/the/folder/with/this/guide"
@@ -360,7 +360,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 - When a session ends, or the stop hook asks, the agent follows "Close a session" of the skill: at most three briefs, recorded after the owner says yes.
 - In a brief, an `Applied:` line says whether a rule or note held. The keeper confirms what holds and sends what fails to the curator.
 - When the tool prints "Import due", it runs `claim` and launches the keeper.
-- When the keeper prints `CONSOLIDATE:` with a domain, launch the curator for that domain with any contradictions and source reviews. A suspended rule needs review even below the consolidation threshold. The curator preserves approved versions before editing. Only the owner selects which new or changed rules to approve. Follow the skill's per-rule review procedure.
+- When the keeper prints `CONSOLIDATE:` with a domain, launch the curator for that domain with any contradictions and source reviews. A suspended rule needs review even below the consolidation threshold. The curator preserves approved versions before editing. Only the owner selects which new or changed rules to approve. Follow [Review a rule change](SKILL.md#review-a-rule-change) through the keeper's vocabulary check. Each successful approval prints the selected batches. A manual shell command leaves those batches for the agent to process.
 
 ## Check the active thresholds
 

@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-24
+
+### Fixed
+
+- After a successful rule approval, the journal skill sends the selected versions to the keeper for vocabulary review in the vault's languages. Interrupted reviews can resume by ID without importing briefs or repeating the approval.
+- Prompt suggestions filter out short matches that only repeat a reviewed subject and isolated fragments of a task in an unrelated request. Manual search stays available.
+
 ## [1.6.0] - 2026-12-24
 
 Existing journals need no note migration or forced import. Use [Update it](skills/journal/SETUP.md#update-it) to move any thresholds previously edited in the script to the vault once.
@@ -185,7 +192,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.3.0...v1.4.0
