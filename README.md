@@ -1,10 +1,3 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="art/logo.svg">
-    <img src="art/logo-light.svg" alt="Agent Journal" width="360">
-  </picture>
-</p>
-
 # Agent journal
 
 A shared memory for coding agents, kept in plain Markdown. Agents search it before they work and record what they learn, so that the next session does not repeat a mistake or rebuild what exists.
@@ -70,13 +63,6 @@ python3 "$J" vocabulary --coverage
 Both version checks should print `journal.py 1.5.0`. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
 
 ## How it works
-
-<p>
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="art/how-it-works.png">
-    <img src="art/how-it-works.gif" alt="A session adds a brief, the keeper files it as a note, the curator drafts a rule, you approve it, and the next session finds it." width="830">
-  </picture>
-</p>
 
 1. The agent runs `find` with the tools, the error and the subject. It gets single rules and notes, not whole files.
 2. It opens only what applies with `read`.

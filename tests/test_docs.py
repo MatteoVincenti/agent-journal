@@ -103,7 +103,7 @@ class DocsTest(unittest.TestCase):
         self.put("README.md", "[A](docs/a.md#a)\n`[missing](a.md)`\n"
                  "````md\n```\n[missing](other.md)\n```\n````\n")
         self.command("--write")
-        for text in ("[missing](docs/absent.md)", "![example](art/no.png)", '<img src="absent.svg">',
+        for text in ("[missing](docs/absent.md)", "![example](missing.png)", '<img src="absent.svg">',
                      "[missing](docs/a.md#absent)", "[outside](../absent)"):
             with self.subTest(text=text):
                 self.put("README.md", text)
