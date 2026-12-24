@@ -16,6 +16,7 @@ import fcntl
 import functools
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -2819,6 +2820,121 @@ def cue_matches(eligible, cues, prompt, visible_tools, *, pending=None):
     return matches
 
 
+def reviewed_context(pending, tokens, prompt, visible_tools, operations, direct):
+    """Check a longer question against each current review in its project.
+
+    Complete phrases have priority. For a looser match, use the item's own
+    advice, never the text of its citations or another language's task group.
+    """
+    if not pending:
+        return direct
+    question = " ".join(folded(prompt).split())
+    labels = {part for name in visible_tools if mentions_tool(question, name, compounds=visible_tools)
+              for part in prompt_tokens(name, {})}
+    words = {w for w in tokens[:64] if 3 <= len(w) <= 64 and not w.isdecimal()} - PROMPT_STOP - labels
+    if len(words) < 3:
+        return direct
+
+    # A short change at the end of a word is weak evidence. Discard
+    # ambiguous stems and require two exact words in the same comparison.
+    stems = {}
+    for word in words:
+        if len(word) >= 5:
+            for size in range(max(4, len(word) - 2), len(word) + 1):
+                if stems.setdefault(word[:size], word) != word:
+                    stems[word[:size]] = None
+    prefixes = {s[:4] for s in stems}
+
+    def hits(parts, exact):
+        found = set()
+        for word in parts:
+            if word in words:
+                found.add(word)
+                exact.add(word)
+            elif len(word) >= 5 and word[:4] in prefixes:
+                for size in range(len(word), len(word) - 3, -1):
+                    match = stems.get(word[:size])
+                    if match:
+                        found.add(match)
+                        break
+        return found
+
+    def field(text, exact):
+        text = folded(text)
+        parts = re.findall(r"[^\W_]+", text) if text.isascii() else prompt_tokens(text, {})
+        return hits(parts, exact)
+
+    def group(part, exact):
+        return [hits(form.split(), exact) for phrase in part.split(", ") for form in operation_forms(phrase)]
+
+    # Count each word only once per visible item, even if several reviews
+    # use it. A tool name and a word shared by both groups are not actions.
+    frequency = collections.Counter()
+    profiles = []
+    reviewed = set()
+    for doc, values in pending:
+        reviewed.add(doc["id"])
+        exact = set()
+        title = field(doc["title"], exact)
+        if doc["kind"] == "entry":
+            title |= field(str(doc["subjects"][0]), exact)
+        context = field(doc["claim"], exact) | field(doc["when"], exact)
+        own = title | context
+        pairs = []
+        matched = own.copy()
+        for value in values:
+            subject, sep, task = value.partition(" / ")
+            if not sep:
+                continue
+            literal = exact.copy()
+            topic = set().union(*group(subject, literal))
+            actions = group(task, literal)
+            outcome = set().union(*actions) - topic
+            matched.update(topic | outcome)
+            if len(literal) >= 2:
+                pairs.append((topic, outcome, any(len(a - topic) >= 2 for a in actions)))
+        frequency.update(matched)
+        if pairs:
+            profiles.append((doc, title, context, pairs))
+
+    # Fragments need more specific evidence than ordinary keyword hits.
+    distinctive = {w for w, count in frequency.items() if count <= max(1, len(pending) // (2 * COMMON_RATIO))}
+    original = {doc["id"] for doc in direct}
+    scores = {}
+    for doc, title, context, pairs in profiles:
+        key = doc["id"]
+        if operations and key in operations:
+            continue
+        own = title | context
+        for topic, task, paired in pairs:
+            evidence = topic | task | own
+            rare = evidence & distinctive
+            # Keep a direct hit if the task agrees, or if both the title
+            # and advice corroborate details outside the subject.
+            supported = key in original and (
+                (task and len(evidence) >= 3 and (topic or len(own) >= 2)
+                 and (task & distinctive or len(topic) >= 2 or len(task) >= 2))
+                or (len(title) >= 2 and len(context) >= 2 and len(own - topic) >= 2
+                    and len(own) >= 4 and len(rare) >= 2))
+            expanded = topic and task & distinctive and (
+                (len(evidence) >= 4 and len(rare) >= 3 and len(task | (own - topic)) >= 2)
+                or (paired and len(rare) >= 2 and len(topic) >= 2))
+            if not (supported or expanded):
+                continue
+            if key not in original and not prompt_in_scope(doc, prompt, visible_tools):
+                continue
+            score = math.fsum(math.log((len(pending) + 1) / frequency[w]) for w in evidence)
+            scores[key] = max(score, scores.get(key, 0))
+
+    retained = [d for d in direct if d["id"] not in reviewed or d["id"] in scores
+                or (operations and d["id"] in operations)]
+    if retained or not scores:
+        return retained
+    best = max(scores.values())
+    winners = [doc for doc, _, _, _ in profiles if scores.get(doc["id"]) == best]
+    return winners if len(winners) == 1 else []
+
+
 def related_match(pending, tokens, prompt, visible_tools, operations):
     """Last resort. Never override an explicit operation, a stronger match or a tie."""
     words = {cue_letters(word) for word in tokens[:64]
@@ -3186,11 +3302,14 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
         counts = collections.Counter(evidence.values())
         fallback = [doc for doc in fallback if counts[evidence[doc["id"]]] == 1]
     if not candidates and not fallback:
-        return related_match(pending, tokens, prompt, visible_tools, operations) if pending else []
+        direct = related_match(pending, tokens, prompt, visible_tools, operations) if pending else []
+        return direct or reviewed_context(pending, tokens, prompt, visible_tools, operations, [])
     with contextlib.closing(sqlite3.connect(":memory:")) as base:
         hits = rank_slots(base, candidates or fallback, slots, 2, searchable, minimum=2 if candidates else 1)
     # A weaker match should never fill the second suggestion.
-    return hits[:1] if len(hits) == 2 and hits[1]["matched"] < hits[0]["matched"] else hits
+    if len(hits) == 2 and hits[1]["matched"] < hits[0]["matched"]:
+        hits = hits[:1]
+    return reviewed_context(pending, tokens, prompt, visible_tools, operations, hits)
 
 
 def prompt_hint(doc, remaining, limit):

@@ -1339,6 +1339,76 @@ class JournalTest(unittest.TestCase):
         self.assertTrue(allows(doc, "Otter-Pro vs Otter-reports", {"otter", "otter-pro"}))
         self.assertFalse(allows(dict(doc, tools=["C"], title="Inspect C"), "C-suite"))
 
+    def test_scattered_reviewed_evidence_needs_the_requested_task(self):
+        j = runpy.run_path(str(TOOL))
+        doc = dict(id="TST-1", kind="rule", status="Approved", warnings=[], title="Reconcile Finch shipment records",
+                   when="Finch shipment records", tools=["Finch 7.3 (build Z)"], claim="Inspect each repeated charge.",
+                   subjects=[], keys="", text="")
+        revision = j["vocabulary_revision"](doc)
+        cues = {(doc["id"], revision, code): terms for code, terms in [
+            ("en", "shipping invoice, shipment records / duplicate charges, repeated fee"),
+            ("it", "fattura di spedizione / addebito duplicato, spesa ripetuta"),
+            ("es", "factura de envío / cargo duplicado, comisión repetida"),
+            ("el", "τιμολόγιο αποστολής / διπλή χρέωση"),
+            ("ar", "فاتورة الشحن / رسوم مكررة")]}
+
+        def ids(q, reviews=cues, ops=None):
+            return [d["id"] for d in j["prompt_matches"]([doc], j["prompt_terms"](q, {}), {}, q, ops, reviews)]
+
+        for q in ["In Finch the shipping invoice shows duplicate customs and handling charges",
+                  "Finch, sulla fattura di spedizione vedo un addebito che sembra proprio duplicato",
+                  "En Finch la factura de envío tiene un cargo que parece estar duplicado",
+                  "Finch τιμολόγιο αποστολής με διπλή αυτή τη φορά χρέωση",
+                  "في Finch تظهر في فاتورة الشحن رسوم أعتقد أنها ربما مكررة"]:
+            self.assertEqual(["TST-1"], ids(q), q)
+            self.assertEqual([], ids(q.replace("Finch", "Raven")), q)
+        for q in ["How do I print the shipment records in Finch?",
+                  "How do I change the paper size for Finch shipment records?",
+                  "Finch shipping invoice with different charges",
+                  "In Finch how do I duplicate the invoice template?"]:
+            self.assertEqual([], ids(q), q)
+        self.assertEqual([], ids("Finch fattura di spedizione con addebito che sembra proprio duplicato",
+                                 ops={"TST-1": "replace"}))
+        stale = {(key, "0" * 16, lang): value for (key, _, lang), value in cues.items()}
+        self.assertEqual([], ids("Finch fattura di spedizione con addebito che sembra proprio duplicato", stale))
+
+    def test_scattered_clues_cannot_bridge_languages_citations_or_hidden_items(self):
+        j = runpy.run_path(str(TOOL))
+        doc = dict(id="TST-1", status="Approved", warnings=[], kind="rule", tools=["Finch 1"],
+                   title="Inspect Finch events", when="Finch", claim="Read the report.",
+                   subjects=[], keys="", text="")
+        question = "In Finch ist die Rechnung für die Fracht doppelt in meiner letzten Abrechnung verbucht"
+        def ids(docs, values):
+            cues = {(d["id"], j["vocabulary_revision"](d), lang): terms
+                    for d in docs for lang, terms in values.items()}
+            terms = j["prompt_terms"](question, {})
+            return [d["id"] for d in j["prompt_matches"](docs, terms, {}, question, cues=cues)]
+        full = {"de": "rechnung, fracht / doppelt verbucht"}
+        self.assertEqual(["TST-1"], ids([doc], full))
+        self.assertEqual([], ids([doc, dict(doc, id="TST-2")], full))
+        self.assertEqual(["TST-1"], ids([doc, dict(doc, id="TST-2", warnings=["expired"])], full))
+        self.assertEqual([], ids([doc], {"de": "rechnung, fracht / unleserliche adresse",
+                                         "deu": "zahlung / doppelt verbucht"}))
+        cited = dict(doc, sources=[("Finch Fracht Rechnung doppelt", "doppelt verbucht")])
+        self.assertEqual([], ids([cited], {"de": "rechnung, fracht / unleserliche adresse"}))
+
+    def test_long_prompt_does_not_turn_a_reviewed_object_into_an_action(self):
+        j = runpy.run_path(str(TOOL))
+        doc = dict(id="JRN-1", status="Current", confidence="Verified", warnings=[], kind="entry",
+                   title="Finch delivery labels", when="Print labels in Finch.", tools=["Finch 5"],
+                   subjects=["delivery labels, label printer"], claim="Calibrate the printer.",
+                   keys="delivery labels", text="Calibrate the label printer.")
+        key = doc["id"], j["vocabulary_revision"](doc), "en"
+        def ids(q, values):
+            terms = j["prompt_terms"](q, {})
+            return [d["id"] for d in j["prompt_matches"]([doc], terms, {}, q, cues=values)]
+        question = "Can Finch delivery labels display the price in another currency?"
+        self.assertEqual(["JRN-1"], ids(question, {}))
+        self.assertEqual(["JRN-1"], ids(question, {key: "-"}))
+        cues = {key: "delivery labels / faded print, unreadable barcode"}
+        self.assertEqual([], ids(question, cues))
+        self.assertEqual(["JRN-1"], ids("The barcode is unreadable on Finch delivery labels", cues))
+
     def test_cue_paraphrases_require_complete_independent_evidence(self):
         query_type = runpy.run_path(str(TOOL))["CueQuery"]
         for value, query in [
