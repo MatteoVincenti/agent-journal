@@ -348,7 +348,9 @@ The JSON object uses `schema_version: 1`. Its `scope` is `eligible_shared_rules`
 | `checked`, `valid_until` | The verified date when valid and the deadline when expired. Invalid date text stays out of the report. |
 | `versions[]` | For each mismatch, `tool`, `actual` (the supplied version) and `recorded` (comparable versions on this source). A single equal recorded version avoids a mismatch for that tool. |
 
-Only the existing expiry checks restrict automatic use. A version recorded in a test environment may be irrelevant to the recommendation. Inspect the rule and its source before acting. Ambiguous rule IDs or mismatched source identities stop the report. Run `check` before following an ambiguous reference. Its `ambiguous-id` finding identifies a rule sharing an ID with an entry, including a retired rule. Resolve the collision with the owner before retrying.
+Only the existing expiry checks restrict automatic use. A version recorded in a test environment may be irrelevant to the recommendation. Inspect the rule and its source before acting.
+
+The report stops if a source of an eligible rule has an invalid or ambiguous ID, or if a rule it would display has an ambiguous ID. Run `check` to find collisions across the wiki, including rules with no findings. Its `ambiguous-id` finding identifies a rule sharing an ID with an entry, including a retired rule. Resolve the collision with the owner before retrying.
 
 The tool reads entry, guideline and project pages across the vault to resolve links and visibility. `--project` selects the review context. All eligible rule sources must be shared, so the same rule may appear in several projects. Read the actual scope before deciding relevance. The command skips briefs, usage logs and transcripts. It acquires a shared lock if one already exists. Run it on a stable vault and repeat after any concurrent edit. It saves no report and changes no approval, note, search result or counter.
 
