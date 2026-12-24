@@ -32,7 +32,7 @@ import unicodedata
 import zipfile
 from pathlib import Path
 
-VERSION = "1.6.0"  # The release that this file belongs to: each journal keeps its own copy.
+VERSION = "1.6.1"  # The release that this file belongs to: each journal keeps its own copy.
 VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents[1]).resolve()
 WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
@@ -531,9 +531,14 @@ def approvals(args):
             for key in args.approve:
                 if key not in pending or key not in eligible:
                     die(f"Refused: {key} is not pending with valid sources.")
-            saved.update((key, pending[key]) for key in args.approve)
+            selected = list(dict.fromkeys(args.approve))
+            saved.update((key, pending[key]) for key in selected)
             write(guide.path, with_versions(guide.text, saved))
-            print("Approved: " + ", ".join(args.approve))
+            print("Approved: " + ", ".join(selected))
+            # Only a committed approval can start a keeper review. The vocabulary
+            # command rechecks eligibility and skips languages already reviewed.
+            for start in range(0, len(selected), MAX_BATCH):
+                print("Vocabulary only: " + " ".join(selected[start:start + MAX_BATCH]))
             return
         changed = len(saved.keys() & pending.keys())
         print(f"{len(current) - len(pending)} approved, {changed} changed, {len(pending) - changed} new.")
@@ -2693,6 +2698,16 @@ def matches_operation(value, prompt, terms, known, partial=None):
                                for i, word in enumerate(tokens) for other in tokens[i + 1:i + 4])
 
 
+def word_neighbors(words):
+    """Index adjacent words once, including repeated occurrences in either order."""
+    neighbors = collections.defaultdict(set)
+    for left, right in zip(words, words[1:]):
+        if left != right:
+            neighbors[left].add(right)
+            neighbors[right].add(left)
+    return neighbors
+
+
 class CueQuery:
     """Index word boundaries once, keeping offsets for independent topic and task evidence."""
 
@@ -2700,6 +2715,7 @@ class CueQuery:
 
     def __init__(self, prompt):
         self.words = [folded(t) for t in prompt_tokens(prompt, {})]
+        self.neighbors = word_neighbors(self.words)
         self.text = " ".join(self.words)
         self.starts = []
         self.positions = collections.defaultdict(list)
@@ -2761,13 +2777,21 @@ class CueQuery:
             counts.update(parts)
         return hits, counts
 
-    def corroborated(self, exact, parts, supporting):
+    def corroborated(self, exact, parts, supporting, *, task_fragment=False):
         # A recurring word on the other side needs a third, distinct clue.
         # Discount every word of the exact expression, even if repeated.
         for start, end in exact:
             remaining = supporting.difference(self.text[start:end].split())
-            if len(remaining) >= 2 and any(parts[word] >= 2 for word in remaining):
-                return True
+            if len(remaining) < 2 or not any(parts[word] >= 2 for word in remaining):
+                continue
+            # Repetition across expressions cannot turn a detached word into
+            # a symptom. A lone task fragment needs an adjacent extra clue.
+            clues = parts.keys() & remaining
+            if task_fragment and len(clues) == 1:
+                word, = clues
+                if self.neighbors[word].isdisjoint(remaining):
+                    continue
+            return True
         return False
 
     def match(self, value):
@@ -2791,7 +2815,7 @@ class CueQuery:
         # task clue, even if it occurs in several longer task expressions.
         supporting = topic.keys() | task.keys()
         distinct_task = collections.Counter({w: n for w, n in task.items() if w not in topic})
-        if (self.corroborated(first[self.EXACT], distinct_task, supporting)
+        if (self.corroborated(first[self.EXACT], distinct_task, supporting, task_fragment=True)
                 or self.corroborated(second[self.EXACT], topic, supporting)):
             return self.PARTIAL
         return 0
@@ -2937,9 +2961,31 @@ def reviewed_context(pending, tokens, prompt, visible_tools, operations, direct)
     question = " ".join(folded(prompt).split())
     labels = {part for name in visible_tools if mentions_tool(question, name, compounds=visible_tools)
               for part in prompt_tokens(name, {})}
-    words = {w for w in tokens[:64] if 3 <= len(w) <= 64 and not w.isdecimal()} - PROMPT_STOP - labels
+    content = [word for word in tokens[:64] if word not in labels]
+    words = {w for w in content if 3 <= len(w) <= 64 and not w.isdecimal()} - PROMPT_STOP
     if len(words) < 3:
-        return direct
+        if not direct:
+            return direct
+        # A short title hit can consist entirely of the reviewed subject.
+        # Preserve numeric identifiers, explicit operations and other hits.
+        def significant(parts):
+            return {w for w in parts if len(w) >= 3 or not w.isalpha()} - PROMPT_STOP
+
+        remaining = significant(content)
+        reviews = {doc["id"]: values for doc, values in pending}
+
+        def subject_only(key):
+            if not remaining or (operations and key in operations):
+                return False
+            return any(remaining == significant(form.split())
+                       for value in reviews.get(key, ()) for term in value.partition(" / ")[0].split(", ")
+                       for form in operation_forms(term))
+        return [doc for doc in direct if not subject_only(doc["id"])]
+    neighbors = word_neighbors(content)
+    for left, gap, right in zip(content, content[1:], content[2:]):
+        if gap in PROMPT_STOP:
+            neighbors[left].add(right)
+            neighbors[right].add(left)
 
     # A short change at the end of a word is weak evidence. Discard
     # ambiguous stems and require two exact words in the same comparison.
@@ -2996,6 +3042,13 @@ def reviewed_context(pending, tokens, prompt, visible_tools, operations, direct)
             topic = set().union(*group(subject, literal))
             actions = group(task, literal)
             outcome = set().union(*actions) - topic
+            # A title hit must not rescue a detached fragment rejected by the
+            # phrase search. Keep complete tasks and the advice's own words.
+            if len(outcome) == 1 and not outcome & own:
+                word, = outcome
+                if (neighbors[word].isdisjoint(topic)
+                        and not any(word in operation_forms(term) for term in task.split(", "))):
+                    outcome.clear()
             matched.update(topic | outcome)
             if len(literal) >= 2:
                 pairs.append((topic, outcome, any(len(a - topic) >= 2 for a in actions)))
@@ -4453,7 +4506,8 @@ def main():
     sub.add_argument("guide", help="guideline file name without .md")
     mode = sub.add_mutually_exclusive_group()
     mode.add_argument("--start", action="store_true", help="preserve the current approval status before editing a legacy page")
-    mode.add_argument("--approve", nargs="+", metavar="ID", help="accept only the selected rules after owner review")
+    mode.add_argument("--approve", nargs="+", metavar="ID",
+                      help="accept owner-selected rules and print their vocabulary batches for the keeper")
     sub.add_argument("--confirm", metavar="CODE", help="code from the reviewed diff")
     sub = command("consolidate", consolidate, "mark entries as absorbed by a guideline that cites them")
     sub.add_argument("ids", nargs="+")

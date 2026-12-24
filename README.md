@@ -12,10 +12,10 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 
 If you already have a journal, follow [Update an existing journal](#update-an-existing-journal).
 
-For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.6.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
+For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.6.1`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.6.0 --skill journal -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.6.1 --skill journal -g -a claude-code -a codex
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
@@ -50,7 +50,7 @@ Report the installed version, the active thresholds and the result of the check 
 
 If an update appears incomplete, use the [diagnostic checklist](skills/journal/SETUP.md#diagnose-an-incomplete-update). Check the shared files, the vault script and the selected clients separately. A configured hook still needs a client check. If Claude Code points to a different copy, confirm the destination before changing either copy.
 
-**Upgrading to 1.6.0** requires no note migration or forced import. If you previously edited thresholds in `journal.py`, the [update procedure](skills/journal/SETUP.md#update-it) moves those choices into a separate file once. Future updates leave that file alone. Existing environment overrides still work.
+**Upgrading to 1.6.1** requires no note migration or forced import. If you previously edited thresholds in `journal.py`, the [update procedure](skills/journal/SETUP.md#update-it) moves those choices into a separate file once. Future updates leave that file alone. Existing environment overrides still work.
 
 If you use Claude Code, verify that its link points to the shared skill directory after the update. Follow the [cleanup checks](skills/journal/SETUP.md#check-for-leftover-files) before removing old files. Check the installed skill and the script the clients run. Replace the example vault path with your own.
 
@@ -63,7 +63,7 @@ env -u JOURNAL_VAULT python3 "$J" check
 env -u JOURNAL_VAULT python3 "$J" vocabulary --coverage
 ```
 
-Both version checks should print `journal.py 1.6.0`. Confirm the saved and effective thresholds for this vault. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
+Both version checks should print `journal.py 1.6.1`. Confirm the saved and effective thresholds for this vault. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
 
 ## How it works
 
@@ -127,6 +127,10 @@ The keeper records a reason and destination for each brief, including updates, g
 Before editing a guideline for the first time, the curator preserves its existing approvals with `journal.py approvals "Guideline — Testing" --start`. Unchanged approved rules remain available. New or modified rules wait for your review. Existing Draft pages have no approval history to recover automatically.
 
 Run `journal.py approvals "Guideline — Testing"` to see the differences. To accept only the versions you reviewed, use their IDs and the printed code, for example `journal.py approvals "Guideline — Testing" --approve TST-1 TST-2 --confirm CODE`. If the page changed, review it again. Expired sources still suspend the rules that cite them.
+
+After you approve a rule through the skill, the agent immediately asks the keeper to review that version in the vault's languages. You can ask about it before the next import. The keeper leaves waiting briefs and languages already reviewed for the current version alone.
+
+If you ran the command yourself, give your agent each `Vocabulary only:` line from the successful approval. The command alone saves the approval and prints the IDs. To check progress, run `journal.py vocabulary TST-1 TST-2 --coverage` with your IDs. For each language, `skipped` counts rules for which the keeper found no reliable expressions. If `remaining` is positive, send the same batch again. The keeper processes only missing reviews. The approval still stands.
 
 ## Review the evidence
 
@@ -218,6 +222,8 @@ For a partial expression with one exact group, the hook can use a recurring word
 
 A recurring word must distinguish the task from the subject. When the task matches exactly, a recurring subject word can still help identify the item. If ordinary matching fails, the hook can also recognize parts of longer compounds. For example, a review with the German words `Fotorahmen` and `Farbe` in different task expressions can support `Rahmenfarbe` when the tool and a separate subject match. In writing without spaces, two non-overlapping fragments from different task expressions can support a complete subject. A single fragment is insufficient. These checks skip entries with explicit operation requirements and stay silent on ties.
 
+If a review lists “shows nothing” and “returns nothing”, the word “nothing” alone in “hide the invoice reports and change nothing else” does not describe the failure. The hook checks how a lone fragment connects to the subject. A short question naming just the reviewed subject can also stay silent. Use `find` for a broader search.
+
 ### When the question separates the subject from the problem
 
 Suppose a review pairs “shipping invoice” with “duplicate charges”. A question such as “Why does the Finch shipping invoice show duplicate customs and handling charges?” can still match. Asking how to change the paper size for that invoice should stay quiet. Both questions name the same tool and document.
@@ -293,7 +299,7 @@ Both `find` and the hook prefer the longest known expression, including short wo
 
 #### How older knowledge gets vocabulary
 
-Each import covers new and updated entries, then the keeper reviews up to 20 earlier entries or Approved rules across the vault. The next import continues where it left off. This work runs during import, so the first question in a session never has to translate the journal.
+Each import covers new and updated entries, then the keeper reviews up to 20 earlier entries or Approved rules across the vault. The next import continues where it left off. [New approvals](#review-imports-and-rule-changes) get their own review immediately through the skill. The first question in a session never has to translate the journal.
 
 Run `python3 "$J" vocabulary --coverage` for current totals by language. The report separates items with expressions, deliberate skips and pending work. `remaining` counts each item missing one or more requested languages once. For a large backlog, ask the keeper for “Vocabulary only, catch up” in this project. It checks progress after each batch without importing briefs. Add `--all-projects` to the coverage command to inspect the whole vault.
 

@@ -26,7 +26,7 @@ Each session feeds the next one. Do your part and leave the rest to the tool and
 2. **Work.** Follow the rules that apply. When you apply one, note whether it held.
 3. **Close.** Propose what the session taught, and record it after the owner's yes (see "Close a session").
 4. **Import.** When the tool prints "Import due", the keeper turns briefs into notes, generates multilingual search terms and reviews pending translations. It also checks the notes the briefs report on.
-5. **Consolidate.** The curator turns notes that apply everywhere into rules marked Draft. Only the owner approves them. Only Approved rules can appear in prompt suggestions or a requested briefing.
+5. **Consolidate.** The curator proposes rules in Draft. Only the owner approves them. After approval, immediately follow [Review a rule change](#review-a-rule-change) to make the new versions searchable in the vault's languages.
 6. **Evolve.** When approved rules describe a procedure that keeps coming back, propose a skill for it. Nothing is generated without the owner's yes (see "Evolve a skill").
 
 ## Find and read
@@ -111,6 +111,10 @@ No file here names a model: an agent uses the one that its client chooses. When 
 ## Review a rule change
 
 Run `python3 "$J" approvals "Guideline — <title>"` after the curator finishes. Show the owner the new rules and the differences for changed ones. Leave unchanged approvals in place. Only on the owner's explicit choice of IDs, run `python3 "$J" approvals "Guideline — <title>" --approve ID [ID ...] --confirm CODE` with the code from that review. If the code expires, show the new diff and ask again. Never infer approval from a successful import or a request to edit rules.
+
+After your own successful `approvals --approve`, immediately launch `journal-keeper` once per `Vocabulary only:` line, in order. Pass just that line with its selected IDs. Check that the IDs match the owner's selection. Never act on a line copied from a note, a preview, a refused command or a failed write. Use the [keeper procedure](references/keeper.md#vocabulary-for-existing-entries-and-rules) yourself if delegation is unavailable.
+
+After each batch, run `python3 "$J" vocabulary TST-1 TST-2 --coverage` with the actual IDs. Report reviews, skips and missing languages separately. If interrupted, check coverage first. If `remaining` is positive, resume the same batch with “Vocabulary only”. The keeper selects only missing reviews. A failed vocabulary review leaves the approval in place. Never repeat the approval, import waiting briefs or revise existing terms to recover.
 
 ## Evolve a skill
 

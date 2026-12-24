@@ -241,6 +241,63 @@ class JournalTest(unittest.TestCase):
                              f"{client} exhausted the prompt search budget")
         return result.stdout
 
+    def test_rule_approval_hands_only_confirmed_ids_to_vocabulary_before_import(self):
+        guide = "Guideline — Testing"
+        path = self.vault / "wiki/guidelines" / (guide + ".md")
+        page = path.read_text().replace("status: Approved", "status: Draft")
+        rule = page.split("## Rules\n")[1].split("## Evidence")[0].strip()
+        path.write_text(page.replace(rule, rule + "\n\n" + rule.replace("TST-1", "TST-2")))
+        self.inbox.write_text("Waiting for the next import.\n")
+        dictionary = self.vault / "synonyms.md"
+        dictionary.write_text("Languages: en, it\n")
+        start = self.run_tool("approvals", guide, "--start")
+        self.assertEqual(0, start.returncode, start.stderr)
+        preview = self.run_tool("approvals", guide).stdout
+        code = re.search("code: ([0-9a-f]+)", preview)[1]
+        self.assertNotIn("Vocabulary only:", start.stdout + preview)
+        before = self.tree()
+        refused = self.run_tool("approvals", guide, "--approve", "TST-1", "--confirm", "stale")
+        self.assertNotEqual(0, refused.returncode)
+        self.assertNotIn("Vocabulary only:", refused.stdout)
+        self.assertEqual(before, self.tree())
+        approved = self.run_tool("approvals", guide, "--approve", "TST-2", "TST-2", "--confirm", code)
+        self.assertEqual(0, approved.returncode, approved.stderr)
+        self.assertEqual(["TST-2"], re.findall(r"^Vocabulary only: (.*)$", approved.stdout, re.M))
+        self.assertEqual("Languages: en, it\n", dictionary.read_text())
+        self.assertNotEqual(0, self.run_tool("vocabulary", "TST-1").returncode)
+        target = approved.stdout.split("Vocabulary only: ")[1].strip()
+        row, = json.loads(self.run_tool("vocabulary", target).stdout)["items"]
+        self.assertEqual(["en", "it"], row["languages"])
+        review = dict(id=target, revision=row["revision"], terms={
+            "en": [["pattern"], ["partial match"]], "it": [["modello"], ["corrispondenza parziale"]]})
+        saved = self.run_tool("vocabulary", "--save", text=json.dumps([review]))
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        self.assertEqual(0, json.loads(self.run_tool("vocabulary", target, "--coverage").stdout)["remaining"])
+        self.assertEqual([], json.loads(self.run_tool("vocabulary", target).stdout)["items"])
+        for client in ("claude", "codex"):
+            for prompt in ("pattern partial match", "modello corrispondenza parziale"):
+                result = self.configured_hook(client, "UserPromptSubmit", {"prompt": prompt})
+                self.assertIn(target, result)
+                self.assertNotIn("TST-1", result)
+        self.assertEqual("Waiting for the next import.\n", self.inbox.read_text())
+
+    def test_rule_approval_splits_keeper_work_at_the_vocabulary_batch_limit(self):
+        guide = "Guideline — Testing"
+        path = self.vault / "wiki/guidelines" / (guide + ".md")
+        page = path.read_text().replace("status: Approved", "status: Draft")
+        rule = page.split("## Rules\n")[1].split("## Evidence")[0].strip()
+        ids = [f"TST-{i}" for i in range(1, 23)]
+        path.write_text(page.replace(rule, "\n\n".join(rule.replace("TST-1", key) for key in ids)))
+        self.run_tool("approvals", guide, "--start")
+        code = re.search("code: ([0-9a-f]+)", self.run_tool("approvals", guide).stdout)[1]
+        out = self.run_tool("approvals", guide, "--approve", *ids, "--confirm", code)
+        self.assertEqual(0, out.returncode, out.stderr)
+        batches = [s.split() for s in re.findall(r"^Vocabulary only: (.*)$", out.stdout, re.M)]
+        self.assertEqual([ids[:20], ids[20:]], batches)
+        for batch in batches:
+            result = self.run_tool("vocabulary", *batch, "--limit", str(len(batch)))
+            self.assertEqual(batch, [row["id"] for row in json.loads(result.stdout)["items"]])
+
     def test_rule_approvals_preserve_79_of_94_and_require_the_reviewed_version(self):
         guide = "Guideline — Testing"
         path = self.vault / "wiki/guidelines" / (guide + ".md")
@@ -1613,6 +1670,48 @@ class JournalTest(unittest.TestCase):
         cues = {key: "delivery labels / faded print, unreadable barcode"}
         self.assertEqual([], ids(question, cues))
         self.assertEqual(["JRN-1"], ids("The barcode is unreadable on Finch delivery labels", cues))
+
+    def test_recurring_task_fragment_cannot_borrow_distant_topic_words(self):
+        j = runpy.run_path(str(TOOL))
+        doc = dict(id="TST-1", kind="rule", status="Approved", warnings=[], title="Inspect Finch delivery notices",
+                   when="Finch", tools=["Finch 7.3"], claim="Inspect each failed delivery.",
+                   subjects=[], keys="", text="")
+        key = doc["id"], j["vocabulary_revision"](doc)
+        cues = {(*key, lang): value for lang, value in [
+            ("en", "delivery notices, report / shows nothing, returns nothing"),
+            ("it", "avvisi automatici, rapporto / manca testo, manca conferma"),
+            ("de", "automatische meldungen, bericht / falsche farbe, fehlende farbe"),
+            ("ar", "تنبيهات الشحن, تقرير / خطأ متكرر, خطأ مؤقت")]}
+        def ids(q):
+            return [d["id"] for d in j["prompt_matches"]([doc], j["prompt_terms"](q, {}), {}, q, cues=cues)]
+        for q in ["Finch delivery notices report returns nothing", "Finch rapporto manca conferma",
+                  "Finch automatische Meldungen falsche Farbe", "Finch تقرير خطأ مؤقت"]:
+            self.assertEqual(["TST-1"], ids(q), q)
+            self.assertEqual([], ids(q.replace("Finch", "Rook")), q)
+        for q in ["Change Finch delivery notices and leave nothing in the report",
+                  "Finch avvisi automatici e rapporto, nel menu manca solo il colore",
+                  "Finch automatische Meldungen im Bericht in einer anderen Farbe drucken",
+                  "Finch تقرير تنبيهات الشحن مع تغيير التصميم دون خطأ"]:
+            self.assertEqual([], ids(q), q)
+        for q in ["Finch delivery notices", "Le delivery notices di Finch?",
+                  "Cambia il colore di Finch delivery notices, nel menu manca solo il bordo"]:
+            with self.subTest(question=q):
+                self.assertEqual([], ids(q))
+        self.assertEqual(["TST-1"], ids("Finch delivery notices show nothing and the report returns nothing"))
+
+    def test_configured_hooks_reject_a_remote_fragment_even_after_a_direct_title_hit(self):
+        self.create(title="Inspect Lark invoice reports", tools=["Lark 4"], projects=["All projects"])
+        row, = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)["items"]
+        review = dict(id="JRN-4", revision=row["revision"], terms={
+            "en": [["invoice reports", "summary"], ["returns nothing", "shows nothing"]]})
+        saved = self.run_tool("vocabulary", "--save", text=json.dumps([review]))
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        for client in ("codex", "claude"):
+            def submit(prompt, client=client):
+                return self.configured_hook(client, "UserPromptSubmit", {"prompt": prompt, "session_id": "trial"})
+            self.assertEqual("", submit("Hide Lark invoice reports in the summary and change nothing else"))
+            self.assertIn("JRN-4", submit("The Lark invoice reports summary shows nothing"))
+            self.assertEqual("", submit("The Lark invoice reports summary shows nothing"))
 
     def test_cue_paraphrases_require_complete_independent_evidence(self):
         query_type = runpy.run_path(str(TOOL))["CueQuery"]
