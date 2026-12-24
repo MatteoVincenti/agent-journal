@@ -356,13 +356,15 @@ To test two languages with shared vocabulary, include a form unique to each one.
 
 ## Tests
 
+Run the suite from the repository root. It creates a temporary home and an invented journal. You can [test an update with a pending brief](DEVELOPMENT.md#test-an-update) without installing the skill or opening your own vault.
+
 ```bash
 python3 -m unittest discover -s tests
 ```
 
-They cover search, refused credentials, parallel writers, links, simulated hooks for the three clients, expiry, project isolation, read-only review and a deletion that is interrupted at each write and then run again.
+The tests cover search, refused credentials, parallel writers, links, simulated hooks for the three clients, expiry, project isolation, read-only review and a deletion that is interrupted at each write and then run again.
 
-CI runs Python 3.9 and 3.15 in parallel on each Linux and macOS runner. Each suite uses a separate temporary vault. Add `-v` locally to see which test is running. The tests that run the configured prompt hooks flag an interrupted search even when the expected response is empty. A separate test checks that a slow search leaves the same suggestions available on the next prompt.
+CI runs Python 3.9 and 3.15 in parallel on each Linux and macOS runner. The tests that run the configured prompt hooks flag an interrupted search even when the expected response is empty. A separate test checks that a slow search leaves the same suggestions available on the next prompt.
 
 ## Versions
 
@@ -370,7 +372,9 @@ Releases follow [Semantic Versioning](https://semver.org/), and [CHANGELOG.md](C
 
 ## Contributing
 
-Contributions arrive through a pull request; only the maintainer can write to `main`. [CONTRIBUTING.md](CONTRIBUTING.md) explains the issue forms, the commit style and the checks. Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report a vulnerability in private, as [SECURITY.md](SECURITY.md) says.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for issues and pull requests and [DEVELOPMENT.md](DEVELOPMENT.md) for local checks. [AGENTS.md](AGENTS.md) points coding agents to the files and tests for each task. These guides stay in the repository. The installed skill works without a checkout.
+
+Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report a vulnerability in private, as [SECURITY.md](SECURITY.md) says.
 
 ## Limits
 

@@ -1,0 +1,49 @@
+# Developing Agent Journal
+
+Run the commands below from the repository root on macOS or Linux. You need Git, Bash and Python 3.9 or later with [SQLite FTS5](skills/journal/SETUP.md#requirements). The tests run without installing a skill, a coding client or Node.js.
+
+## Choose the right copy
+
+| Location | Role |
+| --- | --- |
+| [`skills/journal/`](skills/journal/) | Source for the distributed skill. Edit the script, templates and procedures here. |
+| `~/.agents/skills/journal/` | Shared skill in a user's home directory. The installer can replace this whole directory, including files with the vault path filled in. |
+| `$VAULT/tools/journal.py` | Script the configured clients run. Downloading a skill leaves this copy in place until the agent completes [the update](skills/journal/SETUP.md#update-it). |
+
+The [test suite](tests/test_journal.py) creates a temporary home and vault. It runs shell blocks from [SETUP.md](skills/journal/SETUP.md) and points the tool at invented notes. Keep those blocks in the guide when editing the surrounding text.
+
+## Test an update
+
+Run the four checks for [updating a journal with a pending brief](docs/stories/update-an-existing-journal.md).
+
+```bash
+python3 -m unittest discover -s tests -v \
+  -k test_the_guide_works_from_an_empty_folder \
+  -k test_the_guide_checks_thresholds \
+  -k test_reinstalling_the_skill \
+  -k test_update_from_a_clone
+```
+
+Look for four test names and a final `OK`. The first test exercises initial setup in a separate vault. The others check the inbox before and after reading thresholds, reinstalling the skill and preparing an update from a clone. The reinstall test copies the templates twice to simulate the installer. It cannot tell which skills `npx` offers or whether a running client has loaded its hooks.
+
+## Run the full suite
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+Add `-v` to see each test name. To run one test, add `-k` followed by its method name. Check the count because an unmatched filter runs zero tests.
+
+Repeat with the oldest and newest supported interpreters you have. Put the matching `python3` first on `PATH` because the guide also invokes it from Bash. [CI](.github/workflows/test.yml) runs both versions on Linux and macOS.
+
+Run as a regular user with a writable temporary directory that permits execution. One test expects a write to fail in a read-only directory. Another runs a temporary script. If you have personal `JOURNAL_*` overrides, use a clean shell for the default tests.
+
+## Check the installer or a live client
+
+When a change affects what the installer finds or how a client loads the skill, use a disposable account or an isolated test environment with its own home, client settings and invented vault. Keep personal notes and credentials out of it.
+
+- For the installer, follow the [README](README.md#set-it-up-with-your-agent) with a published tag. Record the tag and installer version. Check that the installer offers only `journal` and compare the files with that tag before filling in paths.
+- For an update, use the [story's manual checks](docs/stories/update-an-existing-journal.md#manual-checks). Keep the first installation demo out of an existing vault.
+- For a client, follow the [hook checks](skills/journal/SETUP.md#hooks-the-loop-without-relying-on-memory) in a fresh session. Record which clients you actually ran.
+
+The suite removes its temporary home on completion. Remove only the test files and environments you created for manual checks. Review `git status --short` before submitting the change.
