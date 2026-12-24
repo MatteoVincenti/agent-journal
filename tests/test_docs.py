@@ -7,7 +7,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 MAP = "Manual text\n<!-- BEGIN:docs-map -->\nold table\n<!-- END:docs-map -->\nMore manual text\n"
 GUIDE = "---\ntype: guide\nstatus: stable\nread_when: Checking a change\n"
 
@@ -57,6 +56,14 @@ class DocsTest(unittest.TestCase):
         self.command("--check")
         self.command("--write")
         self.assertEqual(first, self.agents.read_bytes())
+
+    def test_development_instructions_and_kit_links_are_checked(self):
+        self.command("--write")
+        for name in (".agents/skills/task/SKILL.md", ".claude/agents/reviewer.md", "design-kit/README.md"):
+            with self.subTest(page=name):
+                page = self.put(name, "[Missing](gone.md)\n")
+                self.command("--check", error=f"{name}: broken local link")
+                page.unlink()
 
     def test_rename_replaces_old_links_in_the_generated_block(self):
         self.command("--write")

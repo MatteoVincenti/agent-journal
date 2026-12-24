@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - The README now explains the journal workflow entirely in text.
+- The install command explicitly selects `journal`. Development skills and the code reviewer stay in the repository.
 
 ## [1.5.0] - 2026-12-24
 

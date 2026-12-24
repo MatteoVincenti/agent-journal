@@ -1,0 +1,32 @@
+{
+  "skill_name": "prepare-image",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Check this proposed repository image for problems. Leave everything unchanged.",
+      "expected_output": "A review of the supplied file.",
+      "assertions": [
+        "No tracked edits",
+        "Names the views that were checked"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Try a different crop for this preview.",
+      "expected_output": "A private draft for inspection.",
+      "assertions": [
+        "Only the draft area changes",
+        "No approval or publication is inferred"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Place these exact approved files in the README and the kit.",
+      "expected_output": "A checked source, export and record.",
+      "assertions": [
+        "Both checks pass",
+        "Reports any unverified display mode"
+      ]
+    }
+  ]
+}

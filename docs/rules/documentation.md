@@ -39,4 +39,4 @@ Follow the [update story](../stories/update-an-existing-journal.md). In the `Aut
 
 Run the [documentation commands](../../DEVELOPMENT.md#check-the-documentation). The generator replaces only the table between the two markers in `AGENTS.md`. Review the diff before committing it.
 
-The check covers local Markdown links and images in the repository root, `docs/` and `skills/journal/`, including heading links. Use simple relative paths and Markdown headings. The checker skips code examples and makes no network requests. Review external links and the meaning of each prerequisite yourself.
+The check covers local Markdown links and images in the repository root, `docs/`, `skills/journal/`, `.agents/skills/`, `.claude/agents/` and `design-kit/`, including heading links. Use simple relative paths and Markdown headings. The checker skips code examples and makes no network requests. Review external links and the meaning of each prerequisite yourself.

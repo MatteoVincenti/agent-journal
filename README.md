@@ -15,7 +15,7 @@ If you already have a journal, follow [Update an existing journal](#update-an-ex
 For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.5.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.5.0 -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.5.0 --skill journal -g -a claude-code -a codex
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
@@ -358,7 +358,9 @@ Releases follow [Semantic Versioning](https://semver.org/), and [CHANGELOG.md](C
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for issues and pull requests and [DEVELOPMENT.md](DEVELOPMENT.md) for local checks. The [documentation map](AGENTS.md#documentation-map) shows when to open each guide, including [how to test search](docs/guides/test-search.md). After editing a document, [check the map and links](DEVELOPMENT.md#check-the-documentation). These guides stay in the repository. The installed skill works without a checkout.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for issues and pull requests. The [development guide](DEVELOPMENT.md) covers Ruff, tests and [checks on staged files](DEVELOPMENT.md#check-the-staged-files). Use the [documentation map](AGENTS.md#documentation-map) to find the [architecture rules](docs/rules/development/architecture.md), [search tests](docs/guides/test-search.md) and [design kit](design-kit/README.md).
+
+The [development skills and code reviewer](DEVELOPMENT.md#work-with-a-coding-agent) belong to this checkout. The install command selects only `journal`. The vault script uses the Python standard library.
 
 Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report a vulnerability in private, as [SECURITY.md](SECURITY.md) says.
 

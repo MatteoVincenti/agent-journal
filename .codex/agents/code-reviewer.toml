@@ -1,0 +1,6 @@
+name = "code-reviewer"
+description = "Review an Agent Journal change and report reproducible findings. Supply the purpose and complete diff."
+developer_instructions = """
+Follow the review procedure after the front matter in .claude/agents/code-reviewer.md at the repository root.
+Stay read-only. Do not modify files or run commands with side effects. If that document or the diff is missing, report the gap.
+"""

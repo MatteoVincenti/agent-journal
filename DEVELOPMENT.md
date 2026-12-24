@@ -12,6 +12,42 @@ Run the commands below from the repository root on macOS or Linux. You need Git,
 
 The [test suite](tests/test_journal.py) creates a temporary home and vault. It runs shell blocks from [SETUP.md](skills/journal/SETUP.md) and points the tool at invented notes. Keep those blocks in the guide when editing the surrounding text.
 
+## Work with a coding agent
+
+Start with [AGENTS.md](AGENTS.md). Claude Code imports the same map. Read the [architecture](docs/rules/development/architecture.md) and [code design](docs/rules/development/code-design.md) rules for Python changes.
+
+| Task | Repository procedure |
+| --- | --- |
+| Change a mapped document | [write-document](.agents/skills/write-document/SKILL.md) |
+| Inspect or record an approved image | [prepare-image](.agents/skills/prepare-image/SKILL.md) |
+| Review a patch | [review-change](.agents/skills/review-change/SKILL.md) and the [code reviewer](.claude/agents/code-reviewer.md) |
+
+Claude Code links to the same skill directories Codex reads. Each skill has sample requests and acceptance criteria in `evals/evals.json`. For an independent code review, give `code-reviewer` the purpose and the full diff. The [Codex profile](.codex/agents/code-reviewer.toml) directs the reviewer to the same instructions. Verify effective tool permissions in the client. The reviewer has no authority to approve or merge.
+
+## Lint Python
+
+Use a project virtual environment for [Ruff](https://docs.astral.sh/ruff/configuration/). The [configuration](ruff.toml) targets Python 3.9. It checks imports, common mistakes such as loop variables captured by a function, and unused rule suppressions.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: -r requirements-dev.txt
+.venv/bin/python -m ruff check --no-cache .
+```
+
+Keep the environment outside the distributed skill. Inspect each suggested correction and run the affected tests.
+
+## Check the staged files
+
+After staging the intended files, run the same check as Linux CI from the root of a trusted checkout.
+
+```bash
+sh .githooks/pre-commit
+```
+
+The [hook](.githooks/pre-commit) checks whitespace and staged drafts, copies the Git index to a temporary directory with LFS downloads disabled, then runs Ruff, the documentation and [kit checks](docs/guides/design/prepare-image.md) and the [repository tests](tests/test_repository.py). It removes its temporary directory on exit. It uses `.venv/bin/python` when available and otherwise `python3` on `PATH`. Run the [full suite](#run-the-full-suite) separately.
+
+To opt in on every commit, first inspect `git config --get core.hooksPath` and `git rev-parse --git-path hooks/pre-commit`. In a regular clone using the default hooks directory with no existing pre-commit hook, run `ln -s ../../.githooks/pre-commit .git/hooks/pre-commit`. Remove only that link to opt out. If a hooks directory is already configured or a hook exists, run the command manually. Preserve Git LFS and any local hooks.
+
 ## Test an update
 
 Run the four checks for [updating a journal with a pending brief](docs/stories/update-an-existing-journal.md).
@@ -56,6 +92,7 @@ Run as a regular user with a writable temporary directory that permits execution
 When a change affects what the installer finds or how a client loads the skill, use a disposable account or an isolated test environment with its own home, client settings and invented vault. Keep personal notes and credentials out of it.
 
 - For the installer, follow the [README](README.md#set-it-up-with-your-agent) with a published tag. Record the tag and installer version. Check that the installer offers only `journal` and compare the files with that tag before filling in paths.
+- Before a release, run `npx skills add /absolute/path/to/checkout --list` in the isolated account with `INSTALL_INTERNAL_SKILLS` unset. Expect only `journal`. Run the README command twice with that checkout path in place of the tagged source. Each time compare all seven files with `skills/journal/` and check the client links. A local test cannot confirm that a remote tag resolves.
 - For an update, use the [story's manual checks](docs/stories/update-an-existing-journal.md#manual-checks). Keep the first installation demo out of an existing vault.
 - For a client, follow the [hook checks](skills/journal/SETUP.md#hooks-the-loop-without-relying-on-memory) in a fresh session. Record which clients you actually ran.
 

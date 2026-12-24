@@ -542,7 +542,7 @@ class JournalTest(unittest.TestCase):
                 receipts = [self.run_tool("add", "--author", "Owner", "--project", project,
                                           text=BODY + ' "private quote"').stdout for project in projects]
 
-                def submit(output, path):
+                def submit(output, path, client=client):
                     command = {"command": "journal.py add --author Owner"}
                     event = {"tool_input": command, "tool_response": {"stdout": output}, "transcript_path": str(path)}
                     if client == "copilot":
@@ -666,7 +666,7 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(0, self.create(title="Investigate a tapir timeout", projects=["All projects"]).returncode)
         for client in ("claude", "codex"):
             event = {"session_id": "private-session", "cwd": str(folder)}
-            def submit(prompt):
+            def submit(prompt, client=client, event=event):
                 return self.configured_hook(client, "UserPromptSubmit", dict(event, prompt=prompt))
             self.assertEqual("", submit("Ciao!"))
             self.assertIn("JRN-1", submit("E42"))
@@ -1079,7 +1079,7 @@ class JournalTest(unittest.TestCase):
                                  projects=["All projects"], applies_when=f"Requests from {tool}.")
             self.assertEqual(0, result.returncode, result.stderr)
         for client in ("codex", "claude"):
-            def ids(query):
+            def ids(query, client=client):
                 shown = self.configured_hook(client, "UserPromptSubmit", {"prompt": query})
                 return set(re.findall(r"JRN-\d+", shown))
             for query in ("limite di frequenza", "Adjust rate limit in NeverSeen", "调整请求上限",
@@ -1159,7 +1159,7 @@ class JournalTest(unittest.TestCase):
                                  tools=["Finch 1.0"], projects=["All projects"])
             self.assertEqual(0, result.returncode, result.stderr)
         for client in ("claude", "codex"):
-            def ids(query):
+            def ids(query, client=client):
                 shown = self.configured_hook(client, "UserPromptSubmit", {"prompt": query})
                 return set(re.findall(r"JRN-\d+", shown))
             for query in ("Configure Finch reports", "Configure Finch to read queue limit",
@@ -2117,8 +2117,8 @@ class JournalTest(unittest.TestCase):
     def test_slow_prompt_returns_without_consuming_session_ids_and_records_its_own_counter(self):
         with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
             j = runpy.run_path(str(TOOL))
-        import time
         import signal
+        import time
         event = json.dumps(dict(prompt="wombat filter", session_id="held"))
         output = unittest.mock.Mock()
         before = signal.getsignal(signal.SIGALRM)
@@ -2462,7 +2462,10 @@ class JournalTest(unittest.TestCase):
 
     def test_the_stop_hook_asks_once_after_a_long_session_only(self):
         transcript = self.vault / "transcript.jsonl"
-        event = lambda **more: json.dumps({"session_id": f"s-{self.id()}-{os.getpid()}", "transcript_path": str(transcript), **more})
+
+        def event(**more):
+            return json.dumps({"session_id": f"s-{self.id()}-{os.getpid()}", "transcript_path": str(transcript), **more})
+
         transcript.write_text('{"x": 1}\n' * 5, encoding="utf-8")
         self.assertEqual("", self.hook("stop", text=event()).stdout)
         transcript.write_text('{"x": 1}\n' * 60, encoding="utf-8")
