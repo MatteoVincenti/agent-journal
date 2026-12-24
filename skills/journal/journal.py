@@ -3019,6 +3019,36 @@ def reviewed_context(pending, tokens, prompt, visible_tools, operations, direct)
     def group(part, exact):
         return [hits(form.split(), exact) for phrase in part.split(", ") for form in operation_forms(phrase)]
 
+    clauses = None
+
+    def supported_fragment(word, task, topic, condition):
+        nonlocal clauses
+        forms = {form for term in task.split(", ") for form in operation_forms(term)}
+        if word in forms:
+            return True
+        if neighbors[word].isdisjoint(topic):
+            if not topic or not condition:
+                return False
+            # Separate statements cannot establish a shared condition. Split
+            # only for this fallback, once per prompt, preserving Unicode marks.
+            if clauses is None:
+                text = "".join("\n" if unicodedata.category(c) == "Po" else c for c in folded(prompt))
+                clauses = []
+                budget = 64
+                for line in text.splitlines():
+                    parts = prompt_tokens(line, {})[:budget]
+                    if parts:
+                        clauses.append(set(parts))
+                        budget -= len(parts)
+                    if not budget:
+                        break
+            if not any(word in part and part & topic and part & condition for part in clauses):
+                return False
+        # A word from the middle of a phrase can lose both qualifiers.
+        # Require a neighboring qualifier from this review in that case.
+        edges = {part for form in forms for part in (form.partition(" ")[0], form.rpartition(" ")[2])}
+        return word in hits(edges, set()) or not neighbors[word].isdisjoint(edges - topic)
+
     # Count each word only once per visible item, even if several reviews
     # use it. A tool name and a word shared by both groups are not actions.
     frequency = collections.Counter()
@@ -3030,7 +3060,12 @@ def reviewed_context(pending, tokens, prompt, visible_tools, operations, direct)
         title = field(doc["title"], exact)
         if doc["kind"] == "entry":
             title |= field(str(doc["subjects"][0]), exact)
-        context = field(doc["claim"], exact) | field(doc["when"], exact)
+        conditions = doc["when"]
+        if doc["kind"] == "rule":
+            # The journal's visibility label is not a condition on the task.
+            conditions = "" if conditions == ALL else conditions.removeprefix(ALL + " / ")
+        scope = field(conditions, exact)
+        context = field(doc["claim"], exact) | scope
         own = title | context
         pairs = []
         matched = own.copy()
@@ -3042,12 +3077,11 @@ def reviewed_context(pending, tokens, prompt, visible_tools, operations, direct)
             topic = set().union(*group(subject, literal))
             actions = group(task, literal)
             outcome = set().union(*actions) - topic
-            # A title hit must not rescue a detached fragment rejected by the
-            # phrase search. Keep complete tasks and the advice's own words.
+            # A title hit cannot rescue a detached fragment. Keep a literal
+            # task clue if the question also identifies a separate condition.
             if len(outcome) == 1 and not outcome & own:
                 word, = outcome
-                if (neighbors[word].isdisjoint(topic)
-                        and not any(word in operation_forms(term) for term in task.split(", "))):
+                if not supported_fragment(word, task, topic, (scope - topic) if word in literal else set()):
                     outcome.clear()
             matched.update(topic | outcome)
             if len(literal) >= 2:
@@ -3065,6 +3099,9 @@ def reviewed_context(pending, tokens, prompt, visible_tools, operations, direct)
         if operations and key in operations:
             continue
         own = title | context
+        # A second translation cannot make the first one's subject count
+        # as independent evidence of an operation.
+        details = own.difference(*(topic for topic, _, _ in pairs))
         for topic, task, paired in pairs:
             evidence = topic | task | own
             rare = evidence & distinctive
@@ -3073,7 +3110,7 @@ def reviewed_context(pending, tokens, prompt, visible_tools, operations, direct)
             supported = key in original and (
                 (task and len(evidence) >= 3 and (topic or len(own) >= 2)
                  and (task & distinctive or len(topic) >= 2 or len(task) >= 2))
-                or (len(title) >= 2 and len(context) >= 2 and len(own - topic) >= 2
+                or (len(title) >= 2 and len(context) >= 2 and len(details) >= 2
                     and len(own) >= 4 and len(rare) >= 2))
             expanded = topic and task & distinctive and (
                 (len(evidence) >= 4 and len(rare) >= 3 and len(task | (own - topic)) >= 2)
