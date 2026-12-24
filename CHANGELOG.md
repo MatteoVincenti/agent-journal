@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-24
+
+Existing journals need no migration or vocabulary rebuild. Follow [Update it](skills/journal/SETUP.md#update-it) to update the vault script and keep local settings.
+
+### Changed
+
+- The update guide checks both installed versions, shared skill paths and leftover files before cleanup.
+
 ### Fixed
 
 - A longer question can match a reviewed topic and outcome even when their words are separated. The prompt hook checks whether direct hits on a reviewed item support the task and withholds tied alternatives. Tool and project limits still apply.
@@ -156,7 +164,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.1.0...v1.2.0

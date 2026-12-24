@@ -59,7 +59,7 @@ This is a supervised conversion. There is no automatic conversion for arbitrary 
 
 For both installation and updates, use `~/.agents/skills/journal` after `npx skills add`. The installer replaces the distributed files in this folder on each update. Steps 4 and 5 put the vault path back into the skill and the two procedures. Keep notes and journal settings in the vault.
 
-If you prefer Git, run `git clone --depth 1 --branch v1.4.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
+If you prefer Git, run `git clone --depth 1 --branch v1.5.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
 
 ```bash
 SRC="/absolute/path/of/the/folder/with/this/guide"
@@ -383,6 +383,12 @@ When upgrading from a version before 1.3, check that the vault's `SCHEMA.md` sti
 When upgrading from 1.1 to 1.2 or later, expect step 5 to print `EXISTS` for the agent files and for the section in each global instruction file. The profiles now allow web search and MCP tools for limited evidence checks. The global instructions are shorter. Show each difference to the owner and replace files only after approval. Offer the optional hooks described in step 5. Existing entries and briefs stay valid without migration. The fields `confirmed`, `models`, `valid_until` and `Grounding:` are optional.
 
 From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and the agent files become short pointers without a model. Step 5 prints `EXISTS` for the old profiles. Replace them after the user agrees. Entries and briefs stay valid.
+
+### Check for leftover files
+
+Compare the installed skill with a clean copy of the target tag. Allow for the vault path filled into `SKILL.md` and the two files in `references/`. If Claude Code is enabled, verify that its link resolves to the shared skill. Check each selected client for one keeper, one curator and one journal command per enabled hook event. Keep unrelated commands.
+
+If an extra file appears, compare its path and contents with the previous release before treating it as obsolete. Preserve unknown files and local edits. Remove only confirmed obsolete journal files approved for removal. Keep the active skill, the installer’s lock file and the vault. Clearing the global npm cache is unnecessary.
 
 ## What the tool touches
 
