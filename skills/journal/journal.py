@@ -18,7 +18,6 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import random
 import re
 import shlex
@@ -31,6 +30,7 @@ import tempfile
 import time
 import unicodedata
 import zipfile
+from pathlib import Path
 
 VERSION = "1.5.0"  # The release that this file belongs to: each journal keeps its own copy.
 VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents[1]).resolve()
@@ -184,8 +184,8 @@ def replace_section(text, heading, content):
     head, body = split_note(text)
     pattern = re.compile(r"(^## " + re.escape(heading) + r"[ \t]*\n)(.*?)(?=^## |\Z)", re.S | re.M)
     last = None
-    for last in pattern.finditer(body):
-        pass
+    for match in pattern.finditer(body):
+        last = match
     if last is None:
         return head + body.rstrip("\n") + "\n\n## " + heading + "\n" + content + "\n"
     tail = body[last.end():]
@@ -314,13 +314,21 @@ def emit(text, limit=None):
 def current_project(notes, given="", *, prompt=False):
     """Match --project, the Git remote or the folder name to a project page. Returns the name and whether it was matched."""
     pages = [note for note in notes.values() if note.kind == "projects"]
-    title = lambda note: note.name.replace("Project — ", "", 1)
-    known = lambda note: {value.casefold() for value in
-                          [title(note), *as_list(note.props.get("aliases")), *as_list(note.props.get("repos"))]}
+
+    def title(note):
+        return note.name.replace("Project — ", "", 1)
+
+    def known(note):
+        names = [title(note), *as_list(note.props.get("aliases")), *as_list(note.props.get("repos"))]
+        return {value.casefold() for value in names}
+
     if given:
         return next((title(page) for page in pages if given.casefold() in known(page)), given), True
-    git = lambda *command: subprocess.run(("git", *command), capture_output=True, text=True,
-                                          timeout=0.5 if prompt else 5).stdout.strip()
+
+    def git(*command):
+        return subprocess.run(("git", *command), capture_output=True, text=True,
+                              timeout=0.5 if prompt else 5).stdout.strip()
+
     try:
         remote = git("remote", "get-url", "origin")
         match = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", remote)
@@ -1551,7 +1559,9 @@ def edge(label, target):
 
 
 def diagram(name, links):
-    quote = lambda value: value.replace('"', "#quot;")
+    def quote(value):
+        return value.replace('"', "#quot;")
+
     lines = ["```mermaid", f"%% Title: What {quote(short(name))} connects to", "flowchart LR", f'  note["{quote(short(name))}"]']
     lines += [f'  note -->|"{edge(label, target)}"| n{i}["{quote(short(target))}"]' for i, (label, target, _) in enumerate(links[:40])]
     return "\n".join(lines + ["```"])
@@ -1591,7 +1601,9 @@ def sync(notes, index):
     problems, changed = [], set()
     links = {name: note_links(note.text) for name, note in notes.items()}
     linked = {name: {other for _, other, _ in found} for name, found in links.items()}  # a set: hubs hold thousands of links
-    has = lambda name, target: target in linked[name]
+
+    def has(name, target):
+        return target in linked[name]
 
     def put(name, label, target):
         if has(name, target):
@@ -1613,7 +1625,7 @@ def sync(notes, index):
         elif note.kind == "guidelines":
             if f"Domain — {note.props.get('domain')}" in notes:
                 put(name, "Domain", f"Domain — {note.props['domain']}")
-            for rule, _, body in rules(note):
+            for _, _, body in rules(note):
                 for target in source_names(body):
                     if target in notes:
                         put(name, "Source", target)
@@ -1855,8 +1867,13 @@ def new(args):
         while len(f"{key} {safe}.md".encode()) > 200:  # An editor adds a suffix to its temporary file, and a name holds 255 bytes.
             safe = safe[:-1].rstrip(" .")
         name = f"{key} {safe}"
-        value = lambda item: json.dumps(item, ensure_ascii=False)
-        plain = lambda item: item if re.fullmatch(r"[A-Za-z][\w .@/+()-]*[\w)]", item) else value(item)
+
+        def value(item):
+            return json.dumps(item, ensure_ascii=False)
+
+        def plain(item):
+            return item if re.fullmatch(r"[A-Za-z][\w .@/+()-]*[\w)]", item) else value(item)
+
         front = ["---", "type: entry", f"entry_id: {key}", f"title: {value(title)}", "status: Current",
                  *(f"{field}: {data[field]}" for field in ("confidence", "entry_type", "author", "date"))]
         front += [f"domain: {plain(data['domain'])}"] if data.get("domain") else []
@@ -1868,7 +1885,8 @@ def new(args):
         headings = ("What to do", "What happened", "Context", "Evidence", "History")
         text = "\n".join(front) + f"\n\n# {title}\n" + "".join(f"\n## {h}\n{data[k].strip()}\n" for h, k in zip(headings, body)) + "\n## Links\n\n## Diagram\n"
         notes[name] = Note(inside(WIKI / "entries" / f"{name}.md"), text)
-        set_links(notes[name], [*((l, t, "") for l, t in expected_links(notes[name])), *(("Related", t, "") for t in related)])
+        links = [(label, target, "") for label, target in expected_links(notes[name])]
+        set_links(notes[name], links + [("Related", target, "") for target in related])
         headers = "\n".join(f"  - {value(brief.splitlines()[0][3:])}" for brief in briefs)
         raw = f"---\ntype: raw\nentry_id: {key}\nauthor: {data['author']}\ndate: {data['date']}\nbriefs:\n{headers}\n---\n\n" + "\n\n".join(b.strip() for b in briefs) + "\n"
         index = load(WIKI / "index.md")
@@ -2079,7 +2097,10 @@ def without_evidence(text, gone):
     """Remove from Evidence the items of deleted entries, each with all its lines. Returns the text and what was removed."""
     evidence = sections(text).get("Evidence", "")
     items = re.split(r"(?m)^(?=\*\*JRN-\d+|- \[\[JRN-\d+)", evidence)
-    owner = lambda item: re.match(r"(?:\*\*|- \[\[)(JRN-\d+)\b", item)
+
+    def owner(item):
+        return re.match(r"(?:\*\*|- \[\[)(JRN-\d+)\b", item)
+
     removed = [item for item in items if owner(item) and owner(item)[1] in gone]
     if not removed:
         return text, []
@@ -2159,7 +2180,10 @@ def purge_plan(project, keep, drop):
     # Its regeneration between preview and confirmation cannot change the plan.
     if old.get(PROMPT_CACHE, "").startswith(PROMPT_HEADER.decode()):
         del old[PROMPT_CACHE]
-    folder = lambda parent: [path for path in old if path.parent == parent and path.suffix == ".md"]
+
+    def folder(parent):
+        return [path for path in old if path.parent == parent and path.suffix == ".md"]
+
     state, blockers = dict(old), []
     mine = [n for n in notes.values() if n.kind == "entries" and project in as_list(n.props.get("projects"))]
     gone, kept = [], []
@@ -2214,7 +2238,10 @@ def purge_plan(project, keep, drop):
             state[record] = decision_text(kept_rows, split_briefs(head + others)[1]) if kept_rows else None
     emptied = {path.stem for path, text in state.items() if text is None and path.parent == ARCHIVE}
     dead = re.compile(r"\[\[(?:[^\]|#]*/)?(?:" + "|".join(map(re.escape, sorted(gone_names | emptied))) + r")(?:\.md)?(?:[#|][^\]]*)?\]\]")
-    rows = lambda text: "".join(line + "\n" for line in text.split("\n") if not dead.search(line))[:-1]
+
+    def rows(text):
+        return "".join(line + "\n" for line in text.split("\n") if not dead.search(line))[:-1]
+
     for name in ("index.md", "log.md"):
         state[WIKI / name] = rows(state[WIKI / name])
     ids = re.compile(r"\b(?:" + "|".join(sorted(gone_ids)) + r")\b") if gone_ids else None
@@ -2338,6 +2365,8 @@ def purge(args):
     print("Outside this tool: backups, Obsidian Sync and File recovery, and agent session histories.")
     raise SystemExit(1 if left else 0)
 
+
+# ---------- context and prompt matching ----------
 
 def context(args):
     """Keep room for a recent verified project entry among the best-supported Approved rules."""
@@ -3326,11 +3355,16 @@ def prompt_hint(doc, remaining, limit):
     return f"{prefix}{title} [{cut(scope, room - len(title))}]"
 
 
+# ---------- prompt delivery, caching and time limits ----------
+
 def unseen(ids, client, session):
     """Remember only digests of delivered IDs. Bound the cache across all sessions of this vault."""
     if not ids or not isinstance(session, str) or not session:
         return ids
-    digest = lambda value: hashlib.sha256(value.encode()).hexdigest()[:32]
+
+    def digest(value):
+        return hashlib.sha256(value.encode()).hexdigest()[:32]
+
     try:
         path = Path(tempfile.gettempdir()) / f"journal-seen-{digest(str(VAULT))}"
         keys = {key: digest(f"{client}\0{session}\0{key}") for key in ids}
@@ -3523,6 +3557,8 @@ NUDGE = ("Before you stop: if this session found something a later session would
          "a decision, a dead end), follow \"Close a session\" in the journal skill: propose at most three briefs and wait for the owner's yes. "
          "If it found nothing, stop without comment.")
 
+
+# ---------- client events, receipts and quote checks ----------
 
 ADDED = re.compile(r"(?m)^Added\. \d+ briefs waiting, oldest -?\d+ h\.(?: Import due: journal\.py claim)?$")
 RECEIPT = re.compile(r"(?m)^Brief ID: ([0-9a-f]{32})$")
@@ -4179,6 +4215,8 @@ def stats(args):
         print(f"{command}: {n} calls since {sample[0][0]}, {empty} without results, "
               f"{size} output characters (~{round(size / 4)} tokens total){timing}")
 
+
+# ---------- command line ----------
 
 def main():
     for stream in (sys.stdout, sys.stderr):

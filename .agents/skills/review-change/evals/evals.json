@@ -1,0 +1,32 @@
+{
+  "skill_name": "review-change",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review a patch that adds a development dependency to the vault script.",
+      "expected_output": "A finding about the standalone installation.",
+      "assertions": [
+        "Names the import and affected command",
+        "Gives a minimal remedy"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Review this change to how the prompt hook ranks results.",
+      "expected_output": "A scope and performance review.",
+      "assertions": [
+        "Looks for counterexamples",
+        "Separates relevance from timeouts"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Approve this new social image.",
+      "expected_output": "No code review.",
+      "assertions": [
+        "Routes to the image procedure",
+        "Leaves approval with the owner"
+      ]
+    }
+  ]
+}

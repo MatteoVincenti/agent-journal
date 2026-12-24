@@ -1,0 +1,25 @@
+#!/bin/sh
+# Run the same checks on the Git index locally and in CI. Leave existing hooks in place.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+git diff --cached --check
+if [ -n "$(git ls-files -- .design ':!.design/.gitkeep')" ]; then
+    echo "Keep design drafts out of Git." >&2
+    exit 1
+fi
+python=$(command -v python3)
+if [ -x .venv/bin/python ]; then
+    python="$PWD/.venv/bin/python"
+fi
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+GIT_LFS_SKIP_SMUDGE=1 git checkout-index --all --prefix="$snapshot/"
+cd "$snapshot"
+if [ -s .design/.gitkeep ]; then
+    echo "Keep .design/.gitkeep empty." >&2
+    exit 1
+fi
+"$python" -B -m ruff check --no-cache .
+"$python" -B scripts/docs.py --check
+"$python" -B scripts/check_art.py
+"$python" -B -m unittest discover -s tests -p test_repository.py

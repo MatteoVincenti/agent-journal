@@ -181,7 +181,8 @@ def run(root, write):
     before, _, rest = original.partition(BEGIN)
     after = rest.partition(END)[2]
     pages = {}
-    for pattern in ("*.md", "docs/**/*.md", "skills/journal/**/*.md"):
+    for pattern in ("*.md", "docs/**/*.md", "skills/journal/**/*.md", ".agents/skills/**/*.md",
+                    ".claude/agents/*.md", "design-kit/**/*.md"):
         for path in sorted(root.glob(pattern)):
             name = path.relative_to(root).as_posix()
             if root not in path.resolve().parents:

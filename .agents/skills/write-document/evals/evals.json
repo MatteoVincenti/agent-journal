@@ -1,0 +1,32 @@
+{
+  "skill_name": "write-document",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Document the next step when a retrieval test misses its target.",
+      "expected_output": "An update to the existing search guide.",
+      "assertions": [
+        "Checks the current instructions first",
+        "Avoids a second guide for the same task"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Move a rule into a more specific folder.",
+      "expected_output": "A move with a consistent map.",
+      "assertions": [
+        "Repairs prerequisites and links",
+        "A second map check passes"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Record a private journal entry about this failure.",
+      "expected_output": "No repository documentation work.",
+      "assertions": [
+        "Routes the request to journal",
+        "No private text enters Git"
+      ]
+    }
+  ]
+}

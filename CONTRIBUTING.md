@@ -12,7 +12,7 @@ Open an issue before you write a large change or one that alters the shape of th
 
 1. Create a branch from `main` in your fork or, if you have write access, in this repository. Only the maintainer can write to `main`. Every contribution arrives through a pull request.
 2. For a new or changed user flow, describe the outcome and how to verify it. See [the update story](docs/stories/update-an-existing-journal.md) for an example. For a bug, start with a test that fails before the fix.
-3. Make the change. Add tests for changed behaviour and update the guides that describe it. [Check the documentation](DEVELOPMENT.md#check-the-documentation) and run the [full suite](DEVELOPMENT.md#run-the-full-suite) with the oldest and newest supported Python versions you have. If you work with an agent, [AGENTS.md](AGENTS.md) maps tasks to the relevant files.
+3. Make the change. Add tests for changed behaviour and update the guides that describe it. [Set up Ruff](DEVELOPMENT.md#lint-python), [check the staged files](DEVELOPMENT.md#check-the-staged-files) and run the [full suite](DEVELOPMENT.md#run-the-full-suite) with the oldest and newest supported Python versions you have. [AGENTS.md](AGENTS.md) maps tasks to the relevant files.
 4. Add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) if a user will notice the change.
 5. Open the pull request against `main`. In the [template](.github/PULL_REQUEST_TEMPLATE.md), report what you ran, the results and any checks you could not run.
 

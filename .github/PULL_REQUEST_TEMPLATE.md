@@ -9,6 +9,7 @@
 ## Checklist
 
 - [ ] Each commit subject follows `type(scope): subject`
+- [ ] `sh .githooks/pre-commit` passes on the staged files
 - [ ] `python3 -m unittest discover -s tests` passes
 - [ ] A change of behaviour has a test, and a line under "Unreleased" in `CHANGELOG.md`
 - [ ] The guide, the skill and the help text still describe what the tool does
