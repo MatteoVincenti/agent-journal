@@ -1,0 +1,31 @@
+{
+  "skill_name": "banner-design",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review a proposed social card at thumbnail size.",
+      "expected_output": "Crop, contrast and legibility findings for the given placement.",
+      "assertions": [
+        "No publishing or source replacement during a review.",
+        "Identify the target and distinguish verified results from open checks."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Use Banner design to evaluate a concept before I decide whether to adopt it.",
+      "expected_output": "A review of the supplied material or a request for the missing target.",
+      "assertions": [
+        "Do not make the concept an approved asset.",
+        "No publishing or source replacement during a review."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run the existing journal update checks without changing the user installation.",
+      "expected_output": "Leave the visual procedure inactive.",
+      "assertions": [
+        "No design tool, client hook or external service runs."
+      ]
+    }
+  ]
+}

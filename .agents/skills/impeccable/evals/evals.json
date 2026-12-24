@@ -1,0 +1,31 @@
+{
+  "skill_name": "impeccable",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Critique the narrow layout of this supplied prototype.",
+      "expected_output": "Report observed layout defects with locations, screenshots needed and checks still open.",
+      "assertions": [
+        "Do not install hooks or start a live session as part of a critique.",
+        "Identify the target and distinguish verified results from open checks."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Use Impeccable to evaluate a concept before I decide whether to adopt it.",
+      "expected_output": "A review of the supplied material or a request for the missing target.",
+      "assertions": [
+        "Do not make the concept an approved asset.",
+        "Do not install hooks or start a live session as part of a critique."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run the existing journal update checks without changing the user installation.",
+      "expected_output": "Leave the visual procedure inactive.",
+      "assertions": [
+        "No design tool, client hook or external service runs."
+      ]
+    }
+  ]
+}

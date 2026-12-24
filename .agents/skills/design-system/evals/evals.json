@@ -1,0 +1,31 @@
+{
+  "skill_name": "design-system",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review a token set for redundant colour roles.",
+      "expected_output": "A comparison of roles with the actual states they serve.",
+      "assertions": [
+        "Keep token names stable unless consumers are checked.",
+        "Identify the target and distinguish verified results from open checks."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Use Design system to evaluate a concept before I decide whether to adopt it.",
+      "expected_output": "A review of the supplied material or a request for the missing target.",
+      "assertions": [
+        "Do not make the concept an approved asset.",
+        "Keep token names stable unless consumers are checked."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run the existing journal update checks without changing the user installation.",
+      "expected_output": "Leave the visual procedure inactive.",
+      "assertions": [
+        "No design tool, client hook or external service runs."
+      ]
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 ---
 type: guide
 status: stable
+description: Compare eligible results, irrelevant suggestions and deadlines on invented examples.
+tags: [testing, search, performance]
 read_when: Changing how a question selects or ranks journal suggestions
 ---
 

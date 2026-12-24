@@ -1,0 +1,30 @@
+{
+  "skill_name": "build-page",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Plan a settings view without building it.",
+      "expected_output": "A flow and the starting conditions.",
+      "assertions": [
+        "No tracked or draft files created."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Prototype a narrow screen for an empty journal.",
+      "expected_output": "A local draft with a readable empty state.",
+      "assertions": [
+        "Uses invented data.",
+        "No publishing or kit changes."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Check whether the journal is installed.",
+      "expected_output": "Use the installation procedure.",
+      "assertions": [
+        "No web stack, profile or design task started."
+      ]
+    }
+  ]
+}

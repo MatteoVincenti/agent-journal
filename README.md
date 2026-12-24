@@ -2,7 +2,7 @@
 
 A shared memory for coding agents, kept in plain Markdown. Agents search it before they work and record what they learn, so that the next session does not repeat a mistake or rebuild what exists.
 
-- One folder of notes outside your repositories, wherever you choose. You can open it with Obsidian or any editor, and manage it as you like; [Obsidian or Notion?](docs/obsidian-or-notion.md) explains when each is worth it.
+- One folder of notes outside your repositories, wherever you choose. You can open it with Obsidian or any editor. [Obsidian or Notion?](docs/references/obsidian-or-notion.md) explains when each is worth it.
 - One Python script, standard library only. No server, no database file, no embeddings.
 - One skill in the open [Agent Skills](https://agentskills.io/specification) format, with ready agent and hook files for Claude Code, Codex and GitHub Copilot CLI. Other clients can follow the same procedures without them.
 - Optional hooks suggest relevant notes when you ask a question, check a new brief's evidence and remind a long session to record what it taught.
@@ -337,7 +337,9 @@ To test two languages with shared vocabulary, include a form unique to each one.
 | `skills/journal/SCHEMA.md` | The shape of the notes |
 | `skills/journal/references/keeper.md`, `curator.md` | The procedures of the two agents |
 | `skills/journal/instructions.md` | The lines for your global instruction file |
-| `docs/obsidian-or-notion.md` | When to open the journal with Obsidian, when to use Notion, and the limits of its Free plan |
+| `docs/references/obsidian-or-notion.md` | Reading and sharing options for a private journal |
+| `docs/` and `AGENTS.md` | Contributor rules, user stories, guides and the generated documentation map |
+| `vendor/skills/` | Optional design and browser procedures for contributors, outside the installed skill |
 | `tests/` | Tests on an invented journal |
 
 ## Tests
@@ -360,7 +362,9 @@ Releases follow [Semantic Versioning](https://semver.org/), and [CHANGELOG.md](C
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for issues and pull requests. The [development guide](DEVELOPMENT.md) covers Ruff, tests and [checks on staged files](DEVELOPMENT.md#check-the-staged-files). Use the [documentation map](AGENTS.md#documentation-map) to find the [architecture rules](docs/rules/development/architecture.md), [search tests](docs/guides/test-search.md) and [design kit](design-kit/README.md).
 
-The [development skills and code reviewer](DEVELOPMENT.md#work-with-a-coding-agent) belong to this checkout. The install command selects only `journal`. The vault script uses the Python standard library.
+To find the rules for the files you are editing, run `python3 scripts/docs.py --for skills/journal/journal.py` from the checkout. The [documentation guide](docs/rules/documentation/keep-documentation-map-current.md) explains the reading order. Follow the [client verification guide](docs/guides/verify-client-setup.md) for a change that affects setup or discovery.
+
+The [development skills and reviewers](DEVELOPMENT.md#work-with-a-coding-agent) belong to this checkout. The [optional design tools](docs/guides/design/choose-design-tools.md), including Impeccable and UI UX Pro Max, are for explicit visual tasks. The install command selects only `journal`. The vault script uses the Python standard library.
 
 Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report a vulnerability in private, as [SECURITY.md](SECURITY.md) says.
 

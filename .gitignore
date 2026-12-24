@@ -6,3 +6,6 @@ __pycache__/
 /.design/*
 !/.design/.gitkeep
 /.claude/worktrees/
+/.impeccable/
+/.captures/
+/.playwright-cli/

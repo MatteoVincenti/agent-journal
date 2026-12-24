@@ -1,0 +1,31 @@
+{
+  "skill_name": "playwright-trace",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Explain why a test timed out using this synthetic trace.",
+      "expected_output": "First divergent event, failed expectation and the next check.",
+      "assertions": [
+        "Do not upload traces to a hosted viewer.",
+        "Identify the target and distinguish verified results from open checks."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Use Playwright trace to evaluate a concept before I decide whether to adopt it.",
+      "expected_output": "A review of the supplied material or a request for the missing target.",
+      "assertions": [
+        "Do not make the concept an approved asset.",
+        "Do not upload traces to a hosted viewer."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run the existing journal update checks without changing the user installation.",
+      "expected_output": "Leave the visual procedure inactive.",
+      "assertions": [
+        "No design tool, client hook or external service runs."
+      ]
+    }
+  ]
+}
