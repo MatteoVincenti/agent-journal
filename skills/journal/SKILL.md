@@ -16,7 +16,7 @@ Run it from the project's folder: the Git remote or the folder name selects the 
 
 ## Configure this vault
 
-When the owner asks about import or consolidation limits, run `python3 "$J" thresholds`. To save their choices use only the options they specify, for example `python3 "$J" thresholds --briefs 20 --hours 24 --entries-per-domain 20`. Use `--reset` only when the owner asks to clear all saved limits. Report the effective values and any environment overrides. Never edit the script for this purpose or rewrite the settings on update. Changing thresholds does not claim the inbox.
+When the owner asks about import or consolidation limits, confirm the intended vault and use its installed script. Run `env -u JOURNAL_VAULT python3 "$J" thresholds` so a shell override cannot select another vault. To save their choices use only the options they specify, for example `env -u JOURNAL_VAULT python3 "$J" thresholds --briefs 20 --hours 24 --entries-per-domain 20`. Use `--reset` only when the owner asks to clear all saved limits. Report the effective values and any environment overrides. Never edit the script for this purpose or rewrite the settings on update. Changing thresholds does not claim the inbox.
 
 ## The loop
 

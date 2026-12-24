@@ -42,6 +42,7 @@ Run the [focused command](../../DEVELOPMENT.md#test-an-update) against an invent
 | Partial edits, environment overrides and reset keep saved and effective values distinct. | `test_thresholds_persist_partial_edits_and_isolate_process_overrides` |
 | Either import limit can make a batch due. Domain limits work independently. | `test_thresholds_control_import_age_count_and_consolidation` |
 | Invalid data stops a write before the inbox changes. | `test_thresholds_reject_invalid_settings_before_any_inbox_write` |
+| An older script's settings transfer once to the chosen vault even when the process points elsewhere. | `test_thresholds_guide_pins_the_vault_and_migrates_legacy_defaults` |
 | Two simulated reinstalls preserve vault thresholds and restore the script path in the skill and both procedures. The client instruction sections and hook counts stay stable. The inbox is byte-for-byte unchanged. | `test_reinstalling_the_skill_restores_the_vault_path_without_claiming_briefs` |
 | An update from a clone stages replacements for locally edited skill files, leaving those files and the inbox untouched. | `test_update_from_a_clone_preserves_custom_files_and_pending_briefs` |
 

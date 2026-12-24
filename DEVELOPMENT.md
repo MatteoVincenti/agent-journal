@@ -56,7 +56,7 @@ To opt in on every commit, first inspect `git config --get core.hooksPath` and `
 
 ## Test an update
 
-Run the nine checks for [updating a journal with a pending brief](docs/stories/update-an-existing-journal.md).
+Run the ten checks for [updating a journal with a pending brief](docs/stories/update-an-existing-journal.md).
 
 ```bash
 python3 -m unittest discover -s tests -v \
@@ -69,7 +69,7 @@ python3 -m unittest discover -s tests -v \
   -k test_update_from_a_clone
 ```
 
-Look for nine test names and a final `OK`. The tests exercise initial setup, redirected skill paths, threshold precedence, validation, reset and import decisions, reinstallation and an update from a clone. The reinstall test copies the templates twice to simulate the installer. It cannot tell which skills `npx` offers or whether a running client has loaded its hooks.
+Look for ten test names and a final `OK`. The tests exercise initial setup, redirected skill paths, threshold precedence, validation, reset, legacy settings, reinstallation and an update from a clone. The reinstall test copies the templates twice to simulate the installer. It cannot tell which skills `npx` offers or whether a running client has loaded its hooks.
 
 ## Test evidence review
 

@@ -1180,7 +1180,7 @@ def valid_threshold(value):
     return type(value) is int and 1 <= value <= 999_999_999
 
 
-def saved_thresholds():
+def read_threshold_file():
     """Read one complete revision. A damaged file must never silently change when a batch is claimed."""
     def unique_keys(pairs):
         fields = dict(pairs)
@@ -1188,21 +1188,27 @@ def saved_thresholds():
             raise ValueError
         return fields
 
+    if THRESHOLDS.is_symlink() or not THRESHOLDS.parent.resolve().is_relative_to(VAULT):
+        raise ValueError
     try:
-        fd = os.open(inside(THRESHOLDS), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(THRESHOLDS, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         return {}
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError
+        data = stream.read(4097)
+    if len(data) > 4096:
+        raise ValueError
+    saved = json.loads(data.decode("utf-8"), object_pairs_hook=unique_keys)
+    if not isinstance(saved, dict) or any(k not in LIMITS or not valid_threshold(v) for k, v in saved.items()):
+        raise ValueError
+    return saved
+
+
+def saved_thresholds():
     try:
-        with os.fdopen(fd, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
-                raise ValueError
-            data = stream.read(4097)
-        if len(data) > 4096:
-            raise ValueError
-        saved = json.loads(data.decode("utf-8"), object_pairs_hook=unique_keys)
-        if not isinstance(saved, dict) or any(k not in LIMITS or not valid_threshold(v) for k, v in saved.items()):
-            raise ValueError
-        return saved
+        return read_threshold_file()
     except (ValueError, RecursionError):
         die("Invalid tools/thresholds.json. Check the names and positive integers in SETUP.md before retrying.")
 
@@ -2034,10 +2040,13 @@ def check(args):
 
 
 def inspect(args):
-    saved_thresholds()
     notes = load_wiki()
     index = load(WIKI / "index.md")
     found = []
+    try:
+        read_threshold_file()
+    except (ValueError, RecursionError, OSError):
+        found.append(("invalid-thresholds", "tools/thresholds.json"))
     entries = [note for note in notes.values() if note.kind == "entries"]
     for note in entries:
         props, key = note.props, short(note.name)

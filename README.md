@@ -58,11 +58,12 @@ If you use Claude Code, verify that its link points to the shared skill director
 J="/path/to/your/journal/tools/journal.py"
 python3 "$HOME/.agents/skills/journal/journal.py" --version
 python3 "$J" --version
-python3 "$J" check
-python3 "$J" vocabulary --coverage
+env -u JOURNAL_VAULT python3 "$J" thresholds
+env -u JOURNAL_VAULT python3 "$J" check
+env -u JOURNAL_VAULT python3 "$J" vocabulary --coverage
 ```
 
-Both version checks should print `journal.py 1.6.0`. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
+Both version checks should print `journal.py 1.6.0`. Confirm the saved and effective thresholds for this vault. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
 
 ## How it works
 
@@ -103,8 +104,8 @@ Ask your agent to “import after 20 briefs or 24 hours and review each domain a
 
 ```bash
 J="/path/to/your/journal/tools/journal.py"
-python3 "$J" thresholds --briefs 20 --hours 24 --entries-per-domain 20
-python3 "$J" thresholds
+env -u JOURNAL_VAULT python3 "$J" thresholds --briefs 20 --hours 24 --entries-per-domain 20
+env -u JOURNAL_VAULT python3 "$J" thresholds
 ```
 
 The second command only reads settings. Look for `Effective: briefs=20 hours=24 entries_per_domain=20`. Choices are saved in `tools/thresholds.json` inside the vault. Each client reads them on its next command, including apps opened from the macOS Dock. There is no need to change the script, export variables or reapply the settings after an update.
@@ -115,7 +116,7 @@ The second command only reads settings. Look for `Effective: briefs=20 hours=24 
 | `--hours` | 72 | Age of the oldest waiting brief in hours | `JOURNAL_IMPORT_HOURS` |
 | `--entries-per-domain` | 20 | Current entries shared across projects in one domain before `stats` flags it for consolidation | `JOURNAL_CONSOLIDATE_ENTRIES` |
 
-Use positive whole numbers up to nine digits. `python3 "$J" thresholds --hours 48` changes only the age limit. `python3 "$J" thresholds --reset` clears all three saved choices. Neither command starts an import. Contradictions and suspended rules can still trigger review below the consolidation threshold.
+Use positive whole numbers up to nine digits. The examples unset `JOURNAL_VAULT` for that invocation so the script uses its own vault. `env -u JOURNAL_VAULT python3 "$J" thresholds --hours 48` changes only the age limit. `env -u JOURNAL_VAULT python3 "$J" thresholds --reset` clears all three saved choices. Neither command starts an import. Contradictions and suspended rules can still trigger review below the consolidation threshold.
 
 An environment variable takes precedence for that process only. If clients disagree, [check the saved and effective values](skills/journal/SETUP.md#check-the-active-thresholds) in each client. Remove unwanted overrides from the environment that starts the client.
 

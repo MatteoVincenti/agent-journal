@@ -48,6 +48,11 @@ def guide(part):
 class JournalTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        variables = unittest.mock.patch.dict(os.environ)
+        variables.start()
+        cls.addClassCleanup(variables.stop)
+        for key in ("JOURNAL_IMPORT_BRIEFS", "JOURNAL_IMPORT_HOURS", "JOURNAL_CONSOLIDATE_ENTRIES"):
+            os.environ.pop(key, None)
         cls.home = Path(tempfile.mkdtemp(prefix="journal-test-")).resolve()
         cls.seed = cls.home / "seed"
         cls.follow("mkdir -p \"$VAULT/tools\"", cls.seed)
@@ -174,7 +179,9 @@ class JournalTest(unittest.TestCase):
         self.assertIn("EXISTS, not changed: " + str(vault / "SCHEMA.md"), self.follow("<<'FILL'", vault))
         self.assertEqual(schema, (vault / "SCHEMA.md").read_text(encoding="utf-8"))
         self.follow('rm -r "${VAULT:?}/setup"', vault)
+        self.assertEqual(0, self.run_tool("thresholds", "--briefs", "1").returncode)
         shown = self.follow("brief() {", vault)
+        self.assertIn("briefs=1 ", self.run_tool("thresholds").stdout)
         for line in ("Brief refused: missing 'Evidence:'.", "Brief refused: it holds text that looks like a credential.", "No recorded note matches."):
             self.assertIn("\n" + line, shown)
         self.assertRegex(shown, r"(?m)^4\. .*\n1$")
@@ -2611,8 +2618,11 @@ class JournalTest(unittest.TestCase):
             self.assertIn("thresholds.json", result.stderr)
             self.assertNotIn("secret", result.stderr)
             self.assertEqual(bad, path.read_text(encoding="utf-8"))
-        for args in (("claim", "--force"), ("add", "--author", "Owner", "--project", "my-app"), ("check",)):
+        for args in (("claim", "--force"), ("add", "--author", "Owner", "--project", "my-app")):
             self.assertNotEqual(0, self.run_tool(*args, text=BODY).returncode)
+        check = self.run_tool("check", "--json")
+        self.assertEqual(1, check.returncode)
+        self.assertEqual(["tools/thresholds.json"], json.loads(check.stdout)["invalid-thresholds"])
         self.assertEqual(before, self.inbox.read_bytes())
         self.assertEqual(0, self.run_tool("review", "--impact").returncode)
         path.unlink()
@@ -2620,6 +2630,25 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(2, self.run_tool("thresholds", "--reset").returncode)
         self.assertTrue(path.is_symlink())
         self.assertEqual(before, self.inbox.read_bytes())
+
+    def test_thresholds_guide_pins_the_vault_and_migrates_legacy_defaults(self):
+        other = self.home / "other vault"
+        shutil.copytree(self.seed, other)
+        script = self.vault / "tools/journal.py"
+        # A pre-1.6 script kept its preferences in Python. Its process could override them.
+        script.write_text('import os\nCLAIM_COUNT = int(os.getenv("JOURNAL_IMPORT_BRIEFS", 20))\n'
+                          'CLAIM_HOURS = 24\nCONSOLIDATE_COUNT = 8\n', encoding="utf-8")
+        output = self.follow("runpy.run_path", self.vault, JOURNAL_IMPORT_BRIEFS="2")
+        self.assertIn("effective briefs=2 hours=24 entries_per_domain=8", output)
+        self.assertIn("script briefs=20 hours=24 entries_per_domain=8", output)
+        env = dict(os.environ, VAULT=str(self.vault), JOURNAL_VAULT=str(other), SRC=str(SKILL))
+        migration = subprocess.run(["bash", "-c", guide("thresholds --briefs 20")], env=env, text=True, capture_output=True)
+        self.assertEqual(0, migration.returncode, migration.stderr)
+        self.assertFalse((other / "tools/thresholds.json").exists())
+        shutil.copyfile(TOOL, script)
+        shown = subprocess.run(["bash", "-c", guide('journal.py" thresholds\n')], env=env, text=True, capture_output=True)
+        self.assertIn("briefs=20 hours=24 entries_per_domain=8", shown.stdout)
+        self.assertFalse((other / "tools/thresholds.json").exists())
 
     def test_the_import_thresholds_can_be_set(self):
         self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY)
@@ -3481,7 +3510,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(0, self.run_tool("add", "--author", "Owner", "--project", "existing", text=BODY).returncode)
         pending = self.inbox.read_bytes()
         script = self.vault / "tools/journal.py"
-        self.assertEqual(0, self.run_tool("thresholds", "--briefs", "20", "--hours", "24").returncode)
+        self.assertEqual(0, self.run_tool("thresholds", "--briefs", "20", "--hours", "24", "--entries-per-domain", "8").returncode)
         settings = script.with_name("thresholds.json")
         original = settings.read_bytes()
         for _ in range(2):
@@ -3490,7 +3519,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             shutil.copyfile(skill / "journal.py", script)
             self.assertEqual(original, settings.read_bytes())
             output = self.follow('journal.py" thresholds', self.vault, **env)
-            self.assertIn("briefs=20 hours=24 entries_per_domain=20", output)
+            self.assertIn("briefs=20 hours=24 entries_per_domain=8", output)
             self.assertIn("{{VAULT}}", (skill / "SKILL.md").read_text(encoding="utf-8"))
             self.follow("<<'FILL'", self.vault, **env)
             self.follow("put() {", self.vault, **env)
