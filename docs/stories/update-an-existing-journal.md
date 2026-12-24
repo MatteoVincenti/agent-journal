@@ -9,11 +9,11 @@ read_when: Changing how an existing journal or its client profiles are updated
 
 # Update an existing journal without losing a pending brief
 
-As a journal owner, I want to update the skill and the script my clients run while a brief is waiting, so that the keeper can import it in the next regular batch.
+As a journal owner, I want my chosen import and consolidation thresholds and any waiting brief to survive a skill and script update. I should be able to set the limits once for all clients using this vault.
 
 ## What the owner sees
 
-1. Before the update, the agent identifies the existing vault, selected clients, active script version and thresholds.
+1. The owner can change a single limit or all three with [the threshold command](../../README.md#configure-thresholds). Before the update, the agent identifies the vault, selected clients, active script version and any environment overrides. A user who changed defaults in an older script gets a one-time transfer to vault settings.
 2. The owner installs the chosen tag. The new skill may still contain path placeholders. The clients continue to use the previous vault script until it is updated.
 3. The agent follows [Update it](../../skills/journal/SETUP.md#update-it), shows differences and gets approval before replacing existing files. It skips the first installation demo because that demo claims waiting briefs.
 4. The agent reports both versions, the active thresholds and the result of `check`. The brief is still waiting. Repeating the update leaves it there.
@@ -39,7 +39,10 @@ Run the [focused command](../../DEVELOPMENT.md#test-an-update) against an invent
 | A separate Claude skill directory, wrong link or broken link gets a warning on both runs. The shared link continues to work. | `test_setup_reports_a_divergent_claude_skill_without_writing_through_it` |
 | A redirected shared directory stops automatic copies. A new Claude link resolves to the shared directory even at a different directory depth. | `test_setup_checks_the_shared_destination_before_writing_and_verifies_new_aliases` |
 | Reading thresholds leaves the vault unchanged even when one brief makes the import due. | `test_the_guide_checks_thresholds_without_claiming_a_due_inbox` |
-| Two simulated reinstalls restore the script path in the skill and both procedures. The client instruction sections and hook counts stay stable. The inbox is byte-for-byte unchanged. | `test_reinstalling_the_skill_restores_the_vault_path_without_claiming_briefs` |
+| Partial edits, environment overrides and reset keep saved and effective values distinct. | `test_thresholds_persist_partial_edits_and_isolate_process_overrides` |
+| Either import limit can make a batch due. Domain limits work independently. | `test_thresholds_control_import_age_count_and_consolidation` |
+| Invalid data stops a write before the inbox changes. | `test_thresholds_reject_invalid_settings_before_any_inbox_write` |
+| Two simulated reinstalls preserve vault thresholds and restore the script path in the skill and both procedures. The client instruction sections and hook counts stay stable. The inbox is byte-for-byte unchanged. | `test_reinstalling_the_skill_restores_the_vault_path_without_claiming_briefs` |
 | An update from a clone stages replacements for locally edited skill files, leaving those files and the inbox untouched. | `test_update_from_a_clone_preserves_custom_files_and_pending_briefs` |
 
 ## Manual checks

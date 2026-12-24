@@ -9,6 +9,7 @@ Run the commands below from the repository root on macOS or Linux. You need Git,
 | [`skills/journal/`](skills/journal/) | Source for the distributed skill. Edit the script, templates and procedures here. |
 | `~/.agents/skills/journal/` | Shared skill in a user's home directory. The installer can replace this whole directory, including files with the vault path filled in. |
 | `$VAULT/tools/journal.py` | Script the configured clients run. Downloading a skill leaves this copy in place until the agent completes [the update](skills/journal/SETUP.md#update-it). |
+| `$VAULT/tools/thresholds.json` | Optional owner preferences. A release must leave the file in place. |
 
 The [test suite](tests/test_journal.py) creates a temporary home and vault. It runs shell blocks from [SETUP.md](skills/journal/SETUP.md) and points the tool at invented notes. Keep those blocks in the guide when editing the surrounding text.
 
@@ -55,19 +56,20 @@ To opt in on every commit, first inspect `git config --get core.hooksPath` and `
 
 ## Test an update
 
-Run the six checks for [updating a journal with a pending brief](docs/stories/update-an-existing-journal.md).
+Run the nine checks for [updating a journal with a pending brief](docs/stories/update-an-existing-journal.md).
 
 ```bash
 python3 -m unittest discover -s tests -v \
   -k test_the_guide_works_from_an_empty_folder \
   -k test_the_guide_checks_thresholds \
+  -k test_thresholds_ \
   -k test_setup_reports_a_divergent_claude_skill \
   -k test_setup_checks_the_shared_destination \
   -k test_reinstalling_the_skill \
   -k test_update_from_a_clone
 ```
 
-Look for six test names and a final `OK`. The tests exercise initial setup, redirected skill paths, threshold checks, reinstallation and an update from a clone. The reinstall test copies the templates twice to simulate the installer. It cannot tell which skills `npx` offers or whether a running client has loaded its hooks.
+Look for nine test names and a final `OK`. The tests exercise initial setup, redirected skill paths, threshold precedence, validation, reset and import decisions, reinstallation and an update from a clone. The reinstall test copies the templates twice to simulate the installer. It cannot tell which skills `npx` offers or whether a running client has loaded its hooks.
 
 ## Test evidence review
 

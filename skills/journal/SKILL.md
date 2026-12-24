@@ -14,6 +14,10 @@ J="{{VAULT}}/tools/journal.py"
 
 Run it from the project's folder: the Git remote or the folder name selects the project.
 
+## Configure this vault
+
+When the owner asks about import or consolidation limits, run `python3 "$J" thresholds`. To save their choices use only the options they specify, for example `python3 "$J" thresholds --briefs 20 --hours 24 --entries-per-domain 20`. Use `--reset` only when the owner asks to clear all saved limits. Report the effective values and any environment overrides. Never edit the script for this purpose or rewrite the settings on update. Changing thresholds does not claim the inbox.
+
 ## The loop
 
 Each session feeds the next one. Do your part and leave the rest to the tool and the two agents.
