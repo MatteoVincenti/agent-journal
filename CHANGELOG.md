@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- A longer question can match a reviewed topic and outcome even when their words are separated. The prompt hook checks whether direct hits on a reviewed item support the task and withholds tied alternatives. Tool and project limits still apply.
+
 ## [1.4.0] - 2026-12-23
 
 Existing journals need no migration. Follow [Update it](skills/journal/SETUP.md#update-it) to preserve local thresholds and vocabulary.

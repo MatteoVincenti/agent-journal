@@ -204,9 +204,19 @@ The hook can recognize a reviewed expression when the spacing changes. For examp
 
 For an item's two groups, the hook prefers exact wording. It also recognizes short insertions and can reverse two content words. If the keeper recorded “work space” and “lost keys”, “Finch workspace keys are lost” can find that item. Each expression allows at most two extra words. Words inside that span cannot double as evidence for the other group.
 
-A partial expression needs stronger support. The question must name a tool required by the item and match one group exactly. Outside that match it needs a word used in at least two expressions from the other group and a further distinct word from either group. Several endings of one word count as one expression. These checks run locally in any reviewed language. A paraphrase with no shared vocabulary can still be missed.
+For a partial expression with one exact group, the hook can use a recurring word when the question names a required tool. Outside that match it needs a word used in at least two expressions from the other group and a further distinct word from either group. Several endings of one word count as one expression. These checks run locally in any reviewed language. A paraphrase with no shared vocabulary can still be missed.
 
 A recurring word must distinguish the task from the subject. When the task matches exactly, a recurring subject word can still help identify the item. If ordinary matching fails, the hook can also recognize parts of longer compounds. For example, a review with the German words `Fotorahmen` and `Farbe` in different task expressions can support `Rahmenfarbe` when the tool and a separate subject match. In writing without spaces, two non-overlapping fragments from different task expressions can support a complete subject. A single fragment is insufficient. These checks skip entries with explicit operation requirements and stay silent on ties.
+
+### When the question separates the subject from the problem
+
+Suppose a review pairs “shipping invoice” with “duplicate charges”. A question such as “Why does the Finch shipping invoice show duplicate customs and handling charges?” can still match. Asking how to change the paper size for that invoice should stay quiet. Both questions name the same tool and document.
+
+After checking complete expressions, the hook can combine words from one review with the item's own title, conditions, advice and entry keywords. It looks for separate evidence of the subject and the problem. A few matching words in a rule's sources alone cannot establish that connection. Tool names do not count as evidence of an action. A required tool must still match, and an explicit operation cannot be bypassed by loose wording.
+
+The extra check uses words that are unusual among the visible reviewed items. When several new candidates qualify, it favors the most distinctive combination and stays silent on a tie. A direct keyword hit can also drop out when it names only the subject of a reviewed item.
+
+`vocabulary --all-projects --coverage` reports which eligible items the keeper has reviewed for each language. Even at full coverage, questions can use unfamiliar words or leave out a required tool. To measure retrieval, use new questions with expected answers and separate controls about different tasks. Count missed answers and irrelevant suggestions separately, including second suggestions.
 
 ### Different tasks in the same tool
 
