@@ -10,6 +10,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - After a successful rule approval, the journal skill sends the selected versions to the keeper for vocabulary review in the vault's languages. Interrupted reviews can resume by ID without importing briefs or repeating the approval.
 - Prompt suggestions filter out short matches that only repeat a reviewed subject and isolated fragments of a task in an unrelated request. Manual search stays available.
+- The keeper can record indirect descriptions for tool-specific advice. When ordinary search is silent, the prompt hook checks each combination separately and requires a complete subject and outcome in the same sentence. Existing reviews need no migration.
 
 ## [1.6.0] - 2026-12-24
 

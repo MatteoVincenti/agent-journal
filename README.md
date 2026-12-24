@@ -224,6 +224,14 @@ A recurring word must distinguish the task from the subject. When the task match
 
 If a review lists “shows nothing” and “returns nothing”, the word “nothing” alone in “hide the invoice reports and change nothing else” does not describe the failure. The hook checks how a lone fragment connects to the subject or to a separate condition in the advice. A second translation cannot make the subject count as an action. A short question naming just the reviewed subject can also stay silent. Use `find` for a broader search.
 
+### When you describe the result in other words
+
+Suppose a rule concerns unreadable invoice reports. You might write “My monthly statement arrived as a blank page in Lark.” The keeper can record “monthly statement” and “blank page” as a pair that also requires “arrived”. The hook can then find the rule without treating every question about a statement as a failure. “My monthly statement arrived intact in Lark. How do I add a blank page to a letter?” stays quiet for that combination.
+
+The hook checks these alternatives only after ordinary search returns nothing. It needs the applicable tool and separate, complete expressions from one language review. The subject and the outcome must occur in the same sentence. An optional condition can also appear in the sentence immediately before or after it. Words in the tool name supply no evidence. Ties stay silent. Entries with an explicit operation keep their existing checks.
+
+The keeper considers alternatives during vocabulary review. Updating the script leaves earlier reviews intact. To extend one, ask the keeper for “Vocabulary only, revise existing vocabulary, preview only” with the ID. Check the proposed expressions against a related task before asking the keeper to save them. The hook uses the local dictionary and never sends the question to a translation service.
+
 ### When the question separates the subject from the problem
 
 Suppose a review pairs “shipping invoice” with “duplicate charges”. A question such as “Why does the Finch shipping invoice show duplicate customs and handling charges?” can still match. Asking how to change the paper size for that invoice should stay quiet. Both questions name the same tool and document.

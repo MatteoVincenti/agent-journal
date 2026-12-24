@@ -1742,6 +1742,115 @@ class JournalTest(unittest.TestCase):
             self.assertIn("JRN-4", submit("The Lark invoice reports summary shows nothing"))
             self.assertEqual("", submit("The Lark invoice reports summary shows nothing"))
 
+    def test_indirect_descriptions_reach_both_hooks_without_relaxing_the_primary_pair(self):
+        self.create(title="Inspect Lark invoice reports", tools=["Lark 4"], projects=["All projects"])
+        row, = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)["items"]
+        self.assertTrue(row["allow_alternatives"])
+        terms = {"primary": [["invoice reports"], ["unreadable"]],
+                 "alternatives": [[["monthly statement"], ["arrived"], ["blank page", "missing total{|s}"]],
+                                  [["billing summary"], ["empty document"]]]}
+        record = dict(id=row["id"], revision=row["revision"], terms={"en": terms})
+        saved = self.run_tool("vocabulary", "--save", text=json.dumps([record]))
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        path = self.vault / "synonyms.md"
+        before = path.read_bytes()
+        for client in ("codex", "claude"):
+            def submit(question, client=client):
+                return self.configured_hook(client, "UserPromptSubmit", {"prompt": question, "session_id": "alt"})
+            for other in ["Lark monthly statement arrived, can I change the page size?",
+                          "Lark monthly statement with missing totals",
+                          "The Lark monthly statement arrived intact. How do I add a blank page to a letter?",
+                          "Lark monthly statement arrived with an empty document",
+                          "Other monthly statement arrived with missing totals",
+                          "Lark monthly statement arrived with missing monthly totals",
+                          "Lark monthly statement arrived with missing. Totals are on another page."]:
+                self.assertEqual("", submit(other), other)
+            question = "The totals are wrong. A blank page arrived in Lark 4.2 instead of my monthly statement."
+            self.assertIn("JRN-4", submit(question))
+            self.assertEqual("", submit(question))
+        self.assertEqual(path.read_bytes(), before)
+        review, = json.loads(self.run_tool("vocabulary", "JRN-4", "--revise").stdout)["items"]
+        self.assertIn("monthly statement / arrived / blank page", review["previous"]["en"])
+        retry = dict(record, previous=review["previous"])
+        self.assertEqual(0, self.run_tool("vocabulary", "--save", text=json.dumps([retry])).returncode)
+        self.assertEqual(path.read_bytes(), before)
+        retry["previous"]["en"] = "invoice reports / unreadable"
+        self.assertNotEqual(0, self.run_tool("vocabulary", "--save", text=json.dumps([retry])).returncode)
+        self.assertEqual(path.read_bytes(), before)
+        path.write_text(path.read_text() + "Operation JRN-4: inspect\n")
+        restricted, = json.loads(self.run_tool("vocabulary", "JRN-4", "--revise").stdout)["items"]
+        self.assertFalse(restricted["allow_alternatives"])
+        self.assertEqual("", self.hook("prompt", text=json.dumps({"prompt": question})).stdout)
+
+    def test_indirect_descriptions_are_literal_scoped_and_unambiguous(self):
+        j = runpy.run_path(str(TOOL))
+        doc = dict(id="TST-1", kind="rule", status="Approved", warnings=[], title="Inspect Finch delivery notices",
+                   when="Finch", tools=["Finch 7.3"], claim="Inspect each failed delivery.",
+                   subjects=[], keys="", text="")
+        def ids(q, reviews, docs=(doc,), operations=None):
+            cues = {(d["id"], j["vocabulary_revision"](d), lang): "parcel / crushed ; " + terms
+                    for d in docs for lang, terms in reviews.items()}
+            terms = j["prompt_terms"](q, {})
+            return [d["id"] for d in j["prompt_matches"](docs, terms, {}, q, operations, cues)]
+        reviews = {"es": "envío / ha llegado / caja vacía", "ar": "الشحنة / صندوق فارغ", "ja": "荷物 / 空箱"}
+        for q in ["Finch el envío ha llegado en una caja vacía", "في Finch الشحنة في صندوق فارغ",
+                  "Finch の荷物は空箱でした"]:
+            self.assertEqual(["TST-1"], ids(q, reviews), q)
+            self.assertEqual([], ids(q.replace("Finch", "Rook"), reviews))
+            self.assertEqual([], ids(q, reviews, (doc, dict(doc, id="TST-2"))))
+            self.assertEqual(["TST-1"], ids(q, reviews, (doc, dict(doc, id="TST-2", warnings=["expired"]))))
+            self.assertEqual([], ids(q, reviews, (dict(doc, tools=[]),)))
+            self.assertEqual([], ids(q, reviews, operations={"TST-1": "replace"}))
+        self.assertEqual([], ids("Finch envío صندوق فارغ", reviews))
+        self.assertEqual([], ids("Finch envío ha llegado vacía caja", reviews))
+        self.assertEqual([], ids("Finch envío ha llegado caja vacíamente", reviews))
+        overlap = {"en": "shipment box / box empty"}
+        self.assertEqual([], ids("Finch shipment box empty", overlap))
+        self.assertEqual(["TST-1"], ids("Finch shipment box with another box empty", overlap))
+        self.assertEqual(["TST-1"], ids("Finch shipment box empty shipment box", overlap))
+        self.assertEqual(["TST-1"], ids("Finch crushed parcel", reviews))
+        product = dict(doc, title="Inspect saved credentials", when="Finch Password Reset",
+                       tools=["Finch Password Reset 7.3"])
+        self.assertEqual([], ids("How do I uninstall Finch Password Reset?", {"en": "password / reset"}, (product,)))
+        self.assertEqual([], ids("How do I uninstall Finch  \n  Password Reset?", {"en": "password / reset"}, (product,)))
+        family = dict(doc, title="Inspect saved credentials in Password", when="Testing",
+                      tools=["Password Editor 1", "Password Vault 2"])
+        self.assertEqual([], ids("How do I reset the toolbar in Password?", {"en": "password / reset"}, (family,)))
+        self.assertEqual(["TST-1"], ids("Finch Password Reset: reset the password",
+                                        {"en": "password / reset"}, (product,)))
+        conditional = {"en": "freight / arrived / damaged"}
+        self.assertEqual(["TST-1"], ids("It arrived in Finch. The freight is damaged.", conditional))
+        self.assertEqual([], ids("Finch freight arrived. The scanner is damaged.", conditional))
+        self.assertEqual([], ids("Finch freight arrived。The scanner is damaged.", conditional))
+        self.assertEqual([], ids("Finch freight arrived؟ The scanner is damaged.", conditional))
+        self.assertEqual([], ids("It arrived in Finch. Then it left. The freight is damaged.", conditional))
+        question = "Finch damaged freight arrived"
+        other = dict(doc, id="TST-2")
+        key = doc["id"], j["vocabulary_revision"](doc), "en"
+        valid = "parcel / crushed ; freight / arrived / damaged"
+        terms = j["prompt_terms"](question, {})
+        self.assertEqual([], j["prompt_matches"]([dict(doc, claim="New advice.")], terms, {}, question,
+                                                 cues={key: valid}))
+        direct = {(other["id"], j["vocabulary_revision"](other), "en"): "freight / damaged", key: valid}
+        hits = j["prompt_matches"]([doc, other], terms, {}, question, cues=direct)
+        self.assertEqual(["TST-2"], [item["id"] for item in hits])
+
+    def test_indirect_descriptions_validate_the_entire_review_before_writing(self):
+        self.create(title="Inspect Lark reports", tools=["Lark 10.1"], projects=["All projects"])
+        row, = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)["items"]
+        pair = [["statements"], ["empty document"]]
+        before = self.tree()
+        for bad in [None, [], [pair] * 5, [[["missing"]]], [pair * 2], [[["Lark"], ["blank"]]],
+                    [[["my-app"], ["blank"]]], [[["statement"], ["statement"]]],
+                    [[["invoice"], ["a/file"]]], [[["invoice"], ["blank"], ["blank"]]],
+                    [[["a{a|b|c|d|e|f|g|h|i|j|k|l}"] * 12, ["blank"]]]]:
+            record = dict(id=row["id"], revision=row["revision"], terms={
+                "en": pair, "it": {"primary": pair, "alternatives": bad}})
+            result = self.run_tool("vocabulary", "--save", "--include", "it", text=json.dumps([record]))
+            self.assertNotEqual(0, result.returncode, bad)
+            self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(before, self.tree())
+
     def test_cue_paraphrases_require_complete_independent_evidence(self):
         query_type = runpy.run_path(str(TOOL))["CueQuery"]
         for value, query in [

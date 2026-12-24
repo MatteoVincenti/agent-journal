@@ -25,10 +25,11 @@ python3 -m unittest discover -s tests -v \
   -k test_rule_approval_splits_keeper_work \
   -k test_recurring_task_fragment \
   -k test_task_fragments_need_a_qualifier \
+  -k test_indirect_descriptions \
   -k test_configured_hooks_reject_a_remote_fragment
 ```
 
-Check that all ten tests ran. They cover first use, task selection, separated clues, silent prompts, deadlines and [approval through vocabulary review](../stories/approve-a-rule.md). Run the [full suite](../../DEVELOPMENT.md#run-the-full-suite) before opening a pull request.
+Check that all 13 tests ran. They cover first use, task selection, separated clues, indirect descriptions, silent prompts, deadlines and [approval through vocabulary review](../stories/approve-a-rule.md). Run the [full suite](../../DEVELOPMENT.md#run-the-full-suite) before opening a pull request.
 
 ## Investigate a change in results
 
@@ -37,3 +38,5 @@ Check that all ten tests ran. They cover first use, task selection, separated cl
 3. Compare the first result and both available positions. Count unrelated suggestions even when the expected ID appears. List the cases gained and lost separately, including useful alternatives.
 4. Check [the search budget](../../README.md#prompt-response-time-and-privacy) before counting silence as a miss. Report timeouts separately. Compare the whole command with a cold cache and then with a warm one.
 5. If vocabulary also changes, repeat with the same code and only the vocabulary changed. Report which languages and clients you actually checked.
+
+For [indirect descriptions](../../README.md#when-you-describe-the-result-in-other-words), try a subject and an outcome in the same sentence. Move an optional condition one sentence away, then two. Check that the product name alone cannot supply either clue. Try moving the outcome into a separate request. Keep cases used to adjust expressions out of the blind comparison. Freeze the code and vocabulary before evaluating new questions.
