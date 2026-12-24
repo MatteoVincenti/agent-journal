@@ -15,6 +15,7 @@ import errno
 import fcntl
 import functools
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -964,15 +965,15 @@ def cue_lines(lines):
     return {(m[1], m[2], m[3]): m[4] for line in lines if (m := CUE.match(line))}
 
 
-def cue_value(groups, doc, private, pending):
-    """A topic and a separate symptom or goal. An explicit skip completes the review."""
-    if groups == []:
-        return "-"
-    if (not isinstance(groups, list) or len(groups) != 2 or
+def cue_groups(groups, doc, private, pending, *, alternative=False):
+    """Keep the groups independent and count the work of expanding literal families."""
+    sizes = (2, 3) if alternative else (2,)
+    if (not isinstance(groups, list) or len(groups) not in sizes or
             any(not isinstance(group, list) or not 1 <= len(group) <= 12 for group in groups)):
-        die("Give two lists of 1 to 12 expressions or [] to skip this language.")
+        die("Give two lists of 1 to 12 expressions. An alternative can include a third list.")
     tools = tool_names(doc["tools"])
-    reviewed = []
+    reviewed = set()
+    count = 0
     for group in groups:
         terms = set()
         for term in group:
@@ -982,10 +983,34 @@ def cue_value(groups, doc, private, pending):
                     or any(mentions_tool(form, name) for name in tools) for form in forms):
                 die(f"Use only generic terms or literal families for {doc['id']}. Omit tools and pending terms.")
             terms.update(forms)
-        reviewed.append(terms)
-    if not reviewed[0].isdisjoint(reviewed[1]):
-        die("Topic and task expressions must be distinct.")
-    return " / ".join(", ".join(dict.fromkeys(map(folded, group))) for group in groups)
+            count += len(forms)
+        if not reviewed.isdisjoint(terms):
+            die("Use distinct expressions in each group.")
+        reviewed.update(terms)
+    return " / ".join(", ".join(dict.fromkeys(map(folded, group))) for group in groups), count
+
+
+def cue_value(groups, doc, private, pending):
+    """Keep one revision per language. Older two-list reviews need no migration."""
+    if groups == []:
+        return "-"
+    alternatives = []
+    if isinstance(groups, dict):
+        alternatives = groups.get("alternatives")
+        if (set(groups) != {"primary", "alternatives"} or not isinstance(alternatives, list)
+                or not 1 <= len(alternatives) <= 4):
+            die("Give a primary pair and one to four alternative combinations.")
+        groups = groups["primary"]
+    primary, _ = cue_groups(groups, doc, private, pending)
+    values = [primary]
+    remaining = 128
+    for combination in alternatives:
+        value, count = cue_groups(combination, doc, private, pending, alternative=True)
+        remaining -= count
+        if remaining < 0:
+            die("Use at most 128 expanded forms across alternatives in one language.")
+        values.append(value)
+    return " ; ".join(values)
 
 
 def merge_vocabulary(lines, records, docs, languages, private, pending):
@@ -1079,6 +1104,8 @@ def vocabulary(args):
                 totals[code] = counts
             print(json.dumps(dict(eligible=len(selected), remaining=len(missing), languages=totals)))
             return
+        operations = {m[1] for line in lines if (m := OPERATION.match(line))}
+        visible_tools = tool_names(tool for doc in docs.values() for tool in doc["tools"])
         items, remaining = [], 0
         for item in dict.fromkeys(args.ids or sorted(docs)):
             doc = docs[item]
@@ -1089,7 +1116,8 @@ def vocabulary(args):
                 remaining += 1
                 if len(items) < args.limit:
                     row = dict(id=item, revision=revision, languages=requested, title=doc["title"],
-                               advice=cut(doc["claim"], 320), when=cut(doc["when"], 180), tools=doc["tools"])
+                               advice=cut(doc["claim"], 320), when=cut(doc["when"], 180), tools=doc["tools"],
+                               allow_alternatives=item not in operations and bool(required_tools(doc, visible_tools)))
                     if args.revise:
                         row["previous"] = reviewed
                     items.append(row)
@@ -2581,9 +2609,13 @@ HYPHENS = "-‐‑"
 
 
 def mentions_tool(text, name, *, compounds=None):
+    return any(tool_spans(text, name, compounds))
+
+
+def tool_spans(text, name, compounds):
     """Match a complete tool name, preserving punctuation and boundaries between scripts."""
     if name not in text:
-        return False
+        return
     # Keep names such as C, C++, C# and dotted names distinct. Adjacent words
     # in continuous scripts do not need a space, even around punctuation.
     def attached(c, edge):
@@ -2615,8 +2647,7 @@ def mentions_tool(text, name, *, compounds=None):
             if any(other.startswith(name + "-") and (tail == other or tail.startswith(other + "-"))
                    for other in compounds):
                 continue
-        return True
-    return False
+        yield start, end
 
 
 def tool_names(tools):
@@ -2737,6 +2768,34 @@ class CueQuery:
                     and (end == len(self.text) or self.text[end] == " " or unicodedata.name(form[-1], "").startswith(CONTINUOUS_SCRIPTS))):
                 yield strength, start, end
             start = self.text.find(form, start + 1)
+
+    def combination(self, value, adjacent=()):
+        """A subject and outcome in one sentence, optionally qualified nearby."""
+        groups = value.split(" / ")
+        if len(groups) not in (2, 3):
+            return False
+        spans = []
+        for i, group in enumerate(groups):
+            forms = {form for term in group.split(", ") for form in operation_forms(term)}
+            # Only the middle condition may come from a neighboring sentence.
+            if i == 1 and len(groups) == 3 and any(
+                    next(q.literal(form, self.EXACT), None) for q in adjacent for form in forms):
+                continue
+            hits = [(start, end) for form in forms for _, start, end in self.literal(form, self.EXACT)]
+            if not hits:
+                return False
+            spans.append(hits)
+        # At most six orders. For each, the earliest end leaves the most
+        # space for later groups, even with repeated or nested expressions.
+        for order in itertools.permutations(spans):
+            cursor = 0
+            for choices in order:
+                cursor = min((end for start, end in choices if start >= cursor), default=None)
+                if cursor is None:
+                    break
+            else:
+                return True
+        return False
 
     def spans(self, form):
         yield from self.literal(form, self.EXACT)
@@ -2919,6 +2978,78 @@ def related_task(value, words):
     return any(len(counts[x]) >= 2 and (strong(x, a) or strong(y, b))
                and not related_word(a, b) and not related_word(x, y)
                for x, a in pairs for y, b in pairs)
+
+
+def split_reviews(cues):
+    """Keep alternative words out of partial matches and ordinary ranking."""
+    primary = {}
+    extra = {}
+    for key, value in cues.items():
+        primary[key], sep, tail = value.partition(" ; ")
+        if sep and primary[key] != "-":
+            extra.setdefault(key[:2], []).extend(tail.split(" ; ", 4)[:4])
+    return primary, extra
+
+
+def alternative_sentences(prompt, visible_tools):
+    """Mask only the actual label spans, retaining repetitions outside the tool name."""
+    text = re.sub(r"\s+", lambda m: "\n" if "\n" in m[0] else " ", "\n".join(folded(prompt).splitlines()))
+    labels = text.replace("\n", " ")
+    masked = list(text)
+    for name in visible_tools:
+        for start, end in tool_spans(labels, name, visible_tools):
+            masked[start:end] = ["\n" if c == "\n" else "_" for c in text[start:end]]
+    # Keep elisions, hyphens and combining marks. Other punctuation
+    # interrupts a literal phrase even when it does not end a sentence.
+    stops = ("FULL STOP", "QUESTION MARK", "EXCLAMATION MARK", "SEMICOLON", "DANDA", "ELLIPSIS")
+    parts = []
+    for c in phrase_key(re.sub(r"(?<=\d)\.(?=\d)", "_", "".join(masked))):
+        if word_character(c) or c == " ":
+            parts.append(c)
+        else:
+            parts.append("\n" if c == "\n" or unicodedata.name(c, "").endswith(stops) else " _ ")
+    sentences = []
+    budget = 64
+    for line in "".join(parts).splitlines():
+        words = line.split()[:budget]
+        if words:
+            sentences.append(CueQuery(" ".join(words)))
+            budget -= len(words)
+        if not budget:
+            break
+    return sentences
+
+
+def alternative_match(eligible, extra, prompt, visible_tools, operations):
+    """Only an unambiguous, tool-specific description can recover a silent prompt."""
+    def sentences(tools):
+        queries = alternative_sentences(prompt, tools)
+        return [(q, queries[max(0, i - 1):i] + queries[i + 1:i + 2]) for i, q in enumerate(queries)]
+
+    def matches(choices, nearby):
+        return any(q.combination(value, others) for value in choices for q, others in nearby)
+
+    nearby = sentences(visible_tools)
+    reviewed_ids = {item for item, _ in extra}
+    result = []
+    question = " ".join(folded(prompt).split())
+    for doc in eligible:
+        key = doc["id"]
+        if key not in reviewed_ids or (operations and key in operations):
+            continue
+        choices = extra.get((key, vocabulary_revision(doc)))
+        if not choices or not matches(choices, nearby):
+            continue
+        required = required_tools(doc, visible_tools)
+        if not any(mentions_tool(question, name, compounds=visible_tools) for name in required):
+            continue
+        # A family inferred from this item's title may not be a stored label.
+        if required - visible_tools and not matches(choices, sentences(visible_tools | required)):
+            continue
+        if result:
+            return []
+        result.append(doc)
+    return result
 
 
 def cue_matches(eligible, cues, prompt, visible_tools, *, pending=None):
@@ -3428,7 +3559,9 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
     visible_tools = tool_names(tool for doc in eligible for tool in doc["tools"])
     corpus = eligible
     pending = []
+    extra = {}
     if cues and needed == 2:
+        cues, extra = split_reviews(cues)
         reviewed_matches = cue_matches(eligible, cues, prompt, visible_tools, pending=pending)
         if len(reviewed_matches) == 1:
             return reviewed_matches
@@ -3436,6 +3569,7 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
             # Break a tie only with independent document evidence.
             eligible = reviewed_matches
             pending.clear()
+            extra.clear()
 
     def corroborated_pair(doc):
         # A question can name the method directly in another language. Require
@@ -3497,15 +3631,21 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
                                          for slot in concepts(str(field))) for doc in fallback}
         counts = collections.Counter(evidence.values())
         fallback = [doc for doc in fallback if counts[evidence[doc["id"]]] == 1]
-    if not candidates and not fallback:
-        direct = related_match(pending, tokens, prompt, visible_tools, operations) if pending else []
-        return direct or reviewed_context(pending, tokens, prompt, visible_tools, operations, [])
-    with contextlib.closing(sqlite3.connect(":memory:")) as base:
-        hits = rank_slots(base, candidates or fallback, slots, 2, searchable, minimum=2 if candidates else 1)
-    # A weaker match should never fill the second suggestion.
-    if len(hits) == 2 and hits[1]["matched"] < hits[0]["matched"]:
-        hits = hits[:1]
-    return reviewed_context(pending, tokens, prompt, visible_tools, operations, hits)
+    hits = []
+    if candidates or fallback:
+        with contextlib.closing(sqlite3.connect(":memory:")) as base:
+            hits = rank_slots(base, candidates or fallback, slots, 2, searchable, minimum=2 if candidates else 1)
+        # A weaker match should never fill the second suggestion.
+        if len(hits) == 2 and hits[1]["matched"] < hits[0]["matched"]:
+            hits = hits[:1]
+    elif pending:
+        hits = related_match(pending, tokens, prompt, visible_tools, operations)
+        if hits:
+            return hits
+    matches = reviewed_context(pending, tokens, prompt, visible_tools, operations, hits)
+    if matches or not extra:
+        return matches
+    return alternative_match(eligible, extra, prompt, visible_tools, operations)
 
 
 def prompt_hint(doc, remaining, limit):
@@ -3677,8 +3817,10 @@ def prompt_search(args, event):
     cues = cue_lines(vocabulary)
     if not terms:
         # Two complete expressions can occur in a single unsegmented run.
+        cues, extra = split_reviews(cues)
         query = CueQuery(prompt)
-        if not any(query.match(value) for value in cues.values()):
+        if not any(query.match(value) for value in cues.values()) and not any(
+                query.combination(value) for choices in extra.values() for value in choices):
             return
     docs = prompt_documents()
     operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
@@ -3688,6 +3830,8 @@ def prompt_search(args, event):
         eligible = [doc for doc in docs if prompt_eligible(doc)]
         tools = tool_names(tool for doc in eligible for tool in doc["tools"])
         matches = cue_matches(eligible, cues, prompt, tools)
+        if not matches and extra:
+            matches = alternative_match(eligible, extra, prompt, tools, operations)
         if len(matches) != 1:
             return
     header = "Journal matches. Check applicability with journal.py read ID."

@@ -33,11 +33,20 @@ On a `Vocabulary only:` handoff after approval, work only on the listed IDs and 
    - Test an unrelated action on the same object with a side condition that shares one word with the symptom. Prefer expressions that distinguish an observed failure from a request to produce that state deliberately.
    - Include ordinary names for the affected object and common ways to describe the outcome. Cover both open phrases and natural compounds with different stems, inflected nouns and comparisons where relevant. In scripts without spaces, prefer short self-contained expressions over complete sentences.
    - Use the natural compound in each language. The hook already tries joined and separated spellings, short insertions and reversed two-word expressions. Spend the remaining space on different vocabulary. Avoid repeating a generic word across several expressions as the hook can use recurring words as partial evidence.
+   - When the returned item has `allow_alternatives` set to true, consider how someone might describe the same problem without naming either the technical subject or the usual task. If the two groups miss these descriptions, add separate combinations as shown below. Do this during ordinary reviews as well as requested revisions. Work from the advice alone. Never read a question log.
 4. Copy the ID and revision exactly. Return one JSON array with one record per item. Here is an invented example of its shape.
 
    ```json
    [{"id":"TST-14","revision":"0000000000000000","terms":{"en":[["archive","backup"],["corrupt","unreadable"]],"it":[["archiv{io|i}","copia di sicurezza"],["illeggibile","danneggiat{o|a}"]]}}]
    ```
+
+   For indirect descriptions, a language can instead have a `primary` pair and one to four `alternatives`. Preserve the primary pair when extending an existing review. Each alternative requires one complete expression from each group. Put the subject first and the symptom or outcome last. These must appear in the same sentence, in either order. If either clue would otherwise be too broad, add a condition **between** the groups. Only this condition can occur in an adjacent sentence. For example, a review about archive extraction problems could use this value for one language.
+
+   ```json
+   {"primary":[["archive","backup"],["corrupt","unreadable"]],"alternatives":[[["saved copy","compressed folder"],["cannot extract","fails to unpack"]],[["restore","extraction"],["completed","reported success"],["folder is unexpectedly empty","files missing"]]]}
+   ```
+
+   Think through colloquial names, effects observed in place of technical errors, a change from earlier behaviour and an unmet expectation. Include common variants, contractions and idioms as short literal families. Preserve negation and word order. Each group allows 1–12 terms, with at most 128 expanded forms across all alternatives in one language. The hook does not borrow fragments from these groups. Check every combination against nearby requests, including a working feature the user wants to change. Omit a combination that would match them. When revising, preserve useful earlier alternatives from the same language. In `previous`, ` ; ` separates combinations and ` / ` separates required groups.
 
 5. Unless previewing, pass the array on standard input to `python3 "$J" vocabulary --save` with the same project and language options. Use a quoted here-document. If validation fails, correct the affected terms and retry the batch. If a revision or a concurrent review changed, reload the outstanding items first. Never edit the dictionary directly. An explicit skip completes that language for this revision.
 
