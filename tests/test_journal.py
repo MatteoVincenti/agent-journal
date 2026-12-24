@@ -1699,6 +1699,35 @@ class JournalTest(unittest.TestCase):
                 self.assertEqual([], ids(q))
         self.assertEqual(["TST-1"], ids("Finch delivery notices show nothing and the report returns nothing"))
 
+    def test_task_fragments_need_a_qualifier_or_independent_context(self):
+        j = runpy.run_path(str(TOOL))
+        doc = dict(id="TST-1", kind="rule", status="Approved", warnings=[], title="Inspect Finch delivery notices",
+                   when="All projects / Finch dispatch extension",
+                   tools=["Finch 7.3"], claim="Read the delivery notices report in this extension.",
+                   subjects=[], keys="", text="")
+        key = doc["id"], j["vocabulary_revision"](doc)
+        en = {(*key, "en"): "delivery notices, report / stopped opening correctly, not loading"}
+        both = {**en, (*key, "de"): "bericht / aktualisierung abgebrochen"}
+
+        def ids(q, reviews=both):
+            return [d["id"] for d in j["prompt_matches"]([doc], j["prompt_terms"](q, {}), {}, q, cues=reviews)]
+
+        with self.subTest("a middle word without either qualifier"):
+            self.assertEqual([], ids("Finch delivery notices report opening quickly, can I change its color?"))
+        with self.subTest("a second language cannot turn a subject into a task"):
+            q = "How do I change the color of the Finch delivery notices report for this extension?"
+            self.assertEqual([], ids(q, en))
+            self.assertEqual([], ids(q, both))
+        with self.subTest("an exact symptom and an independent condition"):
+            self.assertEqual(["TST-1"], ids("Finch delivery notices for this extension have suddenly stopped"))
+            self.assertEqual([], ids("Change the color of Finch delivery notices for this extension. We stopped using red."))
+        with self.subTest("inflected edge"):
+            self.assertEqual(["TST-1"], ids("Finch delivery notices freeze", {
+                (*key, "en"): "delivery notices, report / freezes on launch"}))
+        with self.subTest("an adjacent qualifier from the same review"):
+            self.assertEqual(["TST-1"], ids("Finch delivery notices report not opening"))
+        self.assertEqual(["TST-1"], ids("The Finch report stopped opening correctly"))
+
     def test_configured_hooks_reject_a_remote_fragment_even_after_a_direct_title_hit(self):
         self.create(title="Inspect Lark invoice reports", tools=["Lark 4"], projects=["All projects"])
         row, = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)["items"]

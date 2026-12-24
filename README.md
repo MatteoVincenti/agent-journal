@@ -222,7 +222,7 @@ For a partial expression with one exact group, the hook can use a recurring word
 
 A recurring word must distinguish the task from the subject. When the task matches exactly, a recurring subject word can still help identify the item. If ordinary matching fails, the hook can also recognize parts of longer compounds. For example, a review with the German words `Fotorahmen` and `Farbe` in different task expressions can support `Rahmenfarbe` when the tool and a separate subject match. In writing without spaces, two non-overlapping fragments from different task expressions can support a complete subject. A single fragment is insufficient. These checks skip entries with explicit operation requirements and stay silent on ties.
 
-If a review lists “shows nothing” and “returns nothing”, the word “nothing” alone in “hide the invoice reports and change nothing else” does not describe the failure. The hook checks how a lone fragment connects to the subject. A short question naming just the reviewed subject can also stay silent. Use `find` for a broader search.
+If a review lists “shows nothing” and “returns nothing”, the word “nothing” alone in “hide the invoice reports and change nothing else” does not describe the failure. The hook checks how a lone fragment connects to the subject or to a separate condition in the advice. A second translation cannot make the subject count as an action. A short question naming just the reviewed subject can also stay silent. Use `find` for a broader search.
 
 ### When the question separates the subject from the problem
 

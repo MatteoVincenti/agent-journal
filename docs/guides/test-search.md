@@ -24,10 +24,11 @@ python3 -m unittest discover -s tests -v \
   -k test_rule_approval_hands_only_confirmed_ids \
   -k test_rule_approval_splits_keeper_work \
   -k test_recurring_task_fragment \
+  -k test_task_fragments_need_a_qualifier \
   -k test_configured_hooks_reject_a_remote_fragment
 ```
 
-Check that all nine tests ran. They cover first use, task selection, separated clues, silent prompts, deadlines and [approval through vocabulary review](../stories/approve-a-rule.md). Run the [full suite](../../DEVELOPMENT.md#run-the-full-suite) before opening a pull request.
+Check that all ten tests ran. They cover first use, task selection, separated clues, silent prompts, deadlines and [approval through vocabulary review](../stories/approve-a-rule.md). Run the [full suite](../../DEVELOPMENT.md#run-the-full-suite) before opening a pull request.
 
 ## Investigate a change in results
 
