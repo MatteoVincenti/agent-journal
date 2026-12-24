@@ -14,6 +14,8 @@ Start from the [update story](../stories/update-an-existing-journal.md) and [iso
 
 ## Follow one binding at a time
 
+For an update, use the [installation checklist](../../skills/journal/SETUP.md#diagnose-an-incomplete-update). Exercise a wrong destination with a separate empty directory in the temporary home. Verify that the setup block prints `CHECK Claude skill link`, leaves the directory empty and produces the same warning on retry.
+
 | Question | Observe | Control |
 | --- | --- | --- |
 | What did the installer offer? | Skill names in default discovery and files installed with `--skill journal`. | A contributor skill must not become a second public choice. |

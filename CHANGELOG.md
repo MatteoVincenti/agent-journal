@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `review --impact` shows which eligible shared rules cite evidence that needs another check. It keeps existing approvals and retrieval decisions intact. The optional JSON view has its own schema version.
+- The update guide includes a checklist for distinguishing an incomplete installation from a supported configuration or an unverified client.
+
+### Fixed
+
+- Setup reports a separate Claude skill folder, a broken link or a link to the wrong directory without writing through it.
+- `check` reports `ambiguous-id` when a guideline rule and an entry share an identifier.
+
 ### Changed
 
 - Contributor documentation now links tasks to prerequisites and checks. Run `python3 scripts/docs.py --for PATH` to find the reading order. The checkout includes optional design tools and independent copy and page review procedures. Web frameworks and browser test tools stay with the projects that use them.

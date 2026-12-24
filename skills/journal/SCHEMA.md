@@ -333,6 +333,25 @@ Each Markdown decision record keeps the rows and a digest of each original brief
 
 **Usage.** The local file `tools/usage.tsv` holds the date, operation, result count, output characters and elapsed milliseconds. Legacy four-column rows have no timing. Operations are `find`, `retry` for explicitly reformulated searches, `read`, `context`, `prompt` and `prompt_budget` for searches interrupted by the internal timer. For `prompt`, a result is a suggestion sent to the agent. Inputs skipped before search leave no row. The timer excludes process startup. Manual searches count pending briefs. No queries, project names or session IDs are recorded. The file is optional and safe to delete.
 
+### Rule impact
+
+`review --impact [--project NAME] [--tool NAME=VERSION] [--json]` groups evidence problems by the shared rules that cite those sources. The view uses complete wiki filenames in `- Source:` and `- Sources:` lines before shortening IDs for display. It excludes retired rules and rules with a missing, private or ineligible source. Use `check` to investigate gaps. Empty output from the selection cannot establish that the wiki has no broken references.
+
+The JSON object uses `schema_version: 1`. Its `scope` is `eligible_shared_rules`. It includes `as_of` (the local date), `ignored_tools` (the count of supplied versions in unsupported formats) and `rules`. Different comparable versions supplied for the same normalized name are ambiguous. Run separate reviews for those environments. Receipt and transcript options require a separate command.
+
+| Field | Meaning |
+| --- | --- |
+| `rules[].id`, `status` | A rule with at least one source to recheck. Its own approval state is `Approved` or `Draft`. |
+| `withheld_by_expiry` | At least one source is past its inclusive deadline or has a malformed deadline. Check it before reuse. This flag is independent of approval status. |
+| `sources[]` | One row per cited source needing review within this rule. Each has `id`, `status` (`Current` or `Consolidated`) and all matching `reasons`. A shared source can appear under several rules. |
+| `reasons` | `expired`, `invalid_valid_until`, `missing_checked`, `invalid_checked` or `version_mismatch`. The date of verification is required for this check only on entries with recorded tools. |
+| `checked`, `valid_until` | The verified date when valid and the deadline when expired. Invalid date text stays out of the report. |
+| `versions[]` | For each mismatch, `tool`, `actual` (the supplied version) and `recorded` (comparable versions on this source). A single equal recorded version avoids a mismatch for that tool. |
+
+Only the existing expiry checks restrict automatic use. A version recorded in a test environment may be irrelevant to the recommendation. Inspect the rule and its source before acting. Ambiguous rule IDs or mismatched source identities stop the report. Run `check` before following an ambiguous reference. Its `ambiguous-id` finding identifies a rule sharing an ID with an entry, including a retired rule. Resolve the collision with the owner before retrying.
+
+The tool reads entry, guideline and project pages across the vault to resolve links and visibility. `--project` selects the review context. All eligible rule sources must be shared, so the same rule may appear in several projects. Read the actual scope before deciding relevance. The command skips briefs, usage logs and transcripts. It acquires a shared lock if one already exists. Run it on a stable vault and repeat after any concurrent edit. It saves no report and changes no approval, note, search result or counter.
+
 ## Rules that do not change
 
 - Never delete an entry, a guideline, a hub, or a raw note. The one exception is a project the owner has deleted and confirmed.

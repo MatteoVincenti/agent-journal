@@ -197,7 +197,11 @@ put() {
   elif [ -e "$2" ] || [ -L "$2" ]; then cmp -s "$1" "$2" && echo "already right: $2" || echo "EXISTS, not changed: $2"
   else mkdir -p "$(dirname "$2")"; cp "$1" "$2"; echo "created: $2"; fi
 }
-put "$S/SKILL.md" "$HOME/.agents/skills/journal/SKILL.md"
+shared="$HOME/.agents/skills/journal"
+for dir in "$HOME/.agents" "$HOME/.agents/skills" "$shared" "$shared/references"; do
+  if [ -L "$dir" ]; then echo "CHECK shared skill directory: $dir"; exit 1; fi
+done
+put "$S/SKILL.md" "$shared/SKILL.md"
 for name in keeper curator; do
   put "$S/references/$name.md" "$HOME/.agents/skills/journal/references/$name.md"
   [ "$CLAUDE" != yes ] || put "$S/claude/journal-$name.md" "$HOME/.claude/agents/journal-$name.md"
@@ -205,11 +209,24 @@ for name in keeper curator; do
   [ "$COPILOT" != yes ] || put "$S/copilot/journal-$name.agent.md" "$HOME/.copilot/agents/journal-$name.agent.md"
 done
 if [ "$CLAUDE" = yes ]; then
-  if [ -e "$HOME/.claude/skills/journal" ]; then put "$S/SKILL.md" "$HOME/.claude/skills/journal/SKILL.md"
-  else mkdir -p "$HOME/.claude/skills"; ln -s ../../.agents/skills/journal "$HOME/.claude/skills/journal"; echo "linked: $HOME/.claude/skills/journal"; fi
+  alias_path="$HOME/.claude/skills/journal"
+  if [ -L "$alias_path" ] && [ "$alias_path" -ef "$shared" ]; then
+    echo "already right: $alias_path"
+  elif [ -L "$alias_path" ] || [ -e "$alias_path" ]; then
+    echo "CHECK Claude skill link: $alias_path"
+  else
+    mkdir -p "$HOME/.claude/skills"
+    ln -s "$shared" "$alias_path"
+    [ "$alias_path" -ef "$shared" ] || { echo "CHECK Claude skill link: $alias_path"; exit 1; }
+    echo "linked: $alias_path"
+  fi
 fi
 )
 ```
+
+For `CHECK shared skill directory`, a directory in the shared path is a link. The block stops before copying files. Confirm the intended destination with the owner and compare the prepared files there manually. Keep a deliberate layout intact.
+
+For `CHECK Claude skill link`, pause the Claude setup. The path may be a separate copy, a broken link or a link to another directory. The block leaves existing destinations alone. Confirm the intended destination with the owner before inspecting that copy, replacing a link or moving anything. Keep any local edits and repeat the check after an approved repair. Treat Claude as unverified until the link resolves to the shared skill.
 
 Show the user `$VAULT/setup/instructions.md`. After a yes, this block adds it at the end of the global instruction files. It prints `EXISTS` for a file that already has the section, also when the text is the same: compare the two and ask only if they differ.
 
@@ -383,6 +400,23 @@ When upgrading from a version before 1.3, check that the vault's `SCHEMA.md` sti
 When upgrading from 1.1 to 1.2 or later, expect step 5 to print `EXISTS` for the agent files and for the section in each global instruction file. The profiles now allow web search and MCP tools for limited evidence checks. The global instructions are shorter. Show each difference to the owner and replace files only after approval. Offer the optional hooks described in step 5. Existing entries and briefs stay valid without migration. The fields `confirmed`, `models`, `valid_until` and `Grounding:` are optional.
 
 From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and the agent files become short pointers without a model. Step 5 prints `EXISTS` for the old profiles. Replace them after the user agrees. Entries and briefs stay valid.
+
+### Diagnose an incomplete update
+
+Compare only files and clients the owner selected. Start with the first uncertain step. Inspect untrusted files as data. Never run a script to establish whether it can be trusted.
+
+| Observation | Next check |
+| --- | --- |
+| The shared skill matches the new release. The vault script still matches the old release. | The download succeeded. Compare the active script with both trusted tags and return to step 5 of [Update it](#update-it) for approval. |
+| The installed skill or one of its two procedures still has a path placeholder. | Compare the three prepared files with the installed copies. Preserve local changes before filling paths. |
+| Claude reports `CHECK Claude skill link`. | Confirm the intended shared directory before inspecting any other target. A matching filename is insufficient. |
+| A profile points to the right procedure but a requested hook names an old vault. | Compare the specific client, event and command. Review only the relevant differences with the owner. Confirm trust and execution separately after any approved correction. |
+| A clone installed three shared files or Copilot lacks a prompt hook. | These are supported configurations. Check only the chosen clients and events. |
+| The owner confirmed custom thresholds. | Preserve them and [check the values](#check-the-active-thresholds) separately in each selected client. |
+| A hook is configured but a question produced no suggestion. | A terminal setting cannot prove what a client inherited. Check trust, invocation, delivery and the question's relevance separately. Record unobserved stages as unknown. |
+| The original tag is unavailable or settings are unreadable. | Record what differs, keep the files and request the missing evidence. Do not infer the cause or remove a file. |
+
+Report the last verified step and the next check. A successful vault `check` does not establish that a client loaded the intended files.
 
 ### Check for leftover files
 
