@@ -295,13 +295,14 @@ rm -r "${VAULT:?}/setup"
 
 ## Step 6. Prove that it works
 
-Do this on a new journal only: on one in use, `claim --force` would also start the import of the briefs that wait. Run the block as it is. It works in a temporary folder named like an invented project, so that the last step can delete everything it records.
+Run this demo only on a new journal. On an existing journal, `claim --force` would also claim pending briefs. The temporary project and process overrides make the output predictable even with an import limit of one. The demo leaves saved thresholds intact.
 
 ```bash
 (
 set -u
 J="${VAULT:?}/tools/journal.py"
 export JOURNAL_VAULT="$VAULT"
+export JOURNAL_IMPORT_BRIEFS=40 JOURNAL_IMPORT_HOURS=72
 [ ! -d "$VAULT/setup" ] || { echo "STOP: finish step 5 before testing"; exit 1; }
 DEMO="$(mktemp -d)/journal-demo"; mkdir "$DEMO"; cd "$DEMO"
 brief() { printf 'What happened: %s\nWhat to do next time: Run the quokka linter before the build.\nEvidence: quokka 1.2.3 printed E42.\n' "$1"; }
@@ -366,10 +367,10 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 Use the trusted script in the vault. The command with no options is read-only, even for a due inbox. A new vault uses 40 waiting briefs or 72 hours since the oldest brief, whichever comes first. The default consolidation limit is 20 Current entries shared across projects in one domain.
 
 ```bash
-python3 "${VAULT:?}/tools/journal.py" thresholds
+JOURNAL_VAULT="${VAULT:?}" python3 "$VAULT/tools/journal.py" thresholds
 ```
 
-To save a preference, specify only the options the owner selected. For example, `python3 "$VAULT/tools/journal.py" thresholds --briefs 20 --hours 24 --entries-per-domain 20` sets all three. Expect `Effective: briefs=20 hours=24 entries_per_domain=20` unless a process override applies. No restart is required. `thresholds --reset` clears all stored choices. Use it only on request. No threshold command claims a batch.
+To save a preference, specify only the options the owner selected. For example, `JOURNAL_VAULT="${VAULT:?}" python3 "$VAULT/tools/journal.py" thresholds --briefs 20 --hours 24 --entries-per-domain 20` sets all three. Expect `Effective: briefs=20 hours=24 entries_per_domain=20` unless a process override applies. No restart is required. `thresholds --reset` clears all stored choices. Use it only on request. No threshold command claims a batch.
 
 The optional `tools/thresholds.json` belongs to the vault. Leave it in place during updates. It is a UTF-8 JSON object up to 4096 bytes with optional keys `briefs`, `hours` and `entries_per_domain`. Use each key once with an integer from 1 to 999999999. If the file is invalid, keep it and inspect the problem with the owner. Correct the data before retrying. Do not follow links or replace an unreadable file.
 
@@ -392,7 +393,13 @@ for label in ("effective", "script"):
 PY
 ```
 
-If a comparison with the matching tag confirms local edits to those defaults, use the new trusted script to store only the edited numbers **before** replacing the old script. For example, if the only edits set 20 briefs and 24 hours, use `JOURNAL_VAULT="$VAULT" python3 "$SRC/journal.py" thresholds --briefs 20 --hours 24`. Verify the saved values. If a preference file already exists, preserve it and resolve any disagreement with the owner. Keep client overrides separate. Unmodified older scripts require no conversion.
+If a comparison with the matching tag confirms local edits to those defaults, use the new trusted script to store only the edited numbers **before** replacing the old script. If a preference file already exists, preserve it and resolve any disagreement with the owner. Keep client overrides separate. Unmodified older scripts require no conversion.
+
+For example, use the following command only when the old script had all three custom defaults shown here. Substitute the owner's numbers and omit options for unchanged defaults. Verify the saved values before installing the unmodified script.
+
+```bash
+JOURNAL_VAULT="${VAULT:?}" python3 "${SRC:?}/journal.py" thresholds --briefs 20 --hours 24 --entries-per-domain 8
+```
 
 ## Update it
 
