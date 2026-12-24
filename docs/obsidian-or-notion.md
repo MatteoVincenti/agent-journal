@@ -1,3 +1,11 @@
+---
+type: reference
+status: stable
+read_when: Choosing where to read, share or publish journal material
+verified: 2026-12-18
+stale_after: 2027-01-17
+---
+
 # Obsidian or Notion?
 
 The journal is a folder of Markdown files on your computer. The tool reads and writes those files, so the journal itself cannot live in Notion. This page helps you decide whether to open the folder with Obsidian, and when Notion is the better place for a text.

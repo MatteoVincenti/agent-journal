@@ -1,3 +1,9 @@
+---
+type: story
+status: stable
+read_when: Changing how an existing journal or its client profiles are updated
+---
+
 # Update an existing journal without losing a pending brief
 
 As a journal owner, I want to update the skill and the script my clients run while a brief is waiting, so that the keeper can import it in the next regular batch.

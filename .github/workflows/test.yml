@@ -48,6 +48,9 @@ jobs:
           python-version: |
             3.9
             3.15
+      - name: Check documentation and the agent map
+        if: matrix.name == 'Linux'
+        run: python3.9 scripts/docs.py --check
       - name: Test Python 3.9 and 3.15
         shell: bash
         run: |
