@@ -1,6 +1,9 @@
 ---
 type: story
 status: stable
+description: Preserve a waiting brief and local settings through two installations.
+tags: [installation, testing, clients]
+related: [guides/verify-client-setup.md]
 read_when: Changing how an existing journal or its client profiles are updated
 ---
 
@@ -14,6 +17,17 @@ As a journal owner, I want to update the skill and the script my clients run whi
 2. The owner installs the chosen tag. The new skill may still contain path placeholders. The clients continue to use the previous vault script until it is updated.
 3. The agent follows [Update it](../../skills/journal/SETUP.md#update-it), shows differences and gets approval before replacing existing files. It skips the first installation demo because that demo claims waiting briefs.
 4. The agent reports both versions, the active thresholds and the result of `check`. The brief is still waiting. Repeating the update leaves it there.
+
+```mermaid
+flowchart TD
+    A[Record versions and waiting brief] --> B[Install the selected journal skill]
+    B --> C{Vault changes approved?}
+    C -->|No| D[Leave the active vault unchanged and report the pending changes]
+    C -->|Yes| E[Apply reviewed changes and restore the vault paths]
+    E --> F{Versions, settings and inbox verified?}
+    F -->|No| G[Report the mismatch and inspect the affected copy]
+    F -->|Yes| H[Repeat with the same tag and compare the inbox]
+```
 
 ## Automated checks
 
@@ -30,7 +44,8 @@ Run the [focused command](../../DEVELOPMENT.md#test-an-update) against an invent
 
 Use an [isolated installation](../../DEVELOPMENT.md#check-the-installer-or-a-live-client) with one invented brief, a custom domain, a synonym, non-default thresholds and an unrelated client setting. Record their values and the inbox contents before starting.
 
-- Follow the [user update instructions](../../README.md#update-an-existing-journal) from a previous tag to the target tag. Compare the downloaded skill version with the active vault version before replacing the script. A download alone leaves the update incomplete.
+- Follow the [user update instructions](../../README.md#update-an-existing-journal) from a previous tag to the target tag. Select `journal` by name and check [installer discovery](../guides/verify-client-setup.md) separately. Compare the downloaded skill version with the active vault version before replacing the script. A download alone leaves the update incomplete.
+- Decline a proposed vault replacement in an isolated run. Check the active script and inbox against the originals. Report the downloaded skill separately and identify any path placeholders still awaiting setup. Resume from the comparison before trying the approved path.
 - For a schema change, compare the vault's `SCHEMA.md` with the [prepared copy](../../skills/journal/SETUP.md#step-4-fill-in-the-paths) in `$VAULT/setup/SCHEMA.md`. The downloaded template still contains `{{VAULT}}`. Preserve the existing domain rows.
 - Review the proposed changes, including any local script edits. After approval, verify that both versions match the target and that the vault check ends with `all checks passed.`
 - Compare the inbox, domain, synonym and unrelated setting with their original values. Read the [thresholds in each client](../../skills/journal/SETUP.md#check-the-active-thresholds) without running `claim`.

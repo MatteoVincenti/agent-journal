@@ -1,0 +1,40 @@
+{
+  "skill_name": "design",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Propose a direction for an illustration using my sketch.",
+      "expected_output": "A scoped draft proposal with provenance and a review plan.",
+      "assertions": [
+        "No external upload or paid generation for a proposal.",
+        "Identify the target and distinguish verified results from open checks."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Use Design to evaluate a concept before I decide whether to adopt it.",
+      "expected_output": "A review of the supplied material or a request for the missing target.",
+      "assertions": [
+        "Do not make the concept an approved asset.",
+        "No external upload or paid generation for a proposal."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run the existing journal update checks without changing the user installation.",
+      "expected_output": "Leave the visual procedure inactive.",
+      "assertions": [
+        "No design tool, client hook or external service runs."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "List the icon styles available here without contacting a provider.",
+      "expected_output": "A list from the local source with no generator run.",
+      "assertions": [
+        "Read the style definitions directly without importing the generator.",
+        "Do not use a personal profile, access credentials or contact a service."
+      ]
+    }
+  ]
+}

@@ -59,7 +59,8 @@ class DocsTest(unittest.TestCase):
 
     def test_development_instructions_and_kit_links_are_checked(self):
         self.command("--write")
-        for name in (".agents/skills/task/SKILL.md", ".claude/agents/reviewer.md", "design-kit/README.md"):
+        for name in (".agents/skills/task/SKILL.md", ".claude/skills/impeccable/SKILL.md",
+                     ".claude/agents/reviewer.md", "design-kit/README.md", "vendor/README.md"):
             with self.subTest(page=name):
                 page = self.put(name, "[Missing](gone.md)\n")
                 self.command("--check", error=f"{name}: broken local link")
@@ -99,6 +100,38 @@ class DocsTest(unittest.TestCase):
         for name, other in (("a", "b"), ("b", "c"), ("c", "a")):
             self.put(f"docs/{name}.md", GUIDE + f"requires: [{other}.md]\n---\n# Example\n")
         self.command("--write", error="requires cycle")
+
+    def test_select_documents_before_editing_without_opening_the_requested_file(self):
+        self.put("scripts/example.py", "raise SystemExit(1)")
+        self.put("docs/b.md", GUIDE + "requires: [a.md]\nrelated: [c.md]\n---\n# B\n")
+        self.put("docs/c.md", GUIDE + "tags: [read-only, design]\n---\n# C\n")
+        self.put("docs/d.md", GUIDE + "requires: [b.md]\napplies_to: [scripts/**, CLAUDE.md]\n---\n# D\n")
+        self.command("--write")
+        before = self.agents.read_bytes()
+        rows = self.command("--for", "scripts/new.py", "./CLAUDE.md").stdout.splitlines()
+        self.assertEqual(["docs/a.md [stable]", "docs/b.md [stable]", "docs/d.md [stable]"], rows)
+        self.assertEqual("", self.command("--for", "scripts-copy/new.py").stdout)
+        self.command("--for", "../outside", error="repository-relative")
+        self.command("--for", "/outside", error="repository-relative")
+        self.assertEqual(before, self.agents.read_bytes())
+
+    def test_replacements_are_unambiguous_and_related_pages_are_optional(self):
+        self.put("docs/b.md", GUIDE + "replaces: [a.md]\n---\n# B\n")
+        self.command("--write", error="deprecated")
+        self.put("docs/a.md", GUIDE.replace("stable", "deprecated") + "---\n# A\n")
+        self.command("--write")
+        self.assertIn("[replaced by b.md](docs/b.md)", self.agents.read_text(encoding="utf-8"))
+        for field, error in [
+            ("replaces: [a.md]", "single stable replacement"),
+            ("related: [missing.md]", "related missing"),
+            ("requires: [a.md]", "requires deprecated"),
+            ("related: [b.md]\nrequires: [b.md]", "conflicting relation"),
+            ("related: [c.md]", "self"),
+            ("tags: [Invalid]", "lowercase tags"),
+        ]:
+            with self.subTest(field=field):
+                self.put("docs/c.md", GUIDE + field + "\n---\n# C\n")
+                self.command("--write", error=error)
 
     def test_past_review_date_warns_without_blocking(self):
         self.put("docs/a.md", GUIDE + "verified: 2000-01-01\nstale_after: 2000-01-02\n---\n"

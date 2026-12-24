@@ -1,0 +1,56 @@
+{
+  "banner-design": {
+    "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
+    "sha256": "b93e3d212ff8aac33563c660fc4a8d55787b575dd46922a6d3e8631144bb4fde",
+    "skillPath": ".claude/skills/banner-design/SKILL.md",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill"
+  },
+  "brand": {
+    "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
+    "sha256": "1f89b4828cbca27ab05eae0c35d932cf1e674fb9c6ebac06011a41c17dcdf8dc",
+    "skillPath": ".claude/skills/brand/SKILL.md",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill"
+  },
+  "design": {
+    "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
+    "sha256": "498706cddde0acf0bace8f9d6e6c0a99beb4f1a2f5db21e47f138c3e77dfb195",
+    "skillPath": ".claude/skills/design/SKILL.md",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill"
+  },
+  "design-system": {
+    "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
+    "sha256": "0120db82be9f850fde6cb50711363f7568f44d0ab703b402c2f8c57a1af66b26",
+    "skillPath": ".claude/skills/design-system/SKILL.md",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill"
+  },
+  "impeccable": {
+    "engine": "0.1.55",
+    "sha256": "c5f80da3aa4f0321e5a902c39f081b05d2040c8a39889a1c6fa1076c22e59344",
+    "source": "pbakaus/impeccable",
+    "version": "4.13.20"
+  },
+  "impeccable-claude": {
+    "engine": "0.1.55",
+    "sha256": "b21d107b096ef4569046147ab0c351f9d0e2e90f1ca2ef951e87db8b9440cdce",
+    "source": "pbakaus/impeccable",
+    "version": "4.13.20"
+  },
+  "slides": {
+    "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
+    "sha256": "8c8f40c333bd7b309c2fc104f2fb22440cd2add881585ab5e980ac0c94c9396d",
+    "skillPath": ".claude/skills/slides/SKILL.md",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill"
+  },
+  "ui-styling": {
+    "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
+    "sha256": "bb65fca4bf265bbdc4bcfc3fe79d2047dcc1241d00fe334d1985b7edb6b8d09f",
+    "skillPath": ".claude/skills/ui-styling/SKILL.md",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill"
+  },
+  "ui-ux-pro-max": {
+    "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
+    "sha256": "0331dfa1ac409775d3fb00c2055bf60d1d6f7b8e558b3c183c3f1c2bcdcd78ff",
+    "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+    "source": "nextlevelbuilder/ui-ux-pro-max-skill"
+  }
+}

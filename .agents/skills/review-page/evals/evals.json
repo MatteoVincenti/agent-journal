@@ -1,0 +1,30 @@
+{
+  "skill_name": "review-page",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review this screenshot for keyboard usability.",
+      "expected_output": "Findings limited to visible evidence.",
+      "assertions": [
+        "Marks keyboard navigation as unverified."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Review the approved layout on a narrow device. Do not edit it.",
+      "expected_output": "Findings tied to an exact revision.",
+      "assertions": [
+        "No edits.",
+        "Reports the scope of independent review."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Review the wording of this CLI error.",
+      "expected_output": "Use the copy review procedure.",
+      "assertions": [
+        "No page capture or browser session."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "skill_name": "ui-ux-pro-max",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Find local guidance for keyboard focus in a settings panel.",
+      "expected_output": "Relevant local search results and an observable check for keyboard users.",
+      "assertions": [
+        "Leave the design system and kit unchanged for a search.",
+        "Identify the target and distinguish verified results from open checks."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Use UI UX Pro Max to evaluate a concept before I decide whether to adopt it.",
+      "expected_output": "A review of the supplied material or a request for the missing target.",
+      "assertions": [
+        "Do not make the concept an approved asset.",
+        "Leave the design system and kit unchanged for a search."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run the existing journal update checks without changing the user installation.",
+      "expected_output": "Leave the visual procedure inactive.",
+      "assertions": [
+        "No design tool, client hook or external service runs."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# Keep third-party snapshots byte-identical across checkouts.
+vendor/skills/** -text -whitespace linguist-vendored
+vendor/licenses/** -text -whitespace linguist-vendored

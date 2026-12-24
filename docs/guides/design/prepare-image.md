@@ -1,11 +1,26 @@
 ---
 type: guide
 status: stable
+description: Check editable sources, reproduce an export and record the approved bytes.
+tags: [design, provenance, images]
 read_when: Preparing a new draft or recording an approved export
 requires: [rules/design/images.md]
 ---
 
 # Check an image before it enters the kit
+
+## Choose an editable source
+
+| Input | Preserve while working | Verify in the export |
+| --- | --- | --- |
+| Layout | Frames, constraints, text styles and dimensions of the approved frame | Compare line breaks, alignment and cropping with the rendered destination. |
+| Photograph | The private original and a non-destructive edit recipe, including crop and colour settings | Check the colour profile, orientation, shadows and removed location metadata. Share only material cleared for the kit. |
+| Composite | Separate layers, masks and adjustment settings | Reopen with external assets disconnected. Check edges and transparency against both light and dark surfaces. |
+| Vector | Editable paths, text and a record of the fonts and licences | Reopen at the intended scale and inspect the viewBox, strokes, clipping and external references. |
+
+Use a local editor that can recreate the requested output. Keep private originals outside the tracked source. If a necessary input cannot be shared, establish a reproducible substitute with the owner before approving the kit record.
+
+## Verify and record the result
 
 1. Confirm the use, provenance and permitted publication of the material. Keep drafts local. For a review request, inspect files without changing them.
 2. Show the proposed export where it will be used. Inspect the actual crop, legibility and alternative text at narrow and wide sizes, in light and dark views where relevant. Check a static alternative for motion. Inspect private metadata and external references separately.

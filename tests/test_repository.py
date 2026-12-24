@@ -1,6 +1,7 @@
 """Guard the boundary between the public skill and the development checkout."""
 
 import ast
+import hashlib
 import json
 import shutil
 import subprocess
@@ -68,12 +69,19 @@ class RepositoryTest(unittest.TestCase):
     def test_internal_skills_have_one_home_and_evaluation_cases(self):
         skills = ROOT / ".agents/skills"
         names = {path.name for path in skills.iterdir() if path.is_dir()}
-        self.assertEqual(names, {path.name for path in (ROOT / ".claude/skills").iterdir()})
+        self.assertEqual(names, {path.name for path in (ROOT / ".claude/skills").iterdir() if path.is_dir()})
         self.assertTrue(names)
         for name in sorted(names):
             with self.subTest(skill=name):
                 folder = skills / name
-                self.assertEqual(folder, (ROOT / ".claude/skills" / name).resolve())
+                claude = ROOT / ".claude/skills" / name
+                if name == "impeccable":
+                    self.assertIn("vendor/skills/impeccable-claude/UPSTREAM.md",
+                                  (claude / "SKILL.md").read_text(encoding="utf-8"))
+                    self.assertIn('internal: "true"', (claude / "SKILL.md").read_text(encoding="utf-8"))
+                    self.assertEqual((folder / "scripts").resolve(strict=True), (claude / "scripts").resolve(strict=True))
+                else:
+                    self.assertEqual(folder, claude.resolve(strict=True))
                 header, body = (folder / "SKILL.md").read_text(encoding="utf-8").split("\n---\n", 1)
                 self.assertIn(f"\nname: {name}\n", header)
                 self.assertRegex(header, r"(?m)^description: .{1,1024}$")
@@ -85,15 +93,60 @@ class RepositoryTest(unittest.TestCase):
                 for case in cases["evals"]:
                     self.assertTrue(case["prompt"] and case["expected_output"] and case["assertions"])
 
-    def test_code_reviewer_uses_the_same_procedure(self):
-        role = ".claude/agents/code-reviewer.md"
-        text = (ROOT / role).read_text(encoding="utf-8")
-        self.assertIn("tools: Read, Grep, Glob\n", text)
-        config = (ROOT / ".codex/agents/code-reviewer.toml").read_text(encoding="utf-8")
-        self.assertIn(role, config)
-        if sys.version_info >= (3, 11):
-            import tomllib
+    def test_optional_skill_sources_and_client_bindings(self):
+        base = ROOT / "vendor/skills"
+        pins = json.loads((base / "sources.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(pins), {path.name for path in base.iterdir() if path.is_dir()})
+        for name, pin in pins.items():
+            with self.subTest(source=name):
+                folder = base / name
+                digest = hashlib.sha256()
+                for path in sorted(folder.rglob("*")):
+                    self.assertFalse(path.is_symlink())
+                    self.assertNotEqual(path.name, "SKILL.md", "The installer must never discover an upstream copy")
+                    if path.name == ".DS_Store" or "__pycache__" in path.parts:
+                        continue
+                    if path.is_file():
+                        digest.update(path.relative_to(folder).as_posix().encode() + b"\0")
+                        digest.update(hashlib.sha256(path.read_bytes()).digest())
+                self.assertEqual(pin["sha256"], digest.hexdigest())
+                wrapper = (ROOT / ".claude/skills/impeccable" if name == "impeccable-claude"
+                           else ROOT / ".agents/skills" / name)
+                self.assertIn(f"vendor/skills/{name}/UPSTREAM.md", (wrapper / "SKILL.md").read_text(encoding="utf-8"))
+                for path in folder.iterdir():
+                    if path.is_dir() and path.name != "evals" and (name, path.name) != ("impeccable-claude", "agents"):
+                        self.assertEqual(path, (wrapper / path.name).resolve(strict=True))
+        for client, variant, ext in (("codex", "impeccable", "toml"), ("claude", "impeccable-claude", "md")):
+            roles = sorted((base / variant / "agents").glob(f"*.{ext}"))
+            self.assertEqual(5, len(roles))
+            for path in roles:
+                self.assertEqual(path, (ROOT / f".{client}/agents" / path.name).resolve(strict=True))
 
-            profile = tomllib.loads(config)
-            self.assertEqual("code-reviewer", profile["name"])
-            self.assertIn("read-only", profile["developer_instructions"])
+    def test_skill_updates_preserve_the_local_adaptations(self):
+        source = ROOT / "vendor/skills"
+        for kind in ("icon", "logo", "cip"):
+            path = source / "design/scripts" / kind / "generate.py"
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant):
+                    self.assertNotEqual(".env", node.value, path)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                    self.assertNotEqual("load_env", node.func.id, path)
+        for path in (".coverage", "tests/coverage-ui.json"):
+            self.assertFalse((source / "ui-styling/scripts" / path).exists())
+
+    def test_reviewers_use_the_same_procedure(self):
+        for name in ("code-reviewer", "page-reviewer", "copy-reviewer"):
+            with self.subTest(role=name):
+                role = f".claude/agents/{name}.md"
+                text = (ROOT / role).read_text(encoding="utf-8")
+                self.assertIn(f"\nname: {name}\n", text)
+                self.assertIn("tools: Read, Grep, Glob\n", text)
+                config = (ROOT / f".codex/agents/{name}.toml").read_text(encoding="utf-8")
+                self.assertIn(role, config)
+                if sys.version_info >= (3, 11):
+                    import tomllib
+
+                    profile = tomllib.loads(config)
+                    self.assertEqual(name, profile["name"])
+                    self.assertIn("read-only", profile["developer_instructions"])

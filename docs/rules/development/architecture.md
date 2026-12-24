@@ -1,6 +1,8 @@
 ---
 type: rule
 status: stable
+description: Dependency direction, decision boundaries and recovery in a single-file distribution.
+tags: [architecture, python, distribution]
 read_when: Adding a feature, moving code or changing imports
 applies_to: [skills/journal/journal.py, scripts/**]
 ---
@@ -20,6 +22,14 @@ A user copies [journal.py](../../../skills/journal/journal.py) into a vault. Tha
 Group related functions by task inside the script. Add a helper when two callers share a decision or a boundary needs independent tests. Use only the responsibilities a task needs. For example, changing how to recognise an operation belongs with the matching functions. A new transcript format should leave them untouched.
 
 The Markdown files hold journal state. Keep generated indexes disposable. A change to stored data needs tests with existing notes, a second run and an interrupted write where relevant.
+
+## Decide where a change belongs
+
+Start at a real caller. A second event format needs an adapter only where the clients differ. Translate it to existing values at the boundary. Adding a third client should leave the decision tests unchanged. If a conditional on a client name appears inside ranking, trace which missing input forced it there.
+
+Keep the choice to write separate from the write. Identify the authoritative input, which process owns it, how conflicts are detected and what another process sees after interruption. Return a failure the caller can act on. Never rebuild a missing piece of a note from a derived index.
+
+Choose a fallback by capability. Exercise an unavailable optional feature, a malformed response and a working feature separately. Check which states permit a slower path within the original time limit. A missing dependency must never turn a refused operation into a permitted write.
 
 ## Keep development files in the checkout
 

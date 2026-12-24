@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- Contributor documentation now links tasks to prerequisites and checks. Run `python3 scripts/docs.py --for PATH` to find the reading order. The checkout includes optional design tools and independent copy and page review procedures. Web frameworks and browser test tools stay with the projects that use them.
 - The README now explains the journal workflow entirely in text.
 - The install command explicitly selects `journal`. Development skills and the code reviewer stay in the repository.
 
@@ -167,7 +168,7 @@ This test build ran on the development branch without a published tag. Version 1
 - The skill `journal` for Claude Code and Codex, and the two agents that import notes and propose rules.
 - The tool `journal.py`: search, reading, briefs, import, numbering, links, checks, renames and deletion of a project.
 - The setup guide, with the steps to update and to remove everything.
-- A comparison of [Obsidian and Notion](docs/obsidian-or-notion.md) for the notes of an agent.
+- A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
 [Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.5.0...HEAD
 [1.5.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.4.0...v1.5.0

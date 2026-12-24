@@ -14,7 +14,8 @@ BEGIN = "<!-- BEGIN:docs-map -->"
 END = "<!-- END:docs-map -->"
 TYPES = {"rule", "guide", "reference", "research", "caveat", "decision", "story"}
 STATUSES = {"draft", "stable", "deprecated"}
-FIELDS = {"type", "status", "read_when", "requires", "applies_to", "verified", "stale_after"}
+RELATIONS = ("requires", "related", "replaces")
+FIELDS = {"type", "status", "read_when", "description", "tags", "applies_to", "verified", "stale_after", *RELATIONS}
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 HEADING = re.compile(r"^#{1,6}\s+(.+)$", re.M)
 LINK = re.compile(r'\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|'
@@ -23,7 +24,7 @@ LINK = re.compile(r'\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|'
 
 
 def metadata(text):
-    """Read the small, single-line front matter format in docs/rules/documentation.md."""
+    """Read the single-line fields defined in docs/rules/documentation/document-metadata.md."""
     if not text.startswith("---\n"):
         raise ValueError("missing front matter")
     header, separator, body = text[4:].partition("\n---\n")
@@ -39,7 +40,7 @@ def metadata(text):
         raise ValueError("missing or invalid type or status")
     if not data.get("read_when") or any(token in data["read_when"] for token in ("|", BEGIN, END)):
         raise ValueError("give read_when a task without table separators or map markers")
-    for field in ("requires", "applies_to"):
+    for field in (*RELATIONS, "applies_to", "tags"):
         value = data.get(field, "[]")
         if not (value.startswith("[") and value.endswith("]")):
             raise ValueError(f"{field} needs a list in brackets")
@@ -48,6 +49,8 @@ def metadata(text):
                 not re.fullmatch(r"[\w./*-]+", path) or path.startswith("/") or ".." in path.split("/")
                 for path in paths):
             raise ValueError(f"invalid or repeated path in {field}")
+        if field == "tags" and any(not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", tag) for tag in paths):
+            raise ValueError("use lowercase tags")
         data[field] = paths
     if "verified" in data or "stale_after" in data:
         for field in ("verified", "stale_after"):
@@ -146,19 +149,54 @@ def read_docs(root, pages):
             docs[name] = data
         except ValueError as exc:
             raise ValueError(f"docs/{name}: {exc}") from exc
-    for name, data in docs.items():
-        for other in data["requires"]:
-            if other not in docs:
-                raise ValueError(f"docs/{name} requires missing docs/{other}")
-    graph = {name: data["requires"] for name, data in docs.items()}
-    try:
-        graphlib.TopologicalSorter(graph).prepare()
-    except graphlib.CycleError as exc:
-        raise ValueError("requires cycle: " + " -> ".join(exc.args[1])) from exc
     return docs
 
 
-def render(docs):
+def check_relations(docs):
+    successors = {}
+    for name, data in docs.items():
+        seen = {name}
+        for field in RELATIONS:
+            for other in data[field]:
+                if other not in docs:
+                    raise ValueError(f"docs/{name} {field} missing docs/{other}")
+                if other in seen:
+                    raise ValueError(f"docs/{name} has a self or conflicting relation to docs/{other}")
+                seen.add(other)
+                if field == "replaces":
+                    if docs[other]["status"] != "deprecated" or data["status"] != "stable" or other in successors:
+                        raise ValueError(f"docs/{other} needs a single stable replacement for a deprecated page")
+                    successors[other] = name
+                if field == "requires" and docs[other]["status"] == "deprecated":
+                    raise ValueError(f"docs/{name} requires deprecated docs/{other}")
+    graph = {name: sorted(docs[name]["requires"]) for name in sorted(docs)}
+    try:
+        order = list(graphlib.TopologicalSorter(graph).static_order())
+    except graphlib.CycleError as exc:
+        raise ValueError("requires cycle: " + " -> ".join(exc.args[1])) from exc
+    return order, successors
+
+
+def reading_order(docs, paths, order):
+    """Follow explicit prerequisites only. A path is a selector, never an input file to open."""
+    selected = set()
+    for raw in paths:
+        path = Path(raw)
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            raise ValueError("use a repository-relative file path")
+        for name, data in docs.items():
+            if data["status"] == "deprecated":
+                continue
+            for target in data["applies_to"]:
+                if (Path(target[:-3]) in path.parents if target.endswith("/**") else path == Path(target)):
+                    selected.add(name)
+    for name in reversed(order):
+        if name in selected:
+            selected.update(docs[name]["requires"])
+    return [name for name in order if name in selected]
+
+
+def render(docs, successors):
     rows = ["| Document | Type | Read when | Read first |", "| --- | --- | --- | --- |"]
     for name, data in sorted(docs.items()):
         if data["type"] == "story":
@@ -166,12 +204,15 @@ def render(docs):
         kind = data["type"]
         if data["status"] != "stable":
             kind += f" ({data['status']})"
+        if name in successors:
+            new = successors[name]
+            kind += f" · [replaced by {new}](docs/{new})"
         requires = ", ".join(f"[{other}](docs/{other})" for other in sorted(data["requires"]))
         rows.append(f"| [{name}](docs/{name}) | {kind} | {data['read_when']} | {requires or '—'} |")
     return "\n".join(rows)
 
 
-def run(root, write):
+def run(root, write, paths=None):
     agents = root / "AGENTS.md"
     if agents.is_symlink():
         raise ValueError("AGENTS.md must be a regular file")
@@ -181,8 +222,8 @@ def run(root, write):
     before, _, rest = original.partition(BEGIN)
     after = rest.partition(END)[2]
     pages = {}
-    for pattern in ("*.md", "docs/**/*.md", "skills/journal/**/*.md", ".agents/skills/**/*.md",
-                    ".claude/agents/*.md", "design-kit/**/*.md"):
+    for pattern in ("*.md", "docs/**/*.md", "skills/journal/**/*.md", ".agents/skills/**/*.md", "vendor/README.md",
+                    ".claude/skills/impeccable/SKILL.md", ".claude/agents/*.md", "design-kit/**/*.md"):
         for path in sorted(root.glob(pattern)):
             name = path.relative_to(root).as_posix()
             if root not in path.resolve().parents:
@@ -192,7 +233,12 @@ def run(root, write):
     if "@AGENTS.md" not in pages.get("CLAUDE.md", "").splitlines():
         raise ValueError("CLAUDE.md must import @AGENTS.md")
     docs = read_docs(root, pages)
-    block = "\n\n" + render(docs) + "\n\n"
+    order, successors = check_relations(docs)
+    if paths:
+        for name in reading_order(docs, paths, order):
+            print(f"docs/{name} [{docs[name]['status']}]")
+        return
+    block = "\n\n" + render(docs, successors) + "\n\n"
     if len(block.encode("utf-8")) > 8192:
         print("warning: documentation map exceeds 8 KB", file=sys.stderr)
     newline = "\r\n" if "\r\n" in original else "\n"
@@ -212,7 +258,9 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="validate without writing")
     mode.add_argument("--write", action="store_true", help="validate and regenerate the map in AGENTS.md")
+    mode.add_argument("--for", dest="paths", nargs="+", metavar="PATH", help="list applicable docs in reading order")
     try:
-        run(ROOT, parser.parse_args().write)
+        args = parser.parse_args()
+        run(ROOT, args.write, args.paths)
     except (OSError, ValueError, SyntaxError) as error:
         sys.exit(f"docs: {error}")
