@@ -19,10 +19,10 @@ A shared memory for coding agents, kept in plain Markdown. Agents search it befo
 
 If you already have a journal, follow [Update an existing journal](#update-an-existing-journal).
 
-For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.4.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
+For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.5.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.4.0 -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.5.0 -g -a claude-code -a codex
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
@@ -41,7 +41,7 @@ Finish with the report of step 7.
 
 ## Update an existing journal
 
-Check the installed version with `python3 "/path/to/your/journal/tools/journal.py" --version`. Before updating, [check your thresholds](skills/journal/SETUP.md#check-the-active-thresholds) in each client. If you edited files in `~/.agents/skills/journal`, save a copy of those edits outside that folder.
+Check the installed version with `python3 "/path/to/your/journal/tools/journal.py" --version`. Before updating, [check your thresholds](skills/journal/SETUP.md#check-the-active-thresholds) in each client. The installer can replace the entire `~/.agents/skills/journal` folder. Move personal files and save local edits outside it before running the command.
 
 Run the [same install command](#set-it-up-with-your-agent) with the new [release tag](https://github.com/MatteoVincenti/agent-journal/releases). `npx` replaces the skill files, including `SKILL.md` and the procedures in `references/`. Your vault still runs its previous script until your agent completes [the update](skills/journal/SETUP.md#update-it). Give it this prompt.
 
@@ -55,17 +55,19 @@ Show me the changes to existing vault and client files before applying them.
 Report the installed version, the active thresholds and the result of the check command.
 ```
 
-**Upgrading to 1.4.0** requires no note migration or forced import. Keep your domain rows and pending briefs. If you renamed the domain table heading or columns, compare them with [Domains and topics](skills/journal/SCHEMA.md#domains-and-topics) before the next import. Review the optional [hooks](#hooks) with your agent.
+**Upgrading to 1.5.0** requires no note migration or forced import. The prompt hook can use existing reviews to recognize a task even when the words describing it are far apart. Keep your domain rows and pending briefs. If you renamed the domain table heading or columns, compare them with [Domains and topics](skills/journal/SCHEMA.md#domains-and-topics) before the next import. Review the optional [hooks](#hooks) with your agent.
 
-After the update, check the script in the vault. Replace the example path with your own.
+If you use Claude Code, verify that its link points to the shared skill directory after the update. Follow the [cleanup checks](skills/journal/SETUP.md#check-for-leftover-files) before removing old files. Check the installed skill and the script the clients run. Replace the example vault path with your own.
 
 ```bash
 J="/path/to/your/journal/tools/journal.py"
+python3 "$HOME/.agents/skills/journal/journal.py" --version
 python3 "$J" --version
+python3 "$J" check
 python3 "$J" vocabulary --coverage
 ```
 
-The first command should print `journal.py 1.4.0`. The second shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
+Both version checks should print `journal.py 1.5.0`. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
 
 ## How it works
 
