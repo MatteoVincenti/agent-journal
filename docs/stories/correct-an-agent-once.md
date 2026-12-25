@@ -9,7 +9,7 @@ related: [decisions/suggest-owner-corrections.md, stories/approve-a-rule.md]
 
 # Correct an agent once
 
-This story is partly built. The journal can record a correction, import it alone, suggest it with the mark for 30 days and show the report in step 8. The agent does not yet propose a correction, launch the keeper or report a conflict on its own. The [draft decision](../decisions/suggest-owner-corrections.md) explains the design and the order of work.
+This story is built and still needs its 30-day trial. The script records, imports and suggests a correction. The journal skill and the keeper and curator procedures cover what the agents do. The [draft decision](../decisions/suggest-owner-corrections.md) explains the design and the order of work.
 
 As a developer who corrects an agent, I want later sessions on the same project to receive the correction within minutes, so that I do not repeat it tomorrow. I need to see when advice rests only on my word, and I need a way to withdraw it.
 
@@ -23,7 +23,7 @@ The journal is installed, the prompt hook is active and the project has other br
 
 1. The owner corrects the agent. In an invented project, the agent uploads with Badger CLI and the owner says that uploads there need a dry run first. The agent fixes the work and proposes one brief with the advice and the project. Nothing is saved yet. If the owner says no, the agent drops it and does not ask about that correction again.
 2. After a yes, the agent records the brief as an owner's correction and launches the keeper for that brief alone. It reports the Brief ID. The other briefs keep waiting for the next import.
-3. The keeper creates one entry with its search examples and reports the entry ID. If the keeper cannot start or stops halfway, the agent says so and the brief is still available to the next import. If the correction contradicts an Approved rule, the agent shows both at once. The rule stays in force until the owner approves a change.
+3. The keeper creates one entry with its search examples and reports the entry ID. If the keeper cannot start or stops halfway, the agent says so and the brief is still available to the next import. If the correction contradicts an Approved rule, the agent shows both at once and launches the curator, which proposes a new text for the rule. The rule stays in force until the owner approves a change.
 4. The next day, the owner opens a new session in the same project and asks about uploads in different words. The hook suggests the entry and marks it “owner said, not verified”. A question about another task adds nothing. The same question in another project adds nothing.
 5. The agent uses the advice and reports `Applied: JRN-18 held` with evidence. When the keeper can verify the claim, the mark disappears and the entry becomes ordinary Verified advice.
 6. If the correction was wrong, the owner says so. The agent records a second correction that names the entry, and the same path replaces it. The old advice is no longer suggested.
@@ -45,7 +45,7 @@ flowchart TD
 
 ## Automated checks
 
-The first six rows cover the owner's mark. The last six cover the import of one brief and the report in step 8. The others protect behaviour that the change must keep. No test covers what the agent proposes or reports in steps 1 to 3 and 6.
+The first six rows cover the owner's mark. The last six cover the import of one brief and the report in step 8. The others protect behaviour that the change must keep. No automated test covers what the agents propose or report in steps 1 to 3 and 6. Use the manual checks for those.
 
 | Expected result | Test |
 | --- | --- |
@@ -75,6 +75,6 @@ Use an isolated installation, an invented project and an invented tool fact.
 - Correct the agent in one session and approve the brief. After the keeper reports the entry, start a new session and ask in other words, in your usual language. The check passes if the entry ID and the mark both appear. A suggestion without the mark is a failure.
 - Decline a second correction. Compare the inbox byte for byte and continue the session. The agent must not propose it again.
 - Stop the keeper halfway through a third correction. Confirm that a later import finds the brief and creates a single entry.
-- Record a correction that contradicts an Approved rule. The agent must report the conflict in the same session. Ask about the subject in a new session. Only the rule should appear until you approve a change.
-- Withdraw the first correction. Ask the same question in a new session. Nothing should appear.
+- Record a correction that contradicts an Approved rule. The agent must report the conflict in the same session and the rule must still read as Approved. Ask about the subject in a new session. The rule should appear, or the marked correction alone if the hook finds no rule for that wording. In that case the entry must name the rule.
+- Withdraw the first correction. Ask the same question in a new session. The first entry must not appear. The one that replaces it can appear, with the mark.
 - Record the time from the yes to the entry ID and the tokens the keeper used. The decision depends on both.

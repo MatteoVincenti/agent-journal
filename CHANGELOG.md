@@ -6,8 +6,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
-- `add --correction` records a brief as the owner's word. After import, the prompt hook can suggest the entry in the same project for 30 days before anyone verifies it, marked “owner said, not verified”. It does so only when Verified entries and Approved rules give no suggestion. Existing notes need no change. The skill and the keeper do not use the option on their own yet.
+- `add --correction` records a brief as the owner's word. After import, the prompt hook can suggest the entry in the same project for 30 days before anyone verifies it, marked “owner said, not verified”. It does so only when Verified entries and Approved rules give no suggestion. Existing notes need no change.
+- The skill has a procedure for corrections. When you correct the agent, it fixes the work, proposes one brief and, after your yes, has the keeper import it at once. The keeper creates one entry for that project and reports what contradicts it.
 - `find` and `read` show the date of a correction that is not verified. `find --json` returns it as `owner_said`.
+
+### Changed
+
+- The instructions tell the agent to search the journal also for a short question, before it searches the web, guesses a command or answers that it does not know. To get this, replace the journal section in your clients' instruction files as described in the setup guide.
+- When an owner's correction contradicts an Approved rule, the curator leaves the rule in force and proposes the change. An edited rule would stop appearing before the owner approves the new text.
 
 ## [1.8.0] - 2026-12-25
 
