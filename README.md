@@ -9,6 +9,8 @@
 
 A shared memory for coding agents, kept in plain Markdown. Agents search it before they work and record what they learn, so that the next session does not repeat a mistake or rebuild what exists.
 
+The [project page](https://matteovincenti.github.io/agent-journal/) follows one lesson from an agent to a rule you approve, and lists what the journal cannot do.
+
 - One folder of notes outside your repositories, wherever you choose. You can open it with Obsidian or any editor. [Obsidian or Notion?](docs/references/obsidian-or-notion.md) explains when each is worth it.
 - One Python script, standard library only. No server, no database file, no embeddings.
 - One skill in the open [Agent Skills](https://agentskills.io/specification) format, with ready agent and hook files for Claude Code, Codex and GitHub Copilot CLI. Other clients can follow the same procedures without them.
