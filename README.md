@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="Agent Journal" width="340">
+  </picture>
+</p>
+
 # Agent journal
 
 A shared memory for coding agents, kept in plain Markdown. Agents search it before they work and record what they learn, so that the next session does not repeat a mistake or rebuild what exists.
