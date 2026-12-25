@@ -12,7 +12,6 @@ import bisect
 import collections
 import contextlib
 import datetime as dt
-import difflib
 import errno
 import fcntl
 import functools
@@ -21,20 +20,17 @@ import itertools
 import json
 import math
 import os
-import random
 import re
-import shlex
 import signal
-import sqlite3
 import stat
 import subprocess
 import sys
-import tempfile
 import time
 import unicodedata
-import zipfile
 import zlib
 from pathlib import Path
+
+# The hook starts a new process for each question. Import a module that few commands need inside the function that uses it.
 
 VERSION = "1.6.1"  # The release that this file belongs to: each journal keeps its own copy.
 VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents[1]).resolve()
@@ -45,7 +41,7 @@ USAGE = VAULT / "tools" / "usage.tsv"
 PROMPT_CACHE = VAULT / "tools" / ".prompt-cache"
 PROMPT_HEADER = b"agent-journal prompt snapshot 1\n"
 PROMPT_WEIGHTS = VAULT / "tools" / ".prompt-weights"
-WEIGHTS_HEADER = b"agent-journal prompt weights 1\n"
+WEIGHTS_HEADER = b"agent-journal prompt weights 2\n"
 QUOTE_SKIPS = VAULT / "tools" / "quote-skips.tsv"
 SYNONYMS = VAULT / "synonyms.md"  # optional: "- package manager: npm, pnpm, yarn", one group per line
 FORMS = "  Forms: "
@@ -282,20 +278,27 @@ def remember(handle, value):
     os.fsync(handle.fileno())
 
 
-def write(path, text):
-    inside(path)
-    handle, temporary = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
+def replace_file(path, data, mode, *, durable=True):
+    """Put a complete file in place of another. A reader sees the old bytes or the new ones, never a part."""
+    import tempfile
+
+    handle, temporary = tempfile.mkstemp(prefix=".tmp-", dir=inside(path).parent)
     try:
-        with os.fdopen(handle, "w", encoding="utf-8", errors="surrogateescape") as stream:
-            stream.write(text)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.chmod(temporary, path.stat().st_mode & 0o777 if path.exists() else 0o644)
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
+            if durable:
+                stream.flush()
+                os.fsync(stream.fileno())
+        os.chmod(temporary, mode)
         os.replace(temporary, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(temporary)
         raise
+
+
+def write(path, text):
+    replace_file(path, text.encode("utf-8", "surrogateescape"), path.stat().st_mode & 0o777 if path.exists() else 0o644)
 
 
 def append(path, text):
@@ -556,6 +559,8 @@ def approvals(args):
             return
         changed = len(saved.keys() & pending.keys())
         print(f"{len(current) - len(pending)} approved, {changed} changed, {len(pending) - changed} new.")
+        import difflib
+
         for key, version in pending.items():
             diff = difflib.unified_diff(saved.get(key, "").splitlines(), version.splitlines(),
                                         f"{key} approved", f"{key} draft", lineterm="")
@@ -1254,6 +1259,8 @@ def expand(terms, lookup):
 def rank(docs, terms, limit, lookup):
     if not docs or not terms:
         return []
+    import sqlite3
+
     slots = expand(terms, lookup)
     with contextlib.closing(sqlite3.connect(":memory:")) as base:
         return rank_slots(base, docs, slots, limit)
@@ -1568,6 +1575,8 @@ def add(args):
 
 
 def claim(args):
+    import random
+
     now = dt.datetime.now(dt.timezone.utc)
     free = (path for path in iter(lambda: INBOX / f"importing-{now:%Y%m%dT%H%MZ}-{random.randrange(10**6):06d}.md", None)
             if not path.exists() and not decision_file(path).exists() and not archive_file(path).exists())
@@ -1744,6 +1753,7 @@ def archive(args):
 # ---------- links, diagrams, index ----------
 
 LINK = re.compile(r"^- (?:([^\[\]]+?): )?\[\[([^\]|#]+)\]\](.*)$")
+HUBS = ("domains", "topics", "projects")
 EDGE = {"Raw source": "source", "Domain": "domain", "Topic": "topic", "Project": "project", "Related": "related",
         "Consolidated into": "consolidated into", "Also consolidated into": "consolidated into",
         "Source": "source", "Absorbed entry": "absorbs"}
@@ -1751,6 +1761,33 @@ EDGE = {"Raw source": "source", "Domain": "domain", "Topic": "topic", "Project":
 
 def note_links(text):
     return [(m[1] or "", m[2].split("/")[-1], m[3]) for m in map(LINK.match, sections(text).get("Links", "").splitlines()) if m]
+
+
+class LinkList:
+    """The links of one note, in order. A hub holds thousands: find a target and its place without reading them all."""
+
+    def __init__(self, note):
+        self.rows = note_links(note.text)
+        self.targets = {target for _, target, _ in self.rows}
+        self.is_hub = note.kind in HUBS
+        # The highest entry number up to each row. It never falls, so a binary search finds the first higher number.
+        self.highest = list(itertools.accumulate((number(target) for _, target, _ in self.rows), max)) if self.is_hub else []
+
+    def __contains__(self, target):
+        return target in self.targets
+
+    def __iter__(self):
+        return iter(self.rows)
+
+    def add(self, label, target):
+        """Hubs list entries by number. Other links go to the end."""
+        position, value = len(self.rows), number(target)
+        if self.is_hub:
+            if target.startswith("JRN-"):
+                position = bisect.bisect_right(self.highest, value)
+            self.highest.insert(position, max(value, self.highest[position - 1] if position else value))
+        self.rows.insert(position, (label, target, ""))
+        self.targets.add(target)
 
 
 def edge(label, target):
@@ -1802,21 +1839,12 @@ def index_row(note):
 def sync(notes, index):
     """Add what is missing on either side of a link. Returns changed notes, the index text and problems."""
     problems, changed = [], set()
-    links = {name: note_links(note.text) for name, note in notes.items()}
-    linked = {name: {other for _, other, _ in found} for name, found in links.items()}  # a set: hubs hold thousands of links
-
-    def has(name, target):
-        return target in linked[name]
+    links = {name: LinkList(note) for name, note in notes.items()}
 
     def put(name, label, target):
-        if has(name, target):
-            return
-        position = len(links[name])
-        if notes[name].kind in ("domains", "topics", "projects") and target.startswith("JRN-"):
-            position = next((i for i, (_, other, _) in enumerate(links[name]) if number(other) > number(target)), position)
-        links[name].insert(position, (label, target, ""))
-        linked[name].add(target)
-        changed.add(name)
+        if target not in links[name]:
+            links[name].add(label, target)
+            changed.add(name)
 
     for name, note in notes.items():
         if note.kind == "entries":
@@ -1845,22 +1873,22 @@ def sync(notes, index):
                 put(target, "", name)
             elif kinds == ("entries", "guidelines"):
                 put(target, "Source", name)
-            elif kinds == ("guidelines", "entries") and not has(target, name):
+            elif kinds == ("guidelines", "entries") and name not in links[target]:
                 if notes[target].props.get("status") == "Consolidated":
                     put(target, "Also consolidated into", name)
                 else:
                     problems.append(("unfinished-consolidation", f"{short(target)} is cited by {name} but is {notes[target].props.get('status')}"))
             elif kinds == ("guidelines", "domains"):
                 put(target, "", name)
-            elif kinds[0] in ("domains", "topics", "projects") and kinds[1] == "entries" and not has(target, name):
+            elif kinds[0] in HUBS and kinds[1] == "entries" and name not in links[target]:
                 problems.append(("extra-hub-link", f"{name} lists {short(target)}, which does not name it"))
     for name in changed:
-        set_links(notes[name], links[name])
+        set_links(notes[name], links[name].rows)
     for name, note in notes.items():
         targets = [short(target).replace('"', "#quot;") for _, target, _ in links[name]]
         shown = drawn(note.text)
         if name not in changed and (len(shown) != min(40, len(targets)) or not set(shown) <= set(targets)):
-            set_links(note, links[name])
+            set_links(note, links[name].rows)
             changed.add(name)
 
     # The index is read once into lines: a note's row is found by name, not by a search of the whole text for each note.
@@ -2242,8 +2270,9 @@ def inspect(args):
             saved_decisions(load(path), split_briefs(load(batch))[1])
         except (ValueError, FileNotFoundError):
             found.append(("bad-decisions", path.name))
+    loaded = {note.path: note.text for note in notes.values()}
     for path in [*VAULT.glob("wiki/**/*.md"), *VAULT.glob("raw/**/*.md"), *INBOX.glob("*.md")]:
-        text = load(path)
+        text = loaded[path] if path in loaded else load(path)
         if SECRETS.search(text):
             found.append(("possible-secret", str(path.relative_to(VAULT))))
         if re.search(r"[\udc80-\udcff]", text):
@@ -2334,6 +2363,8 @@ def similar(texts, names, others):
 
 def archives(named):
     """Names inside zip files, which no command edits."""
+    import zipfile
+
     found = []
     for path in VAULT.rglob("*.zip"):
         with contextlib.suppress(OSError, zipfile.BadZipFile), zipfile.ZipFile(path) as archive:
@@ -2349,6 +2380,8 @@ def everything():
     """Every file of the vault except archives, and its extra folders as empty texts. A file that another session moves meanwhile is skipped."""
     files = {}
     for path in VAULT.rglob("*"):
+        if path.parent == VAULT / "tools" / "__pycache__":
+            continue  # Python's compiled copy of this script holds no notes.
         if path.is_dir() and path.name not in FOLDERS:
             files[path] = ""
         elif path.suffix != ".zip" and path.is_file():
@@ -2635,6 +2668,8 @@ def context(args):
     # Long global rules can otherwise crowd out every project-specific finding.
     for line in entries[:1] + rules_to_show + entries[1:]:
         include("- " + line)
+    import shlex
+
     include(f"Look up the rest with python3 {shlex.quote(str(Path(__file__).resolve()))} find WORDS")
     include('Before you end a session that taught something, follow "Close a session" in the journal skill.')
     text = "\n".join(out)
@@ -3406,52 +3441,78 @@ def example_features(text, names=()):
     return frozenset(zlib.crc32(part.encode("utf-8", "surrogatepass")) % EXAMPLE_BUCKETS for part in parts)
 
 
+class PartTable:
+    """Sorted word parts with one value each. A question looks up its own parts and never builds a dictionary."""
+
+    __slots__ = ("parts", "values")
+
+    def __init__(self, parts, values):
+        self.parts, self.values = parts, values
+
+    @classmethod
+    def of(cls, values, precision):
+        parts = sorted(values)
+        return cls(array.array("H", parts), array.array(precision, (values[part] for part in parts)))
+
+    def get(self, part, default):
+        i = bisect.bisect_left(self.parts, part)
+        return self.values[i] if i < len(self.parts) and self.parts[i] == part else default
+
+
+# How much each word part of a language counts. "rare" is the weight of a part that no everyday message contains.
+Language = collections.namedtuple("Language", "rare weights")
+# One fitted review. "typical" is the usual length of its requests.
+FittedReview = collections.namedtuple("FittedReview", "bias typical table language")
+
+
 @functools.lru_cache(maxsize=16)
-def everyday_features(value):
+def everyday_messages(value):
     """Everyday messages show which parts are common in a language. Return them with the weight of each part."""
     rows = [example_features(text) for text in json.loads(value)]
     counts = collections.Counter(part for row in rows for part in row)
-    return rows, {part: 1 + math.log((1 + len(rows)) / (1 + n)) for part, n in counts.items()}, 1 + math.log(1 + len(rows))
+    weights = {part: 1 + math.log((1 + len(rows)) / (1 + n)) for part, n in counts.items()}
+    return rows, Language(1 + math.log(1 + len(rows)), PartTable.of(weights, "d"))
 
 
-def feature_norm(parts, weights, rare):
-    return math.sqrt(sum(weights.get(part, rare) ** 2 for part in parts)) or 1.0
+def feature_norm(parts, language):
+    return math.sqrt(sum(language.weights.get(part, language.rare) ** 2 for part in parts)) or 1.0
 
 
-@functools.lru_cache(maxsize=1024)
-def example_model(value, background):
-    """Fit a linear classifier on one review: a support vector machine solved by dual coordinate descent.
-
-    The rows are few, so their products fit in a small matrix. Expressions and everyday messages weigh less
-    than whole examples. The same input always gives the same model.
-    """
-    review = json.loads(value)
+def training_rows(review, everyday):
+    """Give each message its parts, its side and its weight. Expressions and everyday messages weigh less than whole examples."""
     names = (*review["names"], *review["tools"])
-    everyday, weights, rare = everyday_features(background)
     rows = [(example_features(text, names), sign, weight) for key, sign, weight in (
         ("asks", 1, 1.0), ("others", -1, 1.0), ("effect", 1, 0.05)) for text in review[key]]
-    rows += [(parts, -1, 0.15) for parts in everyday]
-    norms = [feature_norm(parts, weights, rare) for parts, _, _ in rows]
+    return rows + [(parts, -1, 0.15) for parts in everyday]
+
+
+def row_products(rows, norms, squares):
+    """Compare every pair of messages through the parts they share. The rows are few, so the matrix is small."""
     holders = collections.defaultdict(list)
     for i, (parts, _, _) in enumerate(rows):
         for part in parts:
             holders[part].append(i)
     products = [[1.0] * len(rows) for _ in rows]  # The constant is the bias.
     for part, found in holders.items():
-        square = weights.get(part, rare) ** 2
+        square = squares[part]
         for i in found:
+            line, scale = products[i], norms[i]
             for j in found:
-                products[i][j] += square / (norms[i] * norms[j])
-    # Balance the few asks against all the messages that need other advice.
-    balance = (len(review["others"]) + 0.15 * len(everyday)) / len(review["asks"])
-    slack = [0.05 / (weight * (balance if sign > 0 else 1)) for _, sign, weight in rows]
-    alphas, outputs = [0.0] * len(rows), [0.0] * len(rows)
-    order, shuffler = list(range(len(rows))), random.Random(0)
-    for _ in range(300):  # A fixed shuffle converges in fewer rounds and gives the same model every time.
+                line[j] += square / (scale * norms[j])
+    return products
+
+
+def separate_rows(signs, products, slack):
+    """Solve a linear support vector machine by dual coordinate descent. The same input always gives the same answer."""
+    import random
+
+    alphas, outputs = [0.0] * len(signs), [0.0] * len(signs)
+    order, shuffler = list(range(len(signs))), random.Random(0)
+    for _ in range(300):  # A fixed shuffle converges in fewer rounds.
         largest = 0.0
         shuffler.shuffle(order)
         for i in order:
-            sign = rows[i][1]
+            sign = signs[i]
             gradient = sign * outputs[i] - 1 + slack[i] * alphas[i]
             step = max(0.0, alphas[i] - gradient / (products[i][i] + slack[i])) - alphas[i]
             if abs(step) > 1e-6:
@@ -3460,27 +3521,34 @@ def example_model(value, background):
                 outputs = [a + step * sign * b for a, b in zip(outputs, products[i])]
         if largest < 0.01:
             break
-    model = collections.defaultdict(float)
+    return alphas
+
+
+def example_model(value, background):
+    """Fit a linear classifier on one review and keep only the weight of each part."""
+    review = json.loads(value)
+    everyday, language = everyday_messages(background)
+    rows = training_rows(review, everyday)
+    norms = [feature_norm(parts, language) for parts, _, _ in rows]
+    squares = {part: language.weights.get(part, language.rare) ** 2 for part in frozenset().union(*(row[0] for row in rows))}
+    # Balance the few asks against all the messages that need other advice.
+    balance = (len(review["others"]) + 0.15 * len(everyday)) / len(review["asks"])
+    slack = [0.05 / (weight * (balance if sign > 0 else 1)) for _, sign, weight in rows]
+    alphas = separate_rows([sign for _, sign, _ in rows], row_products(rows, norms, squares), slack)
+    values = collections.defaultdict(float)
     for (parts, sign, _), alpha, norm in zip(rows, alphas, norms):
         if alpha:
             for part in parts:
-                model[part] += alpha * sign * weights.get(part, rare) ** 2 / norm
-    used = sorted(model)
+                values[part] += alpha * sign * squares[part] / norm
     bias = sum(alpha * sign for alpha, (_, sign, _) in zip(alphas, rows))
     typical = sum(norms[:len(review["asks"])]) / len(review["asks"])
-    return bias, typical, array.array("H", used), array.array("f", (model[part] for part in used))
+    return FittedReview(bias, typical, PartTable.of(values, "f"), language)
 
 
-def example_score(model, background, parts):
+def example_score(model, parts):
     """Score a question. A long message is divided by less than its full length, so it does not hide a clear clue."""
-    bias, typical, used, values = model
-    _, weights, rare = everyday_features(background)
-    total = 0.0
-    for part in parts:
-        i = bisect.bisect_left(used, part)
-        if i < len(used) and used[i] == part:
-            total += values[i]
-    return bias + total / math.sqrt(typical * feature_norm(parts, weights, rare))
+    total = sum(model.table.get(part, 0.0) for part in parts)
+    return model.bias + total / math.sqrt(model.typical * feature_norm(parts, model.language))
 
 
 def example_candidates(eligible, examples, everyday, prompt, visible_tools):
@@ -3507,12 +3575,10 @@ def example_match(candidates, models, prompt):
     best = {}
     for doc, scoped, rows in candidates:
         for row in rows:
-            if row in models:
-                review = json.loads(row[0])
-                parts = example_features(prompt, (*review["names"], *review["tools"]))
-                score = example_score(models[row], row[1], parts)
-                if score >= (SCOPED_SCORE if scoped else OPEN_SCORE) and score > best.get(scoped, (-math.inf, None))[0]:
-                    best[scoped] = score, doc
+            review = json.loads(row[0])
+            score = example_score(models[row], example_features(prompt, (*review["names"], *review["tools"])))
+            if score >= (SCOPED_SCORE if scoped else OPEN_SCORE) and score > best.get(scoped, (-math.inf, None))[0]:
+                best[scoped] = score, doc
     return [best[scoped][1] for scoped in (True, False) if scoped in best][:1]
 
 
@@ -3862,6 +3928,8 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
         fallback = [doc for doc in fallback if counts[evidence[doc["id"]]] == 1]
     hits = []
     if candidates or fallback:
+        import sqlite3
+
         with contextlib.closing(sqlite3.connect(":memory:")) as base:
             hits = rank_slots(base, candidates or fallback, slots, 2, searchable, minimum=2 if candidates else 1)
         # A weaker match should never fill the second suggestion.
@@ -3893,6 +3961,12 @@ def prompt_hint(doc, remaining, limit):
 
 # ---------- prompt delivery, caching and time limits ----------
 
+def private_file(fd):
+    """Refuse a device, a second name for another file and anything that other accounts can open."""
+    info = os.fstat(fd)
+    return stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1 and not info.st_mode & 0o077
+
+
 def unseen(ids, client, session):
     """Remember only digests of delivered IDs. Bound the cache across all sessions of this vault."""
     if not ids or not isinstance(session, str) or not session:
@@ -3901,13 +3975,14 @@ def unseen(ids, client, session):
     def digest(value):
         return hashlib.sha256(value.encode()).hexdigest()[:32]
 
+    import tempfile
+
     try:
         path = Path(tempfile.gettempdir()) / f"journal-seen-{digest(str(VAULT))}"
         keys = {key: digest(f"{client}\0{session}\0{key}") for key in ids}
         fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         with os.fdopen(fd, "r+b") as cache:
-            info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or info.st_mode & 0o077:
+            if not private_file(fd):
                 return ids
             # Concurrent hooks share this cache. Give a short write time to finish, but never wait indefinitely.
             for attempt in range(4):
@@ -3963,9 +4038,7 @@ def prompt_snapshot(stamp, docs=None):
         except FileExistsError:
             fd = os.open(PROMPT_CACHE, flags | os.O_RDWR)
     with os.fdopen(fd, "rb" if docs is None else "r+b") as cache:
-        info = os.fstat(fd)
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                or info.st_nlink != 1 or info.st_mode & 0o077):
+        if not private_file(fd):
             return None
         mode = fcntl.LOCK_SH if docs is None else fcntl.LOCK_EX
         fcntl.flock(fd, mode | fcntl.LOCK_NB)
@@ -4010,52 +4083,65 @@ def prompt_documents():
     return collect(scope())
 
 
-def model_key(row):
-    return hashlib.sha256("\0".join((WEIGHTS_HEADER.decode(), sys.byteorder, *row)).encode("utf-8", "surrogatepass")).hexdigest()[:32]
+class WeightStore:
+    """Fitted models in one private, disposable file. Damage, an older format or a missing file only cost a new fit.
 
+    Replacing the file is atomic, so a reader never sees half a write. Each language is stored once for all its models.
+    """
 
-def stored_models():
-    """Read our own private file whole. Replacing it is atomic, so a reader never sees half a write."""
-    if PROMPT_WEIGHTS.parent.resolve() != PROMPT_WEIGHTS.parent:
-        return {}
-    with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
-        fd = os.open(PROMPT_WEIGHTS, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as cache:
-            info = os.fstat(fd)
-            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
-                    or info.st_mode & 0o077 or cache.readline() != WEIGHTS_HEADER):
-                return {}
-            checksum, index, data = cache.readline().strip(), cache.readline(), cache.read()
-        if checksum == hashlib.sha256(index + data).hexdigest().encode():
-            return {key: (row, data) for key, row in json.loads(index).items()}
-    return {}
+    def __init__(self):
+        self.languages, self.models, self.data = {}, {}, b""
+        if PROMPT_WEIGHTS.parent.resolve() != PROMPT_WEIGHTS.parent:
+            return
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+            fd = os.open(PROMPT_WEIGHTS, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                if not private_file(fd) or stream.readline() != WEIGHTS_HEADER:
+                    return
+                checksum, index, data = stream.readline().strip(), stream.readline(), stream.read()
+            if checksum == hashlib.sha256(index + data).hexdigest().encode():
+                saved = json.loads(index)
+                self.languages, self.models, self.data = saved["languages"], saved["models"], data
 
+    @staticmethod
+    def key(*texts):
+        return hashlib.sha256("\0".join((sys.byteorder, *texts)).encode("utf-8", "surrogatepass")).hexdigest()[:32]
 
-def unpack_model(row, data):
-    bias, typical, start, count = row
-    used, values = array.array("H"), array.array("f")
-    middle = start + count * used.itemsize
-    used.frombytes(data[start:middle])
-    values.frombytes(data[middle:middle + count * values.itemsize])
-    return bias, typical, used, values
+    def holds(self, rows):
+        return self.models.keys() == {self.key(*row) for row in rows}
 
+    def table(self, start, count, precision):
+        parts, values = array.array("H"), array.array(precision)
+        middle = start + count * parts.itemsize
+        parts.frombytes(self.data[start:middle])
+        values.frombytes(self.data[middle:middle + count * values.itemsize])
+        return PartTable(parts, values)
 
-def store_models(models):
-    index, data = {}, bytearray()
-    for key, (bias, typical, used, values) in models.items():
-        index[key] = bias, typical, len(data), len(used)
-        data += used.tobytes() + values.tobytes()
-    line = json.dumps(index, separators=(",", ":")).encode() + b"\n"
-    inside(PROMPT_WEIGHTS)
-    handle, temporary = tempfile.mkstemp(prefix=".tmp-", dir=PROMPT_WEIGHTS.parent)
-    try:
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(WEIGHTS_HEADER + hashlib.sha256(line + data).hexdigest().encode() + b"\n" + line + data)
-        os.replace(temporary, PROMPT_WEIGHTS)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(temporary)
-        raise
+    def get(self, row):
+        saved = self.models.get(self.key(*row))
+        if saved is None:
+            return None
+        bias, typical, language, *place = saved
+        rare, *common = self.languages[language]
+        return FittedReview(bias, typical, self.table(*place, "f"), Language(rare, self.table(*common, "d")))
+
+    @staticmethod
+    def save(models):
+        index, data = {"languages": {}, "models": {}}, bytearray()
+
+        def place(table):
+            start = len(data)
+            data.extend(table.parts.tobytes() + table.values.tobytes())
+            return start, len(table.parts)
+
+        for row, model in models.items():
+            language = WeightStore.key(row[1])
+            if language not in index["languages"]:
+                index["languages"][language] = model.language.rare, *place(model.language.weights)
+            index["models"][WeightStore.key(*row)] = model.bias, model.typical, language, *place(model.table)
+        line = json.dumps(index, separators=(",", ":")).encode() + b"\n"
+        checksum = hashlib.sha256(line + data).hexdigest().encode()
+        replace_file(PROMPT_WEIGHTS, WEIGHTS_HEADER + checksum + b"\n" + line + data, 0o600, durable=False)
 
 
 def prompt_cache_off():
@@ -4071,36 +4157,30 @@ def prepare_models(lines):
     """Fit the saved examples once, while the keeper waits instead of the owner. The caller holds the vault lock."""
     if prompt_cache_off():
         return
-    stored = stored_models()
-    models = {}
-    for row in model_rows(lines):
-        key = model_key(row)
-        models[key] = unpack_model(*stored[key]) if key in stored else example_model(*row)
-    if models.keys() != stored.keys():
-        store_models(models)
+    rows, store = model_rows(lines), WeightStore()
+    if not store.holds(rows):
+        store.save({row: store.get(row) or example_model(*row) for row in rows})
 
 
 def prompt_models(rows, lines):
     """Load the models a question needs. Fit the missing ones within a share of the hook's time."""
-    off = prompt_cache_off()
-    stored = {} if off else stored_models()
+    store = None if prompt_cache_off() else WeightStore()
     models, fitted = {}, {}
     limit = time.monotonic() + TRAINING_SECONDS
-    for row in dict.fromkeys(rows):
-        key = model_key(row)
-        if key in stored:
-            models[row] = unpack_model(*stored[key])
+    for row in rows:
+        saved = store.get(row) if store else None
+        if saved:
+            models[row] = saved
         elif time.monotonic() < limit:
-            fitted[key] = models[row] = example_model(*row)
-    if fitted and not off:
+            fitted[row] = models[row] = example_model(*row)
+    if fitted and store:
         with contextlib.suppress(OSError):
             with locked(read_only=True, blocking=False):
                 # A purge or a new review may have changed the dictionary since this question began.
-                current = vocabulary_lines()
-                if current == lines:
-                    keys = {model_key(row) for row in model_rows(current)}
-                    kept = {key: unpack_model(*value) for key, value in stored_models().items() if key in keys}
-                    store_models(kept | fitted)
+                if vocabulary_lines() == lines:
+                    latest = WeightStore()
+                    current = {row: fitted.get(row) or latest.get(row) for row in model_rows(lines)}
+                    latest.save({row: model for row, model in current.items() if model})
     return models
 
 
@@ -4127,53 +4207,66 @@ def prompt_budget():
         signal.signal(signal.SIGALRM, previous)
 
 
+def matches_from_examples(docs, vocabulary, prompt):
+    """Compare the question with whole example requests. Return the match and the advice left for the other ways."""
+    examples, everyday = example_lines(vocabulary)
+    if not examples:
+        return [], docs
+    tools = tool_names(tool for doc in docs for tool in doc["tools"])
+    candidates = example_candidates(docs, examples, everyday, prompt, tools)
+    needed = {row: None for *_, rows in candidates for row in rows}
+    models = prompt_models(needed, vocabulary) if needed else {}
+    # The best answer is unknown until every model is ready. Until then stay silent: each question prepares more of them.
+    matches = example_match(candidates, models, prompt) if models.keys() == needed.keys() else []
+    # Examples describe the whole task, so a shared word cannot reopen what they rejected.
+    reviewed = {doc["id"] for doc, *_ in candidates}
+    return matches, [doc for doc in docs if doc["id"] not in reviewed]
+
+
+def matches_from_expressions(docs, cues, extra, operations, prompt):
+    """Find one complete expression in a text without spaces. Two are ambiguous, so they give nothing."""
+    tools = tool_names(tool for doc in docs for tool in doc["tools"])
+    matches = cue_matches(docs, cues, prompt, tools)
+    if not matches and extra:
+        matches = alternative_match(docs, extra, prompt, tools, operations)
+    return matches if len(matches) == 1 else []
+
+
 def prompt_search(args, event):
+    """Return the hint for a question, or None when the question is not one to search for."""
     if args.client == "copilot":
-        return
+        return None
     vocabulary = vocabulary_lines()
     known = synonym_lookup(vocabulary)
     prompt = event.get("prompt")
     terms = prompt_terms(prompt, known)
     if not terms and (not isinstance(prompt, str) or len(prompt) > 8192 or SECRETS.search(prompt)
                       or not any(unicodedata.name(c, "").startswith(CONTINUOUS_SCRIPTS) for c in prompt)):
-        return
-    cues = cue_lines(vocabulary)
-    examples, everyday = example_lines(vocabulary)
-    if not terms and not examples:
+        return None
+    cues, extra = cue_lines(vocabulary), {}
+    if not terms:
         # Two complete expressions can occur in a single unsegmented run.
         cues, extra = split_reviews(cues)
         query = CueQuery(prompt)
-        if not any(query.match(value) for value in cues.values()) and not any(
+        if not any(map(EXAMPLES.match, vocabulary)) and not any(query.match(value) for value in cues.values()) and not any(
                 query.combination(value) for choices in extra.values() for value in choices):
-            return
-    docs = prompt_documents()
-    operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
-    matches = []
-    if examples:
-        eligible = [doc for doc in docs if prompt_eligible(doc)]
-        tools = tool_names(tool for doc in eligible for tool in doc["tools"])
-        candidates = example_candidates(eligible, examples, everyday, prompt, tools)
-        models = prompt_models([row for *_, rows in candidates for row in rows], vocabulary) if candidates else {}
-        matches = example_match(candidates, models, prompt)
-        if not matches:
-            # Examples describe the whole task, so a shared word cannot reopen what they rejected.
-            reviewed = {doc["id"] for doc, _, rows in candidates if any(row in models for row in rows)}
-            docs = [doc for doc in docs if doc["id"] not in reviewed]
-    if matches:
-        pass
-    elif terms:
-        matches = prompt_matches(docs, terms, known, prompt, operations, cues)
-    else:
-        eligible = [doc for doc in docs if prompt_eligible(doc)]
-        tools = tool_names(tool for doc in eligible for tool in doc["tools"])
-        matches = cue_matches(eligible, cues, prompt, tools)
-        if not matches and extra:
-            matches = alternative_match(eligible, extra, prompt, tools, operations)
-        if len(matches) != 1:
-            return
+            return None
+    matches, docs = matches_from_examples(prompt_documents(), vocabulary, prompt)
+    if not matches:
+        operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
+        if terms:
+            matches = prompt_matches(docs, terms, known, prompt, operations, cues)
+        else:
+            matches = matches_from_expressions(docs, cues, extra, operations, prompt)
+            if not matches:
+                return None
+    return prompt_lines(matches, args.chars)
+
+
+def prompt_lines(matches, chars):
     header = "Journal matches. Check applicability with journal.py read ID."
     lines = {}
-    remaining = min(480, args.chars) - len(header)
+    remaining = min(480, chars) - len(header)
     for doc in matches:
         line = prompt_hint(doc, remaining, 60 if lines else 90)
         if line:
@@ -4342,6 +4435,8 @@ def nudge(event):
     if not session or not transcript.is_file():
         return None
     key = hashlib.sha256(f"{VAULT}\0{session}".encode()).hexdigest()[:32]
+    import tempfile
+
     marker = Path(tempfile.gettempdir()) / f"journal-retro-{key}"
     if marker.exists():
         return None
@@ -4943,14 +5038,27 @@ def stats(args):
 
 # ---------- command line ----------
 
-def main():
-    for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(errors="replace")
+class OtherCommand:
+    """Stand in for the parser of a command that was not requested. Building all of them would slow down every hook."""
+
+    def add_argument(self, *names, **options):
+        pass
+
+    def add_mutually_exclusive_group(self):
+        return self
+
+
+def command_parser(requested=None):
+    """Describe every command, but build the options of the requested one only. Without a known name, build them all."""
+    names = []
     parser = argparse.ArgumentParser(prog="journal.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", action="version", version=f"journal.py {VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     def command(name, run, text):
+        names.append(name)
+        if requested and name != requested:
+            return OtherCommand()
         sub = commands.add_parser(name, help=text, description=text)
         sub.set_defaults(run=run)
         return sub
@@ -5064,7 +5172,17 @@ def main():
     sub.add_argument("--json", action="store_true")
     sub.add_argument("--tool", type=tool_argument, action="append", default=[], metavar="NAME=VERSION",
                      help="compare a known dotted version with recorded tools (repeat for other tools)")
-    args = parser.parse_args()
+    if requested:
+        if requested not in names:
+            return command_parser()
+        commands.metavar = "{" + ",".join(names) + "}"  # Errors name every command, also those left out here.
+    return parser
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")
+    args = command_parser(*sys.argv[1:2]).parse_args()
     if not WIKI.is_dir() and args.command == "hook":
         return
     if not WIKI.is_dir():

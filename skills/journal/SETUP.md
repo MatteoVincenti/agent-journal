@@ -145,8 +145,9 @@ AGENTS = {
     "curator": ("Consolidates the entries of one development journal domain into rules of its guideline, or reviews that guideline. Launch it in the background for each domain that journal-keeper reports, "
                 "with the domain and any contradictions or source reviews named beside it. It checks the evidence and leaves changed rules in Draft."),
 }
-tool = str(vault / "tools" / "journal.py")
-run = lambda event, client: f'python3 "{tool}" hook {event} --client {client}'
+# Python compiles a script again at each start but keeps the compiled copy of an imported module. The prompt hook starts for every question.
+load = "import sys; sys.path.append(sys.argv.pop(1)); import journal; journal.main()"
+run = lambda event, client: f"python3 -I -S -c '{load}' \"{vault / 'tools'}\" hook {event} --client {client}"
 HOOKS = {
     "claude": {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": run("prompt", "claude"), "timeout": 3}]}],
                          "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": run("post-tool", "claude"), "timeout": 10}]}],
@@ -277,7 +278,7 @@ add_hooks() {
 )
 ```
 
-For each `MERGE` line, show the user both files. After a yes, add only missing journal commands under each event and keep every other hook and setting. If a journal command for the same event changed, replace it once after review. Codex runs a new hook only after the user approves it with `/hooks`. Check the status of `UserPromptSubmit` separately. Claude Code and Copilot read the change in a new session.
+For each `MERGE` line, show the user both files. After a yes, add only missing journal commands under each event and keep every other hook and setting. If a journal command for the same event changed, replace it once after review. The form `python3 "$VAULT/tools/journal.py" hook EVENT --client CLIENT` from earlier releases still works. It compiles the script again for each question, so it starts more slowly. Codex runs a new hook only after the user approves it with `/hooks`. Check the status of `UserPromptSubmit` separately. Claude Code and Copilot read the change in a new session.
 
 To check prompt matching, start a fresh session in a project folder and send a greeting. Neither step should add journal context. Ask about two distinctive words from a verified entry title and check the ID in the hook output. Ask about a different entry, then repeat the first question. The new topic should surface its own ID and the repeat should add nothing. `python3 "$VAULT/tools/journal.py" stats` shows aggregate `prompt` calls and output characters. Greetings skipped before search leave no row.
 
@@ -350,8 +351,8 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 - Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
 - The keeper generates synonyms, phrases and inflections during import, even without pending suggestions. If an English search recovers a useful match missed in another language, the agent follows the skill's `read --suggest` guidance.
-- The prompt hook compares a question with the examples that the keeper wrote for each item. Earlier reviews keep working. No reimport or new hook configuration is needed. A broader manual search still uses `find`.
-- The prompt hook can reuse eligible note fields in `tools/.prompt-cache` inside the vault. This owner-only file contains private text. A second file, `tools/.prompt-weights`, holds numbers calculated from the examples. Keep both out of Git and public backups. They are safe to remove. Set `JOURNAL_PROMPT_CACHE=off` in the client environment to disable them. The hook still reads vocabulary and checks project scope on every search.
+- The prompt hook compares a question with the examples that the keeper wrote for each item. Earlier reviews keep working. No reimport or new hook configuration is needed. The hook command written by step 4 starts faster than the one from earlier releases, which still works. A broader manual search still uses `find`.
+- The prompt hook can reuse eligible note fields in `tools/.prompt-cache` inside the vault. This owner-only file contains private text. A second file, `tools/.prompt-weights`, holds numbers calculated from the examples. Keep both out of Git and public backups. They are safe to remove. Set `JOURNAL_PROMPT_CACHE=off` in the client environment to disable them. The hook still reads vocabulary and checks project scope on every search. Python keeps a compiled copy of the script in `tools/__pycache__`. It holds no notes, and Python replaces it after an update.
 - To correct a review that matches unrelated requests, ask the keeper for “Vocabulary only, revise existing vocabulary” with specific IDs. Add “preview only” to inspect the proposed changes before saving them.
 - If a suggestion seems unrelated, check the item's conditions and title with `read`. The hook checks applicable tool names in the conditions first. Test a second task on the same tool as well as a question that should match.
 - For a project briefing on request, run `python3 "$VAULT/tools/journal.py" context`. It fits the latest verified project entries and the best-supported Approved rules into 1,800 characters. It also reports pending imports and date checks. `find` and `add` continue to report when an import is due.

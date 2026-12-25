@@ -191,7 +191,7 @@ class JournalTest(unittest.TestCase):
             else:
                 self.assertNotIn("matcher", events["UserPromptSubmit"][0])
                 self.assertEqual("Bash", events["PostToolUse"][0].get("matcher"))
-            self.assertIn(f'python3 \\"{vault}/tools/journal.py\\" hook stop', text)
+            self.assertIn(f'journal.main()\' \\"{vault}/tools\\" hook stop', text)
         self.assertEqual(3, self.follow("add_hooks() {", vault).count("already right: "))
         (self.home / ".codex/hooks.json").write_text("{}", encoding="utf-8")
         self.assertIn("MERGE by hand, not changed: ", self.follow("add_hooks() {", vault))
@@ -2045,6 +2045,30 @@ class JournalTest(unittest.TestCase):
         path.write_text(text.replace("Everyday en:", "Everyday xx:"), encoding="utf-8")
         self.assertEqual("", self.ask(question), "examples need the everyday messages of their language")
 
+    def test_items_whose_models_are_not_ready_stay_silent(self):
+        self.label_entry()
+        self.assertEqual(0, self.save_examples().returncode)
+        question = "Finch prints my parcel stickers blank, nothing on them"
+        (self.vault / "tools/.prompt-weights").unlink()
+        with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
+            j = runpy.run_path(str(TOOL))
+            search = j["prompt_search"]
+            args = argparse.Namespace(client="codex", chars=480)
+            with unittest.mock.patch.dict(search.__globals__, TRAINING_SECONDS=-1):
+                self.assertEqual({}, search(args, {"prompt": question})[1])
+            self.assertEqual(["JRN-4"], list(search(args, {"prompt": question})[1]))
+
+    def test_the_configured_hook_keeps_compiled_code_that_a_purge_ignores(self):
+        self.create(title="Zebra stripes fade in the exported report")
+        compiled = self.vault / "tools/__pycache__"
+        shutil.copy(TOOL, self.vault / "tools/journal.py")
+        for client in ("claude", "codex"):
+            self.configured_hook(client, "UserPromptSubmit", {"prompt": "thanks", "session_id": client, "cwd": str(self.home)})
+            self.assertEqual(1, len(list(compiled.glob("journal.*.pyc"))), client)
+        (compiled / "journal.old.pyc").write_text("zebra-tool", encoding="utf-8")
+        self.assertEqual(0, self.purge().returncode)
+        self.assertTrue(compiled.is_dir())
+
     def test_a_purge_removes_examples_and_their_models(self):
         path = self.label_entry(projects=["zebra-tool"])
         self.assertEqual(0, self.save_examples().returncode)
@@ -2271,6 +2295,20 @@ class JournalTest(unittest.TestCase):
             else:
                 self.assertEqual("", answer.stdout)
         self.assertEqual([], json.loads(self.run_tool("vocabulary", "JRN-4").stdout)["items"])
+
+    def test_alternative_descriptions_without_spaces_match_beside_another_item_with_examples(self):
+        self.label_entry()
+        self.create(title="Send the statement again", projects=["All projects"], tools=["蓝鸟"], applies_when="蓝鸟 sends statements")
+        row, = json.loads(self.run_tool("vocabulary", "JRN-5", "--include", "zh").stdout)["items"]
+        pair = {"primary": [["票据"], ["丢失"]], "alternatives": [[["月结单"], ["收到"], ["空白页"]]]}
+        record = dict(id="JRN-5", revision=row["revision"], terms={"en": [], "it": [], "ja": [], "zh": pair})
+        saved = self.run_tool("vocabulary", "--save", "--include", "zh", text=json.dumps([record]))
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        question = "蓝鸟的月结单收到了但是只有空白页"
+        self.assertIn("JRN-5", self.ask(question))
+        self.assertEqual(0, self.save_examples().returncode)
+        self.assertIn("JRN-5", self.ask(question))
+        self.assertEqual("", self.ask("蓝鸟的月结单收到了"))
 
     def test_direct_title_pair_beats_same_terms_in_a_citation(self):
         self.create(title="Use the wombat filter correctly", projects=["All projects"])
@@ -3602,6 +3640,21 @@ class JournalTest(unittest.TestCase):
         self.run_tool("links", "--write")
         self.assertEqual(before, self.tree())
 
+    def test_links_put_a_missing_entry_before_the_first_higher_number(self):
+        for title in ("Zebra lesson", "Finch lesson", "Rook lesson"):
+            self.create(title=title)
+        hub = self.vault / "wiki/domains/Domain — Testing.md"
+        text = hub.read_text(encoding="utf-8")
+        rows = {key: re.search(rf"^- \[\[JRN-{key} .*\n", text, re.M)[0] for key in (4, 5, 6)}
+        for order, expected in (((6, 4), (5, 6, 4)), ((4, 6), (4, 5, 6)), ((6,), (4, 5, 6)), ((), (4, 5, 6))):
+            with self.subTest(order=order):
+                block = "".join(rows[key] for key in (4, 5, 6))
+                self.assertIn(block, text)
+                hub.write_text(text.replace(block, "".join(rows[key] for key in order)), encoding="utf-8")
+                self.run_tool("links", "--write")
+                shown = [int(n) for n in re.findall(r"(?m)^- \[\[JRN-(\d+)", hub.read_text(encoding="utf-8"))]
+                self.assertEqual(expected, tuple(n for n in shown if n in rows))
+
     # ---------- several writers ----------
 
     def test_parallel_writers_lose_nothing(self):
@@ -3981,7 +4034,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             for name in (".claude/CLAUDE.md", ".codex/AGENTS.md", ".copilot/copilot-instructions.md"):
                 self.assertEqual(1, (home / name).read_text(encoding="utf-8").count("## Development journal"))
             for name in (".claude/settings.json", ".codex/hooks.json", ".copilot/hooks/journal.json"):
-                self.assertEqual(2 if name.startswith(".copilot") else 3, (home / name).read_text(encoding="utf-8").count(str(script)))
+                self.assertEqual(2 if name.startswith(".copilot") else 3, (home / name).read_text(encoding="utf-8").count(f'\\"{script.parent}\\" hook '))
             self.assertEqual(pending, self.inbox.read_bytes())
 
     def test_update_from_a_clone_preserves_custom_files_and_pending_briefs(self):

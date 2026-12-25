@@ -28,11 +28,13 @@ python3 -m unittest discover -s tests -v \
   -k test_indirect_descriptions \
   -k test_examples \
   -k test_example_models \
+  -k test_items_whose_models \
+  -k test_alternative_descriptions_without_spaces \
   -k test_expressions_from_an_earlier_release \
   -k test_configured_hooks_reject_a_remote_fragment
 ```
 
-Check that all 18 tests ran. They cover first use, task selection, separated clues, indirect descriptions, examples and their fitted weights, silent prompts, deadlines and [approval through vocabulary review](../stories/approve-a-rule.md). Run the [full suite](../../DEVELOPMENT.md#run-the-full-suite) before opening a pull request.
+Check that all 20 tests ran. They cover first use, task selection, separated clues, indirect descriptions, examples and their fitted weights, silent prompts, deadlines and [approval through vocabulary review](../stories/approve-a-rule.md). Run the [full suite](../../DEVELOPMENT.md#run-the-full-suite) before opening a pull request.
 
 ## Investigate a change in results
 
@@ -50,6 +52,6 @@ The keeper's [examples](../../skills/journal/SCHEMA.md#operations) decide what t
 
 1. Prepare invented advice, neutral situations, questions and vocabulary with separate authors. The author of the questions sees only the situations. The keeper sees only the journal and its procedure. Texts from related language models share wording, so add questions from real use when their owner agrees, and report them separately.
 2. For every situation that fits an item, add one about the same tool and object that needs something else. Include unrelated messages that mention the tool in passing.
-3. Compare the earlier code and vocabulary, the new code with the same vocabulary, and the new code with the new vocabulary. The second comparison should show almost no change.
+3. Compare the earlier code and vocabulary, the new code with the same vocabulary, and the new code with the new vocabulary. The second comparison should show almost no change. Give each version its own copy of the vault. Two versions in one vault replace each other's cached files, so both look slower than they are. Send each question from the folder of its item's project. Otherwise an item limited to one project counts as a miss.
 4. Choose the score limits and training weights on one set. Use another set once, after recording the digests of the code and the vocabulary. If you change either afterwards, prepare a new set.
 5. Try a vault with a single item as well as one with several items for the same tool.
