@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `stats --notes` shows how often each note was suggested by the prompt hook and opened by an agent, and whether briefs report that it held or failed. For this the journal now records the date, the action and the note ID in `tools/note-use.tsv` inside the vault. It records no question, project name or session ID. `stats --notes --log off` stops the recording for every client. A confirmed project purge removes the rows of the deleted entries.
+- `read --uncounted` leaves a read out of that report. The keeper uses it during an import.
+
 ## [1.6.2] - 2026-12-25
 
 ### Fixed

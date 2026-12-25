@@ -38,6 +38,9 @@ WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
 DECISIONS = VAULT / "raw" / "decisions"
 USAGE = VAULT / "tools" / "usage.tsv"
+NOTE_USE = VAULT / "tools" / "note-use.tsv"
+NOTE_USE_OFF = VAULT / "tools" / "note-use.off"  # The owner's choice, kept apart so that the log can be deleted at any time.
+NOTE_ACTIONS = ("suggested", "opened")
 PROMPT_CACHE = VAULT / "tools" / ".prompt-cache"
 PROMPT_HEADER = b"agent-journal prompt snapshot 1\n"
 PROMPT_WEIGHTS = VAULT / "tools" / ".prompt-weights"
@@ -318,6 +321,39 @@ def record_usage(command, results, characters, started):
     with contextlib.suppress(OSError):
         with open(USAGE, "a", encoding="utf-8") as stream:
             stream.write(f"{dt.date.today()}\t{command}\t{results}\t{characters}\t{elapsed}\n")
+
+
+def record_note_use(action, ids):
+    """Count which notes reach an agent. Never the question, the project or the session."""
+    if not ids or NOTE_USE_OFF.exists():
+        return
+    rows = "".join(f"{dt.date.today()}\t{action}\t{key}\n" for key in ids)
+    with contextlib.suppress(OSError):
+        fd = os.open(NOTE_USE, os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        with os.fdopen(fd, "ab") as stream:
+            os.fchmod(fd, 0o600)  # A copied or synchronised vault can lose the mode.
+            if private_file(fd):
+                stream.write(rows.encode())
+
+
+def note_use_rows():
+    """Yield (date, action, ID) and skip what this tool did not write."""
+    if NOTE_USE.is_symlink():
+        return
+    with contextlib.suppress(FileNotFoundError), open(NOTE_USE, encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            fields = tuple(line.rstrip("\n").split("\t"))
+            if len(fields) == 3 and valid_date(fields[0]) and fields[1] in NOTE_ACTIONS and re.fullmatch(r"[A-Z]+-\d+", fields[2]):
+                yield fields
+
+
+def forget_note_use(gone):
+    """Drop the rows of deleted entries, also those left by an earlier purge that was interrupted."""
+    kept = {short(path.stem) for path in (WIKI / "entries").glob("JRN-*.md")} - gone
+    rows = list(note_use_rows())
+    left = [row for row in rows if not row[2].startswith("JRN-") or row[2] in kept]
+    if left != rows:
+        write(NOTE_USE, "".join("\t".join(row) + "\n" for row in left))
 
 
 def emit(text, limit=None):
@@ -1507,6 +1543,8 @@ def read(args):
         suggest_pairs(notes, read_ids, args.suggest, (args.language or "").lower())
     size = emit(output, args.chars)
     record_usage("read", len(args.ids), size, started)
+    if not args.uncounted:
+        record_note_use("opened", sorted(read_ids))
 
 
 # ---------- inbox ----------
@@ -2568,6 +2606,9 @@ def purge(args):
             print(f"Keep without the project name: {', '.join(short(n.name) for n in plan['kept']) or 'none'}")
             print(f"Remove {len(plan['briefs'])} waiting or archived briefs.")
             print(f"Edit {len(plan['changes']) - len(deleted)} other files (links, diagrams, index, log, inbox).")
+            gone = {short(note.name) for note in plan["gone"]}
+            if used := sum(key in gone for _, _, key in note_use_rows()):
+                print(f"Remove {used} rows of these entries from tools/note-use.tsv.")
             for look in plan["looks"]:
                 print(hide(f"LOOK: {look}"))
             for blocker in plan["blockers"]:
@@ -2593,6 +2634,7 @@ def purge(args):
         for path, text in plan["changes"].items():
             if text is not None and path.parent != INBOX:
                 write(path, text)
+        forget_note_use({short(note.name) for note in plan["gone"]})
         # Raw notes first and the project page last, so that an interrupted purge can be run again.
         for path in sorted(deleted, key=lambda p: (p == plan["page"].path, p.parent != RAW)):
             path.unlink(missing_ok=True)
@@ -4292,6 +4334,7 @@ def prompt_context(args, event):
     if text:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}))
     record_usage("prompt", len(fresh), len(text), started)
+    record_note_use("suggested", fresh)
 
 
 NUDGE = ("Before you stop: if this session found something a later session would need (the cause of a failure, a command that works, "
@@ -4712,6 +4755,26 @@ def review_briefs():
             yield from split_briefs(load(path))[1]
 
 
+def applied_outcomes(body):
+    """The (ID, held or failed) pairs that a brief reports."""
+    return {(key, result.split(":", 1)[0]) for key, result in
+            re.findall(r"^Applied: ([A-Z]+-[0-9]+) (held|failed:[ \t]+\S.*)[ \t]*$", body, re.M)}
+
+
+def applied_by_note(bodies):
+    """Count a receipt once. Copies that disagree count for nothing, as in `review`."""
+    receipts, counts = {}, collections.Counter()
+    for body in bodies:
+        receipt, outcomes = receipt_id(body), applied_outcomes(body)
+        if receipt is None:
+            counts.update(outcomes)
+        elif receipt and receipts.setdefault(receipt, outcomes) != outcomes:
+            receipts[receipt] = set()
+    for outcomes in receipts.values():
+        counts.update(outcomes)
+    return counts
+
+
 def brief_counts(project, selected=None):
     counts = dict(with_id=0, legacy=0, invalid_id=0, duplicates=0)
     grounding = dict(complete=0, partial=0, zero=0, missing=0, unquoted=0, invalid=0)
@@ -4722,9 +4785,7 @@ def brief_counts(project, selected=None):
             continue
         if selected and selected not in body:
             continue
-        outcomes = {(key, result.split(":", 1)[0]) for key, result in
-                    re.findall(r"^Applied: ([A-Z]+-[0-9]+) (held|failed:[ \t]+\S.*)[ \t]*$", body, re.M)}
-        receipt = receipt_id(body)
+        outcomes, receipt = applied_outcomes(body), receipt_id(body)
         if receipt is None:
             counts["legacy"] += 1
             for _, outcome in outcomes:
@@ -4994,7 +5055,62 @@ def review_text(report):
     return "\n".join(lines)
 
 
+def note_use_lines(titles, hidden, rows, applied):
+    """One line for each note with a recorded use. `titles` holds the notes to name, `hidden` the IDs of other projects."""
+    counts, last = collections.Counter((key, action) for _, action, key in rows), {}
+    for date, _, key in rows:
+        last[key] = max(date, last.get(key, date))
+    counts.update(applied)
+    used = {key for key, _ in counts}
+    lines = []
+    for key in sorted(used & titles.keys(), key=lambda key: (-counts[key, "suggested"], -counts[key, "opened"], key)):
+        numbers = ", ".join(f"{name} {counts[key, name]}" for name in (*NOTE_ACTIONS, "held", "failed"))
+        lines.append(f"{key} {cut(titles[key], 80)}: {numbers}" + (f" (last used {last[key]})" if key in last else ""))
+    unused = len(titles.keys() - used)
+    lines += [f"{unused} notes have no recorded use."] if unused else []
+    elsewhere = len(used & hidden)
+    lines += [f"{elsewhere} more in other projects (--all-projects)."] if elsewhere else []
+    missing = len(used - titles.keys() - hidden)
+    lines += [f"{missing} recorded IDs are not named: deleted notes, retired rules or rules without a valid source."] if missing else []
+    return lines
+
+
+def note_report(args):
+    """Show which notes reached an agent and what the briefs say about them."""
+    if args.log:
+        with locked():
+            if args.log == "off":
+                write(NOTE_USE_OFF, "")
+            else:
+                inside(NOTE_USE_OFF).unlink(missing_ok=True)
+    with locked(read_only=True):  # A claim or archive must not move a batch between the two directory scans.
+        notes = load_wiki(("entries", "guidelines", "projects"))
+        applied = applied_by_note(body for _, body in review_briefs())
+    project, _ = current_project(notes, args.project)
+    titles, hidden = {}, set()
+    for note in notes.values():
+        if note.kind == "guidelines":
+            titles.update((rule, title) for rule, title, _, _ in eligible_rules(note, notes))
+        elif note.kind == "entries" and (args.all_projects or visible_entry(note, project)):
+            titles[short(note.name)] = str(note.props.get("title", ""))
+        elif note.kind == "entries":
+            hidden.add(short(note.name))
+    rows = list(note_use_rows())
+    since = f"since {min(date for date, _, _ in rows)}" if rows else "not recorded yet"
+    lines = [f"Suggested and opened: {since}. Held and failed: from all briefs. Counts cover the whole vault."]
+    lines += note_use_lines(titles, hidden, rows, applied)
+    searches = collections.Counter(command for command, *_ in usage_rows())
+    lines.append(f"Prompt searches: {searches['prompt'] + searches['prompt_budget']}, stopped at the time limit: {searches['prompt_budget']}.")
+    lines.append("The log is off. Earlier rows stay in tools/note-use.tsv until you delete the file. Turn it on with stats --notes --log on."
+                 if NOTE_USE_OFF.exists() else "The log is on. Turn it off with stats --notes --log off.")
+    emit("\n".join(lines))
+
+
 def stats(args):
+    if args.notes:
+        return note_report(args)
+    if args.log or args.project or args.all_projects:
+        die("Use --log, --project and --all-projects with --notes.")
     limits = active_thresholds(saved_thresholds())
     notes = load_wiki()
     count = {}
@@ -5081,6 +5197,7 @@ def command_parser(requested=None):
     sub.add_argument("--language", metavar="CODE",
                      help="question language for these suggestions, e.g. it. Omit when uncertain")
     sub.add_argument("--section", action="append")
+    sub.add_argument("--uncounted", action="store_true", help="leave this read out of stats --notes, as during an import")
     sub.add_argument("--chars", type=int, default=3600)
     sub = command("vocabulary", vocabulary, "list pending vocabulary for entries and rules or save a keeper review")
     sub.add_argument("--coverage", action="store_true", help="count reviewed, skipped and pending items by language")
@@ -5157,7 +5274,11 @@ def command_parser(requested=None):
     sub.add_argument("--client", choices=("claude", "codex", "copilot"), default="claude")
     sub.add_argument("--rules", type=int, help=argparse.SUPPRESS)
     sub.add_argument("--chars", type=int, default=480, help="limit extra prompt context to at most 480 characters")
-    command("stats", stats, "counts of notes and of tool use")
+    sub = command("stats", stats, "counts of notes and of tool use")
+    sub.add_argument("--notes", action="store_true", help="show how often each note was suggested, opened, held or failed")
+    sub.add_argument("--log", choices=("on", "off"), help="with --notes: start or stop recording note IDs in this vault")
+    sub.add_argument("--project", default="", help="with --notes; default: the Git repository of the current folder")
+    sub.add_argument("--all-projects", action="store_true", help="with --notes: name the notes of other projects too")
     sub = command("thresholds", thresholds, "show active thresholds or save changes for this vault across updates")
     sub.add_argument("--briefs", type=int, help="waiting briefs before an import is due")
     sub.add_argument("--hours", type=int, help="age of the oldest brief in hours before an import is due")

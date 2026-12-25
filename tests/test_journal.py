@@ -139,7 +139,7 @@ class JournalTest(unittest.TestCase):
 
     def tree(self):
         return {str(p.relative_to(self.vault)): p.read_bytes().rstrip() for p in self.vault.rglob("*")
-                if p.is_file() and p.name not in ("usage.tsv", ".journal.lock")}
+                if p.is_file() and p.name not in ("usage.tsv", "note-use.tsv", ".journal.lock")}
 
     def code(self, *args):
         result = self.run_tool("purge", "--project", "zebra-tool", *args)
@@ -3480,6 +3480,83 @@ class JournalTest(unittest.TestCase):
         self.assertIn("1 without results", stats.stdout)
         self.assertIn("context: 1 calls", stats.stdout)
         self.assertIn("p95", stats.stdout)
+
+    def test_note_use_lists_suggested_opened_and_applied_without_question_or_project(self):
+        log = self.vault / "tools/note-use.tsv"
+        self.assertIn("not recorded yet", self.run_tool("stats", "--notes", "--project", "my-app").stdout)
+        self.assertFalse(log.exists())
+        for title, project in (("Heron archive events", "my-app"), ("Walrus ledger export", "other-app")):
+            self.assertEqual(0, self.create(title=title, projects=[project]).returncode)
+        for session, expected in (("one", True), ("one", False), ("two", True)):  # A session never repeats a suggestion.
+            shown = self.hook("prompt", text=json.dumps({"prompt": "secretword wombat filter", "session_id": session})).stdout
+            self.assertEqual(expected, "TST-1" in shown)
+        self.run_tool("read", "TST-1", "JRN-4", "JRN-5")
+        self.run_tool("read", "JRN-4", "--uncounted")
+        self.assertNotEqual(0, self.run_tool("read", "JRN-4", "JRN-999").returncode)
+        today = str(dt.date.today())
+        self.assertEqual([f"{today}\t{action}\t{key}" for action, key in (
+            ("suggested", "TST-1"), ("suggested", "TST-1"), ("opened", "JRN-4"), ("opened", "JRN-5"), ("opened", "TST-1"))],
+            log.read_text(encoding="utf-8").splitlines())
+        self.assertEqual(0o600, log.stat().st_mode & 0o777)
+
+        self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY + "\nApplied: TST-1 held\nApplied: JRN-4 failed: wrong version")
+        # A copy of the same receipt in another batch is one result.
+        batch = self.vault / "inbox/importing-20200101T0000Z-000001.md"
+        batch.write_text(self.inbox.read_text(encoding="utf-8"), encoding="utf-8")
+        report = self.run_tool("stats", "--notes", "--project", "my-app").stdout
+        self.assertIn(f"suggested 2, opened 1, held 1, failed 0 (last used {today})", next(x for x in report.splitlines() if x.startswith("TST-1 ")))
+        self.assertIn("suggested 0, opened 1, held 0, failed 1", next(x for x in report.splitlines() if x.startswith("JRN-4 Heron")))
+        self.assertIn("1 more in other projects", report)
+        self.assertNotIn("Walrus", report)
+        self.assertIn("JRN-5 Walrus", self.run_tool("stats", "--notes", "--all-projects").stdout)
+        self.assertNotEqual(0, self.run_tool("stats", "--all-projects").returncode)
+
+    def test_note_use_stays_off_in_every_client_after_the_owner_disables_it(self):
+        log = self.vault / "tools/note-use.tsv"
+        self.run_tool("read", "TST-1")
+        before = log.read_bytes()
+        for _ in range(2):
+            self.assertIn("The log is off", self.run_tool("stats", "--notes", "--log", "off").stdout)
+        for client in ("claude", "codex"):
+            shown = self.configured_hook(client, "UserPromptSubmit", {"prompt": "wombat filter", "session_id": f"off-{client}"})
+            self.assertIn("TST-1", shown)
+        self.run_tool("read", "TST-1")
+        self.assertEqual(before, log.read_bytes())
+        log.unlink()  # Deleting the log must not turn it on again.
+        self.run_tool("read", "TST-1")
+        self.assertFalse(log.exists())
+        self.assertIn("The log is on", self.run_tool("stats", "--notes", "--log", "on").stdout)
+        self.run_tool("read", "TST-1")
+        self.assertEqual(1, len(log.read_text(encoding="utf-8").splitlines()))
+
+    def test_note_use_never_writes_through_a_link_and_skips_foreign_rows(self):
+        log, target = self.vault / "tools/note-use.tsv", self.home / "elsewhere.tsv"
+        target.write_text("keep", encoding="utf-8")
+        log.symlink_to(target)
+        self.assertIn("TST-1", self.hook("prompt", text=json.dumps({"prompt": "wombat filter"})).stdout)
+        self.assertEqual(0, self.run_tool("read", "TST-1").returncode)
+        self.assertEqual("keep", target.read_text(encoding="utf-8"))
+        log.unlink()
+        log.write_text("2026-01-01\topened\tTST-1\n2026-01-01\tsold\tTST-1\nno date\topened\tTST-1\n2026-01-01\topened\n", encoding="utf-8")
+        log.chmod(0o644)  # As after a copy of the vault.
+        self.run_tool("read", "TST-1")
+        self.assertEqual(0o600, log.stat().st_mode & 0o777)
+        self.assertIn("suggested 0, opened 2, held 0, failed 0", self.run_tool("stats", "--notes").stdout)
+
+    def test_purge_removes_the_use_of_deleted_notes(self):
+        log = self.vault / "tools/note-use.tsv"
+        self.assertEqual(0, self.create(title="Zebra one").returncode)
+        self.run_tool("read", "JRN-1", "JRN-4", "TST-1")
+        with open(log, "a", encoding="utf-8") as stream:
+            stream.write("2026-01-01\topened\tJRN-77\n")  # Left by a purge that stopped too early.
+        dry = self.run_tool("purge", "--project", "zebra-tool").stdout
+        self.assertIn("Remove 1 rows of these entries from tools/note-use.tsv.", dry)
+        code = re.search(r"code: (\w+)", dry)[1]
+        self.run_tool("read", "JRN-4")  # Another session at work must not invalidate the owner's confirmation.
+        result = self.run_tool("purge", "--project", "zebra-tool", "--confirm", code)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(["JRN-1", "TST-1"], [row.split("\t")[2] for row in log.read_text(encoding="utf-8").splitlines()])
+        self.assertEqual(0o600, log.stat().st_mode & 0o777)
 
     def test_text_limits_include_a_cut_notice_and_final_newline(self):
         for command in (("read", "JRN-1"), ("find", "quokka", "--project", "my-app")):

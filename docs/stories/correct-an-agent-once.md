@@ -9,7 +9,7 @@ related: [decisions/suggest-owner-corrections.md, stories/approve-a-rule.md]
 
 # Correct an agent once
 
-This story is a proposal. The journal does not work this way yet. The [draft decision](../decisions/suggest-owner-corrections.md) explains the design and the order of work.
+This story is a proposal. Of the steps below, only the report in step 8 exists. The [draft decision](../decisions/suggest-owner-corrections.md) explains the design and the order of work.
 
 As a developer who corrects an agent, I want later sessions on the same project to receive the correction within minutes, so that I do not repeat it tomorrow. I need to see when advice rests only on my word, and I need a way to withdraw it.
 
@@ -28,7 +28,7 @@ The journal is installed, the prompt hook is active and the project has other br
 5. The agent uses the advice and reports `Applied: JRN-18 held` with evidence. When the keeper can verify the claim, the mark disappears and the entry becomes ordinary Verified advice.
 6. If the correction was wrong, the owner says so. The agent records a second correction that names the entry, and the same path replaces it. The old advice is no longer suggested.
 7. An entry that nobody verifies stops appearing in the hook after 30 days. Manual search still finds it.
-8. The owner can list how often each note was suggested and opened, and whether it held or failed.
+8. The owner runs `stats --notes` to see how often each note was suggested and opened, and whether it held or failed.
 
 ```mermaid
 flowchart TD
@@ -45,7 +45,7 @@ flowchart TD
 
 ## Automated checks
 
-These tests pass today. They protect behaviour that the change must keep and prove nothing about the new flow. The [draft decision](../decisions/suggest-owner-corrections.md#build-order) lists the tests to add. Move each one here when it exists.
+The last three rows cover the report in step 8. The others protect behaviour that the change must keep and prove nothing about the new flow. The [draft decision](../decisions/suggest-owner-corrections.md#build-order) lists the tests to add. Move each one here when it exists.
 
 | Expected result | Test |
 | --- | --- |
@@ -55,6 +55,9 @@ These tests pass today. They protect behaviour that the change must keep and pro
 | Examples find a new wording in both clients and leave nearby tasks alone. | `test_examples_find_a_new_wording_in_both_hooks_and_leave_nearby_tasks_alone` |
 | The usage log holds no question, project name or path. | `test_usage_counts_pending_hits_and_explicit_retries_without_query_text` |
 | Deleting a project removes its archived briefs and leaves the others. | `test_purge_removes_only_its_own_archived_briefs` |
+| The report counts suggestions, reads and results, and names no note of another project. | `test_note_use_lists_suggested_opened_and_applied_without_question_or_project` |
+| After the owner turns the log off, no client records note IDs. | `test_note_use_stays_off_in_every_client_after_the_owner_disables_it` |
+| Deleting a project removes the recorded use of its notes. | `test_purge_removes_the_use_of_deleted_notes` |
 
 ## Manual checks
 

@@ -9,7 +9,7 @@ related: [guides/test-search.md]
 
 # Suggest a correction before it is verified
 
-This is a proposal for the owner to approve. No code implements it. The [story](../stories/correct-an-agent-once.md) describes what the owner would see.
+The owner has approved step 1 of this proposal, which is implemented. The other steps still need approval. The [story](../stories/correct-an-agent-once.md) describes what the owner would see.
 
 ## What delays a correction today
 
@@ -45,10 +45,7 @@ The two-second limit, the 480 characters, the silence on a miss and the approval
 
 Each step works on its own and can be released alone. The names of the tests are proposals.
 
-1. **Report which notes help.** The hook and `read` append the date, the action and the note ID to `tools/note-use.tsv` in the vault, beside `usage.tsv`. Only the owner's account can read the file. The log is on by default. One command turns it off and saves the choice in the vault, so every client follows it. `stats --notes` adds the `Applied:` results from the briefs. `purge` removes the rows of deleted notes. This step comes first because it gives a baseline.
-   - `test_note_use_lists_suggested_opened_and_applied_without_question_or_project`
-   - `test_note_use_stays_off_in_every_client_after_the_owner_disables_it`
-   - `test_purge_removes_the_use_of_deleted_notes`
+1. **Report which notes help (done).** `stats --notes` lists how often each note was suggested, opened, held or failed. The [schema](../../skills/journal/SCHEMA.md#operations) describes the log and the setting that turns it off. This step came first because it gives a baseline.
 2. **Import one brief.** Add `claim --receipt`. It already helps when the keeper can verify the claim. Cover an unknown ID, a brief that is already claimed, a second call and an interruption.
    - `test_claim_by_receipt_moves_one_brief_and_leaves_the_inbox_order`
    - `test_claim_by_receipt_refuses_unknown_and_already_claimed_briefs`
