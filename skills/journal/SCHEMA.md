@@ -256,7 +256,7 @@ Languages: it, zh
   Forms: ram{o|i}
 ```
 
-For each new or updated Current, Verified entry with valid dates, the keeper can add up to 16 generic pairs with `synonyms --entry JRN-34 --add`. English heads must occur in the title, keywords or tools. Each term can have up to 80 characters and six parts separated by spaces, apostrophes or hyphens. The command checks the source, structure, pending terms and conflicts before writing. The keeper judges equivalence.
+For each owner's correction and each new or updated Current, Verified entry with valid dates, the keeper can add up to 16 generic pairs with `synonyms --entry JRN-34 --add`. English heads must occur in the title, keywords or tools. Each term can have up to 80 characters and six parts separated by spaces, apostrophes or hyphens. The command checks the source, structure, pending terms and conflicts before writing. The keeper judges equivalence.
 
 Both `find` and the prompt hook match the longest adjacent expression first and count a group once. If no diagnostic or two-concept match applies, the hook can suggest an eligible entry when the group's English head equals a whole comma-separated keyword with at least two distinct content words. The hook withholds fallback entries that match identical sets of concepts across their titles, keywords and tools.
 

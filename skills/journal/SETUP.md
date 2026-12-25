@@ -349,7 +349,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 ## Daily use
 
-- Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English.
+- Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English. It does the same before it searches the web, guesses a command or answers that it does not know.
 - The keeper generates synonyms, phrases and inflections during import, even without pending suggestions. If an English search recovers a useful match missed in another language, the agent follows the skill's `read --suggest` guidance.
 - The prompt hook compares a question with the examples that the keeper wrote for each item. Earlier reviews keep working. No reimport or new hook configuration is needed. The hook command written by step 4 starts faster than the one from earlier releases, which still works. A broader manual search still uses `find`.
 - The prompt hook can reuse eligible note fields in `tools/.prompt-cache` inside the vault. This owner-only file contains private text. A second file, `tools/.prompt-weights`, holds numbers calculated from the examples. Keep both out of Git and public backups. They are safe to remove. Set `JOURNAL_PROMPT_CACHE=off` in the client environment to disable them. The hook still reads vocabulary and checks project scope on every search. Python keeps a compiled copy of the script in `tools/__pycache__`. It holds no notes, and Python replaces it after an update.
@@ -358,6 +358,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 - For a project briefing on request, run `python3 "$VAULT/tools/journal.py" context`. It fits the latest verified project entries and the best-supported Approved rules into 1,800 characters. It also reports pending imports and date checks. `find` and `add` continue to report when an import is due.
 - When a briefing or search warns about a date, run `review`. If you know the version in use, include `--tool "NAME=VERSION"`. Inspect the evidence before applying flagged advice.
 - After approval, run one `add` per shell tool call. Use `review --project NAME --receipt ID` before the next write. Use the optional `Command:` line before `Evidence:` for commands and quote only actual output in the evidence. To inspect missing quotes, add `--transcript /path/to/session.jsonl` to the receipt review. Never repeat a successful write to retry a quote check.
+- When the owner corrects the agent, it fixes the work and proposes one brief, following "Record a correction" of the skill. After a yes it runs `add --correction` and `claim --receipt ID` and launches the keeper for that brief alone.
 - When a session ends, or the stop hook asks, the agent follows "Close a session" of the skill: at most three briefs, recorded after the owner says yes.
 - In a brief, an `Applied:` line says whether a rule or note held. The keeper confirms what holds and sends what fails to the curator.
 - When the tool prints "Import due", it runs `claim` and launches the keeper.

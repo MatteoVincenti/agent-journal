@@ -95,6 +95,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Record what a session taught | "Close a session" in the skill: at most three briefs, recorded after your yes; the stop hook asks for it once per long session |
 | Tell the journal a rule worked or failed | an `Applied: TST-12 held` line in the next brief |
 | Record one finding now | `journal.py add` |
+| Carry a correction to the next sessions | correct the agent and answer yes when it proposes the brief ([how it works](#correct-an-agent-once)) |
 | Import one brief without waiting for the others | ask the agent, which runs `journal.py claim --receipt ID` and starts the keeper |
 | Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
@@ -132,6 +133,14 @@ The second command only reads settings. Look for `Effective: briefs=20 hours=24 
 Use positive whole numbers up to nine digits. The examples unset `JOURNAL_VAULT` for that invocation so the script uses its own vault. `env -u JOURNAL_VAULT python3 "$J" thresholds --hours 48` changes only the age limit. `env -u JOURNAL_VAULT python3 "$J" thresholds --reset` clears all three saved choices. Neither command starts an import. Contradictions and suspended rules can still trigger review below the consolidation threshold.
 
 An environment variable takes precedence for that process only. If clients disagree, [check the saved and effective values](skills/journal/SETUP.md#check-the-active-thresholds) in each client. Remove unwanted overrides from the environment that starts the client.
+
+## Correct an agent once
+
+When you correct something that a later session would get wrong again, the agent fixes the work, then proposes one brief with the advice and the project. Nothing is saved without your yes. If you say no, it does not ask again about that correction.
+
+After your yes, the keeper imports that brief alone and the agent gives you the note's ID. For the next 30 days the prompt hook can suggest the note in that project, marked “owner said, not verified”. The mark disappears when the keeper verifies the advice. After 30 days without proof only `find` shows it.
+
+The hook suggests a correction only when it finds no Verified note or Approved rule for the question. If your correction contradicts an Approved rule, the agent shows you both. The rule stays in force until you approve the change that the curator proposes. If a correction was wrong, tell the agent. It records what holds now, and the keeper replaces the old note.
 
 ## Review imports and rule changes
 
@@ -317,7 +326,7 @@ The post-tool and stop hooks read the current session transcript locally. When C
 
 ### Questions in other languages
 
-During each import the keeper generates synonyms, compound expressions and common word forms for new or updated Current, Verified entries with valid dates. It uses the entry's title, keywords and tools. You can get a match on your first question, even with no previous searches.
+During each import the keeper generates synonyms, compound expressions and common word forms for your corrections and for new or updated Current, Verified entries with valid dates. It uses the entry's title, keywords and tools. You can get a match on your first question, even with no previous searches.
 
 Set the languages you use in one line in the journal's `synonyms.md`. Use any two- or three-letter ISO 639 codes. English is always included. For example, an owner who asks questions in Italian and Japanese might see these groups after an import.
 

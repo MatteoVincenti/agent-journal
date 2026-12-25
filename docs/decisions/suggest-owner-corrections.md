@@ -9,7 +9,7 @@ related: [guides/test-search.md]
 
 # Suggest a correction before it is verified
 
-The owner has approved steps 1 to 3 of this proposal, which are implemented. The other steps still need approval. The [story](../stories/correct-an-agent-once.md) describes what the owner would see.
+The owner has approved steps 1 to 4 of this proposal, which are implemented. Step 5 still needs approval. The [story](../stories/correct-an-agent-once.md) describes what the owner would see.
 
 ## What delays a correction today
 
@@ -48,7 +48,7 @@ Each step works on its own and can be released alone.
 1. **Report which notes help (done).** `stats --notes` lists how often each note was suggested, opened, held or failed. The [schema](../../skills/journal/SCHEMA.md#operations) describes the log and the setting that turns it off. This step came first because it gives a baseline.
 2. **Import one brief (done).** `claim --receipt ID` gives one brief its own batch. The keeper imports it without the 20 older items of a regular import. This already helps when the keeper can verify the claim.
 3. **Use the owner's word (done).** `add --correction`, the `owner_said` field and the second search exist. The search is skipped when the project has no correction. `vocabulary` and `synonyms --entry` accept corrections too, so the keeper can write their examples. The [story](../stories/correct-an-agent-once.md#automated-checks) lists the tests.
-4. **Change the procedures.** The skill proposes a correction as soon as the work is fixed, once per correction. When the keeper reports a contradiction with an Approved rule, the agent tells the owner in the same session and launches the curator, which prepares the change as a Draft. Tell the keeper what to do when a correction concerns an existing entry, because only `new` writes `owner_said`. Update the README, the setup guide and the changelog.
+4. **Change the procedures (done).** The [skill](../../skills/journal/SKILL.md#record-a-correction) proposes a correction as soon as the work is fixed, once per correction. The [keeper](../../skills/journal/references/keeper.md#an-owners-correction) creates a new entry for it unless a rule or a Verified entry already says the same, because only `new` writes `owner_said`. It replaces an older entry of the same project. When a correction contradicts an Approved rule, the agent tells the owner in the same session and launches the curator. The curator writes the proposed text under Open points and leaves the rule alone. The first plan was to edit the rule as a Draft, but an edited rule stops appearing until the owner approves it, which would break the third decision below.
 5. **Try it for 30 days** with the manual checks of the story and a new blind set, following [Measure examples](../guides/test-search.md#measure-examples). The sets used for 1.6.1 are already open.
 
 The condition for step 3 was that the keeper leaves many entries below Verified. On 25 December 2026 that was true for more than half of the entries in the owner's journal.
@@ -66,7 +66,7 @@ Stop or redesign if one of these happens during the trial.
 - More than half of the suggested corrections are never opened or applied, or are reported as failed.
 - The median time from the yes to a searchable entry exceeds 15 minutes, or the owner finds the keeper's cost too high.
 
-The cost of importing one brief is not measured. Two vocabulary runs on 25 December 2026 took about 7 and 11 minutes and wrote no entries.
+On 25 December 2026 four imports with Claude Sonnet, on an almost empty journal in English and Italian, took 47 to 81 seconds from the yes until the keeper reported the entry ID. The keeper used between 32,000 and 48,000 tokens each time. A journal with many notes and languages will take longer, so the trial must measure it again.
 
 ## Decided by the owner
 
