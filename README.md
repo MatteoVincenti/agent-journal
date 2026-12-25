@@ -111,7 +111,7 @@ For this report the journal records the date, the action and the note ID in `too
 
 ## Configure thresholds
 
-By default, an import is due when **40 briefs** are waiting or the oldest has waited **72 hours**, whichever comes first. The next `find` or `add` reports `Import due` so the agent can start the import. The journal runs no timer in the background.
+By default, an import is due when **40 briefs** are waiting or the oldest has waited **72 hours**, whichever comes first. The next `find` or `add` reports `Import due` so the agent can start the import. An import that stopped more than an hour ago is reported in the same way. The journal runs no timer in the background.
 
 Ask your agent to “import after 20 briefs or 24 hours and review each domain after 20 shared entries”. You can also run the command yourself. Substitute the absolute path to your vault.
 
@@ -233,6 +233,8 @@ The comparison looks at parts of words, so it copes with inflections, compounds,
 
 This is a small statistical comparison in the script. It does not understand meaning. A question far from every example can still be missed, and a nearby request that the keeper did not foresee can still match. If that happens, ask the keeper for “Vocabulary only, revise existing vocabulary” with the ID and describe the kind of request, without pasting your question.
 
+When the keeper saves examples, the script names the words that count against the advice because they appear mostly in the nearby requests. The keeper can then rewrite those examples in the same session.
+
 The sections below describe expressions that earlier releases saved. They keep working for each item until the keeper adds examples.
 
 ### Paraphrases and compound words
@@ -289,7 +291,7 @@ The hook checks the project and source files each time. A different project, a n
 
 Python compiles a script each time it starts. The command that setup writes for new hooks loads the script as a module, so Python can reuse a compiled copy from `tools/__pycache__`. The copy holds code and no notes. An older hook command still works and starts more slowly. [Compare your hook files with the generated ones](skills/journal/SETUP.md#hooks-the-loop-without-relying-on-memory) to change it.
 
-The client allows three seconds. The hook reserves one second for startup and delivery by stopping its search after two seconds. An interrupted search sends nothing, leaves every ID available for the next question and increments `prompt_budget` in `stats`. Each Git lookup has half a second. If project detection times out, the hook uses only shared knowledge. The timer starts inside Python. A stalled process or slow startup can still exceed the client limit. Measure the complete command when investigating a timeout.
+The client allows three seconds. The hook reserves one second for startup and delivery by stopping its search after two seconds. An interrupted search sends nothing, leaves every ID available for the next question and increments `prompt_budget` in `stats`. Each Git lookup has half a second. If project detection times out or the session's folder no longer exists, the hook uses only shared knowledge. An error inside the hook also sends nothing. It increments `prompt_error` in `stats`, so check that count if suggestions stop. The timer starts inside Python. A stalled process or slow startup can still exceed the client limit. Measure the complete command when investigating a timeout.
 
 ### Hook setup and quote checks
 
