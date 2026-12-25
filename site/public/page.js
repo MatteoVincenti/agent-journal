@@ -548,6 +548,8 @@ for (const box of uses) box.addEventListener("change", () => {
 
 /* ---- Copy. If the browser refuses, the command next to the button is selected and the button names the keys until the next action. ---- */
 const live = $("#said"), mac = /Mac/.test(navigator.platform);
+/* The button whose message is shown: the end of an earlier copy leaves the message of a later one in place. */
+let newest = null;
 const KEYS = matchMedia("(pointer: coarse)").matches ? "Selected" : `Press ${mac ? "⌘C" : "Ctrl+C"}`;
 $$("[data-copy]").forEach((el) => {
   const source = document.getElementById(el.dataset.copy), box = el.closest(".cmd"), fold = $("details", box), touch = KEYS === "Selected" ? " Touch and hold it, then choose Copy." : "";
@@ -558,10 +560,11 @@ $$("[data-copy]").forEach((el) => {
     for (const event of ["copy", "click"]) removeEventListener(event, reset, true);
     el.classList.remove("done", "refused");
     why.remove();
-    live.textContent = "";
+    if (newest === el) live.textContent = "";
   };
   el.addEventListener("click", async () => {
     let copied = true;
+    newest = el;
     reset();
     try { await navigator.clipboard.writeText(source.textContent); } catch { copied = false; }
     now.textContent = copied ? text : KEYS;

@@ -420,7 +420,7 @@ The plant is drawn from separate clocks for each movement, so the same time alwa
 - With the keyboard the page moves at once to what has the focus and to the target of a link. Smooth scrolling is for the pointer.
 - The pause button in the header is always in view. With the reduced-motion setting nothing moves, so the button leaves.
 - Without the script, the text, the links, the folds and the drawings remain. The checkboxes and the copy, approve and pause buttons leave.
-- Status messages announce a copied or refused command and the journal's answer. The columns expose `aria-expanded` and the folder rows `aria-pressed`.
+- Status messages announce a copied or refused command and the journal's answer. When an earlier copy ends, the message of a later one stays. The columns expose `aria-expanded` and the folder rows `aria-pressed`.
 - The current stage changes the ground of its label, and an approved rule also carries a tick, so colour is never the only sign of approval.
 - With forced colours, buttons keep a border, the current label, column and row gain a 3px outline in the system highlight colour, checkboxes are native, the moving band is removed and the drawings keep their own colours on white.
 - No request goes to another site to load the page, and its content security policy refuses one.
