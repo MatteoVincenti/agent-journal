@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-25
+
 ### Added
 
 - `stats --notes` shows how often each note was suggested by the prompt hook and opened by an agent, and whether briefs report that it held or failed. For this the journal now records the date, the action and the note ID in `tools/note-use.tsv` inside the vault. It records no question, project name or session ID. `stats --notes --log off` stops the recording for every client. A confirmed project purge removes the rows of the deleted entries.
@@ -212,7 +214,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.2...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.5.0...v1.6.0
