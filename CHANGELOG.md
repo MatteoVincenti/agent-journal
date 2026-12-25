@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The word in the project logo is thinner and centred on the symbol, in the README and in its versions for dark and coloured backgrounds. The symbol is unchanged.
+
 ## [1.10.0] - 2026-12-25
 
 ### Added
