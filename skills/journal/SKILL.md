@@ -96,6 +96,14 @@ python3 "$J" claim
 
 Launch the `journal-keeper` agent in the background with each claimed path. "Nothing to claim" means that another session has the batch or that no import is due yet. `claim --force` imports what waits now. Confirm that the keeper recorded one decision for each brief with `archive --decisions`. Use `decisions <archived file>` to resolve an apparent gap. Leave unknown outcomes open. If `claim` reports an interrupted archive, inspect the saved decisions and use `archive <claimed file> --resume` before claiming again. Check the ingest log for a missing line. Never repeat the original entry writes.
 
+When the owner asks to import one brief now, finish its receipt review first. Then claim it in a separate call:
+
+```bash
+python3 "$J" claim --receipt ID
+```
+
+Launch the keeper with the claimed path and the words “One brief”. The other briefs keep waiting for the next import. “Already claimed” names the batch that holds the brief. Do not launch a second keeper for it. An hour after an import stops, plain `claim` takes its batch over.
+
 When the keeper ends with `CONSOLIDATE:` and one or more domains, launch `journal-curator` in the background once per domain with the full text in parentheses. Pass through entry counts, contradictions and requests such as `Testing (review TST-12 source JRN-34)` even below the consolidation threshold. The curator handles contradictions and reviews suspended rules. If the curator answers with an `OWNER:` line, put that question to the owner in your next reply. If it answers with an `EVOLVE:` line, follow "Evolve a skill".
 
 When the keeper's answer has a `PROMOTE:` line other than `none`, the same knowledge now holds in two or more projects. For each note on it, ask the owner, one note at a time, with these choices: all projects; only projects that use a given language, framework or tool (name the one the note is about); only the projects listed; or an answer of their own. Then edit the note's frontmatter: "All projects" is added to `projects` for the first two choices, and `applies_when` names the technology for the second. Run `python3 "$J" links --write` and `check`. A note for all projects can then become a rule through the curator. Never promote a note without the owner's answer.

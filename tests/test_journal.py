@@ -34,7 +34,7 @@ def counted(call):
     return wrapper
 j.write, j.append, os.rename = counted(j.write), counted(j.append), counted(os.rename)
 j.Path.unlink = counted(j.Path.unlink)
-sys.argv = ["journal.py", "purge", "--project", "zebra-tool", "--confirm", sys.argv[3]]
+sys.argv = ["journal.py", *sys.argv[3:]]
 j.main()
 """
 
@@ -3759,6 +3759,75 @@ class JournalTest(unittest.TestCase):
         (self.vault / "inbox/importing-20200101T0000Z-000001.md").write_text("\n## Brief 2020-01-01T00:00Z Claude x\ny\n", encoding="utf-8")
         self.assertIn("claimed", self.run_tool("claim").stdout)
 
+    def waiting(self, *words):
+        """Add one brief for each word and return their IDs."""
+        return [self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY + f" {word}").stdout.split()[-1] for word in words]
+
+    def test_claim_by_receipt_moves_one_brief_and_leaves_the_inbox_order(self):
+        first, chosen, last = self.waiting("narwhal", "axolotl", "pangolin")
+        before = self.inbox.read_text(encoding="utf-8")
+        result = self.run_tool("claim", "--receipt", chosen)
+        self.assertEqual(0, result.returncode, result.stderr)
+        batch = Path(result.stdout.split("claimed ", 1)[1].strip())
+        text = batch.read_text(encoding="utf-8")
+        self.assertEqual([chosen], re.findall(r"^Brief ID: (\w+)$", text, re.M))
+        self.assertIn("axolotl", text)
+        self.assertEqual(before.replace(text, ""), self.inbox.read_text(encoding="utf-8"))
+        self.assertIn("Nothing to claim: ", self.run_tool("claim").stdout)
+
+        # The keeper finishes this batch as usual. A deferred brief returns to the inbox and can be claimed again.
+        row = dict(position=1, id=chosen, action="defer", entries=[], reason="Needs another check")
+        self.assertEqual(0, self.run_tool("archive", str(batch), "--decisions", text=json.dumps([row])).returncode)
+        self.assertEqual({first, last, chosen}, set(re.findall(r"^Brief ID: (\w+)$", self.inbox.read_text(encoding="utf-8"), re.M)))
+        self.assertEqual(0, self.run_tool("claim", "--receipt", chosen).returncode)
+        self.assertNotEqual(0, self.run_tool("claim", "--receipt", first, "--force").returncode)
+
+    def test_claim_by_receipt_refuses_unknown_and_already_claimed_briefs(self):
+        chosen, other = self.waiting("axolotl", "narwhal")
+        before = self.tree()
+        self.assertIn("No waiting brief", self.run_tool("claim", "--receipt", "0" * 32).stderr)
+        self.assertNotEqual(0, self.run_tool("claim", "--receipt", "not-an-id").returncode)
+        self.assertEqual(before, self.tree())
+        results = []
+        threads = [threading.Thread(target=lambda: results.append(self.run_tool("claim", "--receipt", chosen))) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        won = [r for r in results if r.returncode == 0]
+        self.assertEqual(1, len(won), [r.stderr for r in results])
+        batch = Path(won[0].stdout.split("claimed ", 1)[1].strip())
+        self.assertTrue(all(f"Already claimed: {batch.name}" in r.stderr for r in results if r.returncode))
+        self.assertEqual([batch], list((self.vault / "inbox").glob("importing-*.md")))
+        self.assertIn(other, self.inbox.read_text(encoding="utf-8"))
+        row = dict(position=1, id=chosen, action="drop", entries=[], reason="Already known")
+        self.assertEqual(0, self.run_tool("archive", str(batch), "--decisions", text=json.dumps([row])).returncode)
+        self.assertIn("Already imported: raw/briefs/briefs-", self.run_tool("claim", "--receipt", chosen).stderr)
+
+    def test_an_interrupted_claim_by_receipt_never_loses_a_brief(self):
+        ids = self.waiting("narwhal", "axolotl", "pangolin")
+        full = self.home / "full"
+        shutil.rmtree(full, ignore_errors=True)
+        shutil.copytree(self.vault, full)
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault)}
+        for stop in range(20):
+            shutil.rmtree(self.vault)
+            shutil.copytree(full, self.vault)
+            killed = subprocess.run([sys.executable, "-c", KILL, str(SKILL), str(stop), "claim", "--receipt", ids[2]],
+                                    env=env, capture_output=True, text=True)
+            if killed.returncode != 9:
+                break
+            late = self.waiting("quokka")  # Another session records a brief before the retry.
+            again = self.run_tool("claim", "--receipt", ids[2])
+            batches = list((self.vault / "inbox").glob("importing-*.md"))
+            self.assertEqual(1, len(batches), f"stopped before write {stop + 1}: {again.stdout}{again.stderr}")
+            self.assertTrue(again.returncode == 0 or f"Already claimed: {batches[0].name}" in again.stderr)
+            self.assertEqual([ids[2]], re.findall(r"^Brief ID: (\w+)$", batches[0].read_text(encoding="utf-8"), re.M))
+            self.assertEqual([*ids[:2], *late], re.findall(r"^Brief ID: (\w+)$", self.inbox.read_text(encoding="utf-8"), re.M))
+            self.assertEqual([], list((self.vault / "inbox").glob("purging-*")))
+        self.assertGreater(stop, 3)
+        self.assertEqual(0, killed.returncode, killed.stderr)
+
     def claimed(self):
         return self.run_tool("claim", "--force").stdout.split("claimed ", 1)[1].strip()
 
@@ -3968,7 +4037,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         for stop in range(60):
             shutil.rmtree(self.vault)
             shutil.copytree(full, self.vault)
-            killed = subprocess.run([sys.executable, "-c", KILL, str(SKILL), str(stop), self.code()], env=env, capture_output=True, text=True)
+            killed = subprocess.run([sys.executable, "-c", KILL, str(SKILL), str(stop), "purge", "--project", "zebra-tool", "--confirm", self.code()], env=env, capture_output=True, text=True)
             if killed.returncode != 9:
                 break
             again = self.run_tool("purge", "--project", "zebra-tool")

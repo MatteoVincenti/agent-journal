@@ -54,6 +54,10 @@ For **Vocabulary only, catch up**, run `vocabulary --coverage` with the requeste
 
 For an explicit request to **revise existing vocabulary**, use `vocabulary ID --revise` with the requested IDs and language options. Read the current review in `previous`. If it holds examples, keep the useful ones. When advice appeared for an unrelated request, add messages of that kind to `others`. When it was missed, widen the wording of `asks`. Work from the described kind of request, never from the original question. If `previous` holds expressions from an earlier release, write examples in their place. Return the complete record for each changed language in `terms` and copy exactly those languages and their original strings from `previous` into a `previous` object on the same row. The ordinary save command verifies the old values under the lock. Never use this mode in a routine import.
 
+## One brief
+
+When you are launched with **One brief**, the claimed file holds a single brief that the owner wants to use now. Follow all the steps below with one difference in step 5: write vocabulary only for the entry you create or update. Leave the pending suggestions and the batch of earlier items to the next regular import. Still run `synonyms --languages` to learn the vault languages.
+
 ## Steps
 
 1. Read the claimed file you were given. If there is none, answer that there was nothing to import. For each project in the batch, run `python3 "$J" review --project NAME --json`. Supply `--tool "NAME=VERSION"` only for versions already known from the work. Match missing checks by Brief ID. Inspect the original brief for its exact `Grounding:` line and apply step 6 before judging evidence. Process each receipt once, even if copied between batches. Group the briefs about the same subject into one finding, keep every piece of evidence, use the earliest date and drop exact repeats.
