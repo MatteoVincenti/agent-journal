@@ -1,5 +1,9 @@
 # Design kit
 
-This directory holds approved editable sources and their records. There are no approved designs yet. Replace this notice with links to the records when the first design is accepted.
+This directory holds approved editable sources and their records.
 
-Use the [design rule](../docs/rules/design/images.md) and [approval procedure](../docs/guides/design/prepare-image.md). Keep drafts in the ignored `.design/` directory. The [file check](../scripts/check_art.py) works with an empty kit.
+Use the [design rule](../docs/rules/design/images.md) and [approval procedure](../docs/guides/design/prepare-image.md). Keep drafts in the ignored `.design/` directory. The [file check](../scripts/check_art.py) compares each file with its record.
+
+| Design | Use |
+| --- | --- |
+| [Logo](shared/logo/README.md) | The logo and the symbol of Agent Journal, for light, dark and coloured backgrounds |

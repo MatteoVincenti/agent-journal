@@ -5,7 +5,7 @@ description: File limits, privacy and export checks for repository images.
 tags: [design, images, files]
 requires: [rules/design/keep-approved-designs.md]
 read_when: Reviewing repository images or changing the design kit
-applies_to: [design-kit/**, scripts/check_art.py]
+applies_to: [design-kit/**, assets/**, scripts/check_art.py]
 ---
 
 # Check files at their destination
