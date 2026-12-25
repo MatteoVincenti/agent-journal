@@ -40,6 +40,7 @@ Run `python3 scripts/docs.py --write` to refresh this table. Keep [user stories]
 | [caveats/what-the-checks-prove.md](docs/caveats/what-the-checks-prove.md) | caveat | A local check passes but the commit, installation or client behaves differently | — |
 | [decisions/suggest-owner-corrections.md](docs/decisions/suggest-owner-corrections.md) | decision (draft) | Building or reviewing suggestions from owner corrections | — |
 | [guides/design/choose-design-tools.md](docs/guides/design/choose-design-tools.md) | guide | Choosing a tool for an explicit visual, prototype or browser task | — |
+| [guides/design/design-logo.md](docs/guides/design/design-logo.md) | guide | Designing or reviewing a logo, a wordmark or custom letters | [rules/design/keep-approved-designs.md](docs/rules/design/keep-approved-designs.md) |
 | [guides/design/prepare-image.md](docs/guides/design/prepare-image.md) | guide | Preparing a new draft or recording an approved export | [rules/design/images.md](docs/rules/design/images.md) |
 | [guides/test-search.md](docs/guides/test-search.md) | guide | Changing how a question selects or ranks journal suggestions | — |
 | [guides/verify-client-setup.md](docs/guides/verify-client-setup.md) | guide | Checking a changed installer, client adapter or hook | — |

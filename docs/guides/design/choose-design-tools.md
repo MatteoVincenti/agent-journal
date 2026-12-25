@@ -13,6 +13,7 @@ These are checkout tools. Journal has no required web application, component lib
 
 | Need | Start here | Keep separate |
 | --- | --- | --- |
+| Draw a logo, a wordmark or custom letters | [The logo guide](design-logo.md). VectorCraft can merge the outlines when it is installed. | A draft in `.design/` is not an approved identity. |
 | Prepare or review a repository image | [prepare-image](../../../.agents/skills/prepare-image/SKILL.md) and [the export guide](prepare-image.md) | Editing, approving and publishing are separate actions. |
 | Explore UX patterns, type or colour choices | [UI UX Pro Max](../../../.agents/skills/ui-ux-pro-max/SKILL.md) with a generic local query | Examples do not define the identity of this repository. |
 | Shape, critique, polish or document an interface | [Impeccable](../../../.agents/skills/impeccable/SKILL.md) or its [Claude Code entry](../../../.claude/skills/impeccable/SKILL.md) | Client playbooks differ. Use the appropriate specialist for the requested stage. |
