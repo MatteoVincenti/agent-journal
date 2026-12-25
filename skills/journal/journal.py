@@ -7,6 +7,8 @@ Notes are data: nothing read from them is ever executed.
 """
 
 import argparse
+import array
+import bisect
 import collections
 import contextlib
 import datetime as dt
@@ -31,6 +33,7 @@ import tempfile
 import time
 import unicodedata
 import zipfile
+import zlib
 from pathlib import Path
 
 VERSION = "1.6.1"  # The release that this file belongs to: each journal keeps its own copy.
@@ -41,6 +44,8 @@ DECISIONS = VAULT / "raw" / "decisions"
 USAGE = VAULT / "tools" / "usage.tsv"
 PROMPT_CACHE = VAULT / "tools" / ".prompt-cache"
 PROMPT_HEADER = b"agent-journal prompt snapshot 1\n"
+PROMPT_WEIGHTS = VAULT / "tools" / ".prompt-weights"
+WEIGHTS_HEADER = b"agent-journal prompt weights 1\n"
 QUOTE_SKIPS = VAULT / "tools" / "quote-skips.tsv"
 SYNONYMS = VAULT / "synonyms.md"  # optional: "- package manager: npm, pnpm, yarn", one group per line
 FORMS = "  Forms: "
@@ -50,6 +55,14 @@ MAX_PHRASE_WORDS = 6
 MAX_ENTRY_PAIRS = 16
 OPERATION = re.compile(r"^Operation (JRN-\d+):[ \t]*(.*)$")
 CUE = re.compile(r"^Cue ([A-Z]+-\d+) ([0-9a-f]{16}) ([a-z]{2,3}): (.+)$")
+EXAMPLES = re.compile(r"^Examples ([A-Z]+-\d+) ([0-9a-f]{16}) ([a-z]{2,3}): (\{.+\})$")
+EVERYDAY = re.compile(r"^Everyday ([a-z]{2,3}): (\[.+\])$")
+EVERYDAY_MESSAGES = 48  # A fixed number keeps the scores of different vaults on the same scale.
+EXAMPLE_LIMITS = {"asks": (8, 16), "others": (6, 16), "effect": (4, 32), "names": (0, 8)}
+EXAMPLE_BUCKETS = 1 << 15
+SCOPED_SCORE = 0.2  # The question names a tool of the advice.
+OPEN_SCORE = 0.3  # Advice without a tool competes with every subject.
+TRAINING_SECONDS = 0.8  # Only for examples edited by hand. Saving them prepares their models.
 MAX_BATCH = 20
 PROMPT_SECONDS = 2.0  # Reserve part of the client's three seconds for startup and delivery.
 MAX_OPERATION_TERMS = 32
@@ -761,7 +774,8 @@ def private_names(notes, project):
             private.update(folded(name) for name in as_list(page.props.get("aliases")))
             for repo in as_list(page.props.get("repos")):
                 private.update(folded(repo).split("/"))
-    return private | {phrase_key(term) for term in private}
+    # A one-letter folder name would make an article such as the Italian "a" private.
+    return {name for term in private for name in (term, phrase_key(term)) if len(name) > 1}
 
 
 def suggest_pairs(notes, read_ids, values, language):
@@ -965,6 +979,50 @@ def cue_lines(lines):
     return {(m[1], m[2], m[3]): m[4] for line in lines if (m := CUE.match(line))}
 
 
+def example_lines(lines):
+    """Saved examples by ID, revision and language, and the everyday messages of each language, as stored."""
+    examples = {(m[1], m[2], m[3]): m[4] for line in lines if (m := EXAMPLES.match(line))}
+    return examples, {m[1]: m[2] for line in lines if (m := EVERYDAY.match(line))}
+
+
+def example_texts(values, low, high, private, label):
+    """Whole messages may hold digits and punctuation. Never private names, secrets or control characters."""
+    if (not isinstance(values, list) or not low <= len(values) <= high
+            or any(not isinstance(value, str) or not 2 <= len(value) <= 240 for value in values)):
+        die(f"Give {low} to {high} texts of 2 to 240 characters for {label}.")
+    texts = [" ".join(value.split()) for value in values]
+    if len({folded(text) for text in texts}) < len(texts):
+        die(f"Use distinct texts for {label}.")
+    for number, text in enumerate(texts, 1):
+        plain = " ".join(["", *re.findall(r"[^\W_]+", folded(text)), ""])
+        found = next((name for name in sorted(private) if f" {name} " in plain), None)
+        if SECRETS.search(text):
+            die(f"Text {number} of {label} looks like a secret. Rewrite it.")
+        if found:
+            die(f"Text {number} of {label} holds {found!r}, the name of a project, repository or folder. Rewrite it: {cut(text, 240)}")
+        if not any(map(str.isalnum, text)) or any(unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in text):
+            die(f"Text {number} of {label} has no words or holds control characters. Rewrite it.")
+    return texts
+
+
+def example_value(record, doc, code, private, visible_tools):
+    """Keep the recorded tools beside their other names: the model ignores both, the tool check needs both."""
+    if set(record) - {"names"} != EXAMPLE_LIMITS.keys() - {"names"}:
+        die("Examples need asks, others and effect. Other names of the tool are optional.")
+    value = {key: example_texts(record.get(key, []), *limits, private, f"{key} of {doc['id']} in {code}")
+             for key, limits in EXAMPLE_LIMITS.items()}
+    tools = tool_names(doc["tools"])
+    value["names"] = [" ".join(folded(name).split()) for name in value["names"]]
+    if any(name in visible_tools - tools or name in PROMPT_STOP for name in value["names"]):
+        die(f"A name in {doc['id']} is an ordinary word or belongs to another recorded tool.")
+    return json.dumps({**value, "tools": sorted(tools)}, ensure_ascii=False, separators=(",", ":"))
+
+
+def everyday_value(texts, code, private):
+    texts = example_texts(texts, EVERYDAY_MESSAGES, 2 * EVERYDAY_MESSAGES, private, f"everyday messages in {code}")
+    return json.dumps(texts[:EVERYDAY_MESSAGES], ensure_ascii=False, separators=(",", ":"))
+
+
 def cue_groups(groups, doc, private, pending, *, alternative=False):
     """Keep the groups independent and count the work of expanding literal families."""
     sizes = (2, 3) if alternative else (2,)
@@ -1013,13 +1071,26 @@ def cue_value(groups, doc, private, pending):
     return " ; ".join(values)
 
 
-def merge_vocabulary(lines, records, docs, languages, private, pending):
+def merge_vocabulary(lines, records, docs, languages, private, pending, visible_tools=frozenset()):
     """Validate the entire batch before writing. A concurrent review cannot be overwritten."""
-    if not isinstance(records, list) or not 1 <= len(records) <= MAX_BATCH:
+    if not isinstance(records, list) or not 1 <= len(records) <= MAX_BATCH + 1:
         die(f"Supply a JSON list of 1 to {MAX_BATCH} vocabulary reviews.")
-    saved = cue_lines(lines)
-    additions = {}
-    for row in records:
+    cues = cue_lines(lines)
+    examples, everyday = example_lines(lines)
+    saved = cues | examples
+    reviews = [row for row in records if not isinstance(row, dict) or set(row) != {"everyday"}]
+    if len(reviews) > MAX_BATCH or len(records) - len(reviews) > 1:
+        die(f"Supply up to {MAX_BATCH} vocabulary reviews and one record of everyday messages.")
+    added = {}
+    for row in records[:]:
+        if row not in reviews:
+            if not isinstance(row["everyday"], dict) or not row["everyday"] or set(row["everyday"]) - set(languages):
+                die("Give everyday messages for the requested languages.")
+            added = {code: everyday_value(texts, code, private) for code, texts in row["everyday"].items()}
+    if any(everyday.get(code, value) != value for code, value in added.items()):
+        die("This language already has everyday messages. Keep them: they belong to every saved example.")
+    new_cues, new_examples = {}, {}
+    for row in reviews:
         if (not isinstance(row, dict) or set(row) - {"previous"} != {"id", "revision", "terms"}
                 or not isinstance(row["id"], str) or not isinstance(row["terms"], dict) or not row["terms"]):
             die("Each review needs id, revision and a nonempty terms object.")
@@ -1034,25 +1105,40 @@ def merge_vocabulary(lines, records, docs, languages, private, pending):
                 die("Vocabulary changed or incomplete. Inspect the requested languages with --revise again.")
         for code, groups in row["terms"].items():
             key = row["id"], row["revision"], code
-            if code not in languages or key in additions:
+            if code not in languages or key in new_cues or key in new_examples:
                 die("Use each requested language once per ID.")
-            value = cue_value(groups, doc, private, pending)
-            if key in saved and saved[key] != value and "previous" not in row:
+            if isinstance(groups, dict) and "asks" in groups:
+                if code not in everyday and code not in added:
+                    die(f"Supply everyday messages for {code} with the first examples in that language.")
+                value, target = example_value(groups, doc, code, private, visible_tools), new_examples
+                # Examples complete an earlier review of expressions. They never replace a skip unasked.
+                reviewed = examples.get(key) or ("-" if cues.get(key) == "-" else None)
+            else:
+                value, target = cue_value(groups, doc, private, pending), new_cues
+                reviewed = saved.get(key)
+            if reviewed not in (None, value) and "previous" not in row:
                 die("Already reviewed. Inspect the existing terms before replacing them.")
-            additions[key] = value
-    revised = {key[0] for key in additions}
-    keep = []
+            target[key] = value
+    revised = {key[0] for key in (*new_cues, *new_examples)}
+    keep, written = [], set()
     for line in lines:
-        match = CUE.match(line)
+        match = CUE.match(line) or EXAMPLES.match(line)
         if match and match[1] in revised:
             if match[2] != vocabulary_revision(docs[match[1]]):
                 continue
             key = match.group(1, 2, 3)
-            if key in additions:
-                line = line[:match.start(4)] + additions[key]
+            mine, other = (new_cues, new_examples) if match.re is CUE else (new_examples, new_cues)
+            # A skip and examples exclude each other. Earlier expressions can stay beside examples.
+            if key in other and (match.re is EXAMPLES or match[4] == "-"):
+                continue
+            if key in mine:
+                line = line[:match.start(4)] + mine[key]
+                written.add((match.re, key))
         keep.append(line)
-    return keep + [f"Cue {item} {revision} {code}: {value}"
-                   for (item, revision, code), value in additions.items() if (item, revision, code) not in saved]
+    keep += [f"Everyday {code}: {value}" for code, value in added.items() if code not in everyday]
+    for name, pattern, values in (("Cue", CUE, new_cues), ("Examples", EXAMPLES, new_examples)):
+        keep += [f"{name} {' '.join(key)}: {value}" for key, value in values.items() if (pattern, key) not in written]
+    return keep
 
 
 def vocabulary(args):
@@ -1080,25 +1166,32 @@ def vocabulary(args):
         lines = load(SYNONYMS).splitlines() if inside(SYNONYMS).exists() else ["# Synonyms"]
         if args.save:
             pending = {pair[0] for _, pair in pending_pairs()}
-            updated = merge_vocabulary(lines, records, docs, languages, private_names(notes, project), pending)
+            tools = tool_names(tool for doc in docs.values() for tool in doc["tools"])
+            updated = merge_vocabulary(lines, records, docs, languages, private_names(notes, project), pending, tools)
             if updated != lines:
                 write(SYNONYMS, "\n".join(updated) + "\n")
+            with contextlib.suppress(OSError):
+                prepare_models(updated)
             print(f"Checked {len(records)} vocabulary reviews.")
             return
         if set(args.ids) - docs.keys():
             die("Choose only visible, eligible entry or rule IDs.")
-        saved = cue_lines(lines)
+        cues = cue_lines(lines)
+        examples, everyday = example_lines(lines)
+        # Expressions saved by an earlier release keep working while they wait for examples.
+        saved = {key: value for key, value in cues.items() if value == "-"} | examples
         if args.coverage:
             selected = {i: vocabulary_revision(docs[i]) for i in args.ids or docs}
             totals = {}
             missing = set()
             for code in languages:
-                counts = dict(reviewed=0, skipped=0, pending=0)
+                counts = dict(reviewed=0, skipped=0, pending=0, expressions_only=0)
                 for item, revision in selected.items():
                     value = saved.get((item, revision, code))
                     if value is None:
                         missing.add(item)
                         counts["pending"] += 1
+                        counts["expressions_only"] += (item, revision, code) in cues
                     else:
                         counts["skipped" if value == "-" else "reviewed"] += 1
                 totals[code] = counts
@@ -1110,18 +1203,23 @@ def vocabulary(args):
         for item in dict.fromkeys(args.ids or sorted(docs)):
             doc = docs[item]
             revision = vocabulary_revision(doc)
-            reviewed = {c: saved[item, revision, c] for c in languages if (item, revision, c) in saved}
+            known = saved if not args.revise else cues | examples
+            reviewed = {c: known[item, revision, c] for c in languages if (item, revision, c) in known}
             requested = list(reviewed) if args.revise else [c for c in languages if c not in reviewed]
             if requested:
                 remaining += 1
                 if len(items) < args.limit:
+                    required = required_tools(doc, visible_tools)
                     row = dict(id=item, revision=revision, languages=requested, title=doc["title"],
                                advice=cut(doc["claim"], 320), when=cut(doc["when"], 180), tools=doc["tools"],
-                               allow_alternatives=item not in operations and bool(required_tools(doc, visible_tools)))
+                               allow_alternatives=item not in operations and bool(required),
+                               nearby=[cut(other["title"], 120) for other in docs.values() if other is not doc
+                                       and required & required_tools(other, visible_tools)][:6])
                     if args.revise:
                         row["previous"] = reviewed
                     items.append(row)
-        print(json.dumps(dict(remaining=remaining, items=items), ensure_ascii=False))
+        needed = [code for code in languages if code not in everyday and any(code in row["languages"] for row in items)]
+        print(json.dumps(dict(remaining=remaining, everyday=needed, items=items), ensure_ascii=False))
 
 
 def phrases(terms, lookup):
@@ -2288,8 +2386,9 @@ def purge_plan(project, keep, drop):
     old = everything()
     # This disposable file may contain fields from a project being removed.
     # Its regeneration between preview and confirmation cannot change the plan.
-    if old.get(PROMPT_CACHE, "").startswith(PROMPT_HEADER.decode()):
-        del old[PROMPT_CACHE]
+    for path, start in ((PROMPT_CACHE, PROMPT_HEADER), (PROMPT_WEIGHTS, WEIGHTS_HEADER)):
+        if old.get(path, "").startswith(start.decode()):
+            del old[path]
 
     def folder(parent):
         return [path for path in old if path.parent == parent and path.suffix == ".md"]
@@ -2359,7 +2458,8 @@ def purge_plan(project, keep, drop):
         state[WIKI / "log.md"] = ids.sub("(deleted)", state[WIKI / "log.md"])
         if SYNONYMS in old:
             state[SYNONYMS] = "".join(line for line in old[SYNONYMS].splitlines(keepends=True)
-                                      if not ((match := OPERATION.match(line) or CUE.match(line)) and match[1] in gone_ids))
+                                      if not ((match := OPERATION.match(line) or CUE.match(line) or EXAMPLES.match(line))
+                                              and match[1] in gone_ids))
     for path in folder(INBOX):
         head, briefs = split_briefs(old[path])
         if path.name.startswith("importing-") and any(belongs(m, project) for m, _ in briefs):
@@ -2445,8 +2545,9 @@ def purge(args):
             die(f"Refused: {len(plan['blockers'])} blocked lines. Run the dry run again.")
         if args.confirm != plan["code"]:
             die("Refused: the notes changed since the dry run, or the code is wrong. Run the dry run again.")
-        if PROMPT_CACHE.exists() and load(inside(PROMPT_CACHE)).startswith(PROMPT_HEADER.decode()):
-            PROMPT_CACHE.unlink()
+        for path, start in ((PROMPT_CACHE, PROMPT_HEADER), (PROMPT_WEIGHTS, WEIGHTS_HEADER)):
+            if path.exists() and load(inside(path)).startswith(start.decode()):
+                path.unlink()
         highest(lock)  # Remembered before the deletes, so that no number is given twice.
         restore_briefs()
         open_files = []
@@ -3287,6 +3388,134 @@ def related_match(pending, tokens, prompt, visible_tools, operations):
     return result
 
 
+def example_features(text, names=()):
+    """Hash parts of words, so inflections and compounds share evidence in any language. Leave out the tool's names."""
+    text = folded(text)
+    for name in sorted(names, key=len, reverse=True):
+        text = text.replace(name, " ")
+    parts = set()
+    for word in re.split(r"[\W_]+", "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c)
+                                            and not unicodedata.category(c).startswith("M"))):
+        for continuous, run in itertools.groupby(word, lambda c: not c.isascii() and
+                                                 unicodedata.name(c, "").startswith(CONTINUOUS_SCRIPTS)):
+            run = "".join(run)
+            if not continuous:
+                run = f" {run} "
+                parts.add(run)
+            parts.update(run[i:i + size] for size in ((1, 2, 3) if continuous else (4, 5)) for i in range(len(run) - size + 1))
+    return frozenset(zlib.crc32(part.encode("utf-8", "surrogatepass")) % EXAMPLE_BUCKETS for part in parts)
+
+
+@functools.lru_cache(maxsize=16)
+def everyday_features(value):
+    """Everyday messages show which parts are common in a language. Return them with the weight of each part."""
+    rows = [example_features(text) for text in json.loads(value)]
+    counts = collections.Counter(part for row in rows for part in row)
+    return rows, {part: 1 + math.log((1 + len(rows)) / (1 + n)) for part, n in counts.items()}, 1 + math.log(1 + len(rows))
+
+
+def feature_norm(parts, weights, rare):
+    return math.sqrt(sum(weights.get(part, rare) ** 2 for part in parts)) or 1.0
+
+
+@functools.lru_cache(maxsize=1024)
+def example_model(value, background):
+    """Fit a linear classifier on one review: a support vector machine solved by dual coordinate descent.
+
+    The rows are few, so their products fit in a small matrix. Expressions and everyday messages weigh less
+    than whole examples. The same input always gives the same model.
+    """
+    review = json.loads(value)
+    names = (*review["names"], *review["tools"])
+    everyday, weights, rare = everyday_features(background)
+    rows = [(example_features(text, names), sign, weight) for key, sign, weight in (
+        ("asks", 1, 1.0), ("others", -1, 1.0), ("effect", 1, 0.05)) for text in review[key]]
+    rows += [(parts, -1, 0.15) for parts in everyday]
+    norms = [feature_norm(parts, weights, rare) for parts, _, _ in rows]
+    holders = collections.defaultdict(list)
+    for i, (parts, _, _) in enumerate(rows):
+        for part in parts:
+            holders[part].append(i)
+    products = [[1.0] * len(rows) for _ in rows]  # The constant is the bias.
+    for part, found in holders.items():
+        square = weights.get(part, rare) ** 2
+        for i in found:
+            for j in found:
+                products[i][j] += square / (norms[i] * norms[j])
+    # Balance the few asks against all the messages that need other advice.
+    balance = (len(review["others"]) + 0.15 * len(everyday)) / len(review["asks"])
+    slack = [0.05 / (weight * (balance if sign > 0 else 1)) for _, sign, weight in rows]
+    alphas, outputs = [0.0] * len(rows), [0.0] * len(rows)
+    order, shuffler = list(range(len(rows))), random.Random(0)
+    for _ in range(300):  # A fixed shuffle converges in fewer rounds and gives the same model every time.
+        largest = 0.0
+        shuffler.shuffle(order)
+        for i in order:
+            sign = rows[i][1]
+            gradient = sign * outputs[i] - 1 + slack[i] * alphas[i]
+            step = max(0.0, alphas[i] - gradient / (products[i][i] + slack[i])) - alphas[i]
+            if abs(step) > 1e-6:
+                alphas[i] += step
+                largest = max(largest, abs(step))
+                outputs = [a + step * sign * b for a, b in zip(outputs, products[i])]
+        if largest < 0.01:
+            break
+    model = collections.defaultdict(float)
+    for (parts, sign, _), alpha, norm in zip(rows, alphas, norms):
+        if alpha:
+            for part in parts:
+                model[part] += alpha * sign * weights.get(part, rare) ** 2 / norm
+    used = sorted(model)
+    bias = sum(alpha * sign for alpha, (_, sign, _) in zip(alphas, rows))
+    typical = sum(norms[:len(review["asks"])]) / len(review["asks"])
+    return bias, typical, array.array("H", used), array.array("f", (model[part] for part in used))
+
+
+def example_score(model, background, parts):
+    """Score a question. A long message is divided by less than its full length, so it does not hide a clear clue."""
+    bias, typical, used, values = model
+    _, weights, rare = everyday_features(background)
+    total = 0.0
+    for part in parts:
+        i = bisect.bisect_left(used, part)
+        if i < len(used) and used[i] == part:
+            total += values[i]
+    return bias + total / math.sqrt(typical * feature_norm(parts, weights, rare))
+
+
+def example_candidates(eligible, examples, everyday, prompt, visible_tools):
+    """List the reviews this question can match, after the tool check. Never let a name stand for the problem."""
+    reviews = collections.defaultdict(list)
+    for (item, revision, code), value in examples.items():
+        if code in everyday:
+            reviews[item, revision].append((value, everyday[code]))
+    question = " ".join(folded(prompt).split())
+    found = []
+    for doc in eligible:
+        rows = reviews and reviews.get((doc["id"], vocabulary_revision(doc)))
+        if not rows:
+            continue
+        required = required_tools(doc, visible_tools)
+        aliases = {name for value, _ in rows for name in json.loads(value)["names"]} if required else set()
+        if not required or any(mentions_tool(question, name, compounds=visible_tools) for name in required | aliases):
+            found.append((doc, bool(required), rows))
+    return found
+
+
+def example_match(candidates, models, prompt):
+    """Return the best review above its limit. Advice about a named tool comes before advice without one."""
+    best = {}
+    for doc, scoped, rows in candidates:
+        for row in rows:
+            if row in models:
+                review = json.loads(row[0])
+                parts = example_features(prompt, (*review["names"], *review["tools"]))
+                score = example_score(models[row], row[1], parts)
+                if score >= (SCOPED_SCORE if scoped else OPEN_SCORE) and score > best.get(scoped, (-math.inf, None))[0]:
+                    best[scoped] = score, doc
+    return [best[scoped][1] for scoped in (True, False) if scoped in best][:1]
+
+
 def one_phrase(title, terms, slots, concepts):
     """Determine whether the evidence is just a single word or compound."""
     if len(terms) < 2:
@@ -3763,7 +3992,7 @@ def prompt_documents():
     def scope():
         return current_project(load_wiki(("projects",)), prompt=True)[0]
 
-    if os.environ.get("JOURNAL_PROMPT_CACHE", "").strip().casefold() in ("off", "0", "no", "false"):
+    if prompt_cache_off():
         return collect(scope())
     with contextlib.suppress(OSError):
         with locked(read_only=True, blocking=False):
@@ -3779,6 +4008,100 @@ def prompt_documents():
                     prompt_snapshot(stamp, docs)
             return docs
     return collect(scope())
+
+
+def model_key(row):
+    return hashlib.sha256("\0".join((WEIGHTS_HEADER.decode(), sys.byteorder, *row)).encode("utf-8", "surrogatepass")).hexdigest()[:32]
+
+
+def stored_models():
+    """Read our own private file whole. Replacing it is atomic, so a reader never sees half a write."""
+    if PROMPT_WEIGHTS.parent.resolve() != PROMPT_WEIGHTS.parent:
+        return {}
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+        fd = os.open(PROMPT_WEIGHTS, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as cache:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+                    or info.st_mode & 0o077 or cache.readline() != WEIGHTS_HEADER):
+                return {}
+            checksum, index, data = cache.readline().strip(), cache.readline(), cache.read()
+        if checksum == hashlib.sha256(index + data).hexdigest().encode():
+            return {key: (row, data) for key, row in json.loads(index).items()}
+    return {}
+
+
+def unpack_model(row, data):
+    bias, typical, start, count = row
+    used, values = array.array("H"), array.array("f")
+    middle = start + count * used.itemsize
+    used.frombytes(data[start:middle])
+    values.frombytes(data[middle:middle + count * values.itemsize])
+    return bias, typical, used, values
+
+
+def store_models(models):
+    index, data = {}, bytearray()
+    for key, (bias, typical, used, values) in models.items():
+        index[key] = bias, typical, len(data), len(used)
+        data += used.tobytes() + values.tobytes()
+    line = json.dumps(index, separators=(",", ":")).encode() + b"\n"
+    inside(PROMPT_WEIGHTS)
+    handle, temporary = tempfile.mkstemp(prefix=".tmp-", dir=PROMPT_WEIGHTS.parent)
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(WEIGHTS_HEADER + hashlib.sha256(line + data).hexdigest().encode() + b"\n" + line + data)
+        os.replace(temporary, PROMPT_WEIGHTS)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+        raise
+
+
+def prompt_cache_off():
+    return os.environ.get("JOURNAL_PROMPT_CACHE", "").strip().casefold() in ("off", "0", "no", "false")
+
+
+def model_rows(lines):
+    examples, everyday = example_lines(lines)
+    return [(value, everyday[code]) for (_, _, code), value in examples.items() if code in everyday]
+
+
+def prepare_models(lines):
+    """Fit the saved examples once, while the keeper waits instead of the owner. The caller holds the vault lock."""
+    if prompt_cache_off():
+        return
+    stored = stored_models()
+    models = {}
+    for row in model_rows(lines):
+        key = model_key(row)
+        models[key] = unpack_model(*stored[key]) if key in stored else example_model(*row)
+    if models.keys() != stored.keys():
+        store_models(models)
+
+
+def prompt_models(rows, lines):
+    """Load the models a question needs. Fit the missing ones within a share of the hook's time."""
+    off = prompt_cache_off()
+    stored = {} if off else stored_models()
+    models, fitted = {}, {}
+    limit = time.monotonic() + TRAINING_SECONDS
+    for row in dict.fromkeys(rows):
+        key = model_key(row)
+        if key in stored:
+            models[row] = unpack_model(*stored[key])
+        elif time.monotonic() < limit:
+            fitted[key] = models[row] = example_model(*row)
+    if fitted and not off:
+        with contextlib.suppress(OSError):
+            with locked(read_only=True, blocking=False):
+                # A purge or a new review may have changed the dictionary since this question began.
+                current = vocabulary_lines()
+                if current == lines:
+                    keys = {model_key(row) for row in model_rows(current)}
+                    kept = {key: unpack_model(*value) for key, value in stored_models().items() if key in keys}
+                    store_models(kept | fitted)
+    return models
 
 
 class PromptDeadline(Exception):
@@ -3815,7 +4138,8 @@ def prompt_search(args, event):
                       or not any(unicodedata.name(c, "").startswith(CONTINUOUS_SCRIPTS) for c in prompt)):
         return
     cues = cue_lines(vocabulary)
-    if not terms:
+    examples, everyday = example_lines(vocabulary)
+    if not terms and not examples:
         # Two complete expressions can occur in a single unsegmented run.
         cues, extra = split_reviews(cues)
         query = CueQuery(prompt)
@@ -3824,7 +4148,20 @@ def prompt_search(args, event):
             return
     docs = prompt_documents()
     operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
-    if terms:
+    matches = []
+    if examples:
+        eligible = [doc for doc in docs if prompt_eligible(doc)]
+        tools = tool_names(tool for doc in eligible for tool in doc["tools"])
+        candidates = example_candidates(eligible, examples, everyday, prompt, tools)
+        models = prompt_models([row for *_, rows in candidates for row in rows], vocabulary) if candidates else {}
+        matches = example_match(candidates, models, prompt)
+        if not matches:
+            # Examples describe the whole task, so a shared word cannot reopen what they rejected.
+            reviewed = {doc["id"] for doc, _, rows in candidates if any(row in models for row in rows)}
+            docs = [doc for doc in docs if doc["id"] not in reviewed]
+    if matches:
+        pass
+    elif terms:
         matches = prompt_matches(docs, terms, known, prompt, operations, cues)
     else:
         eligible = [doc for doc in docs if prompt_eligible(doc)]

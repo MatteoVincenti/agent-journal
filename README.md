@@ -212,6 +212,16 @@ When the hook recognizes a tool or a more specific subject, a phrase common acro
 
 These are local text checks. They cannot translate unfamiliar words. If the hook recognizes only the tool and a shared subject, it can miss useful advice as well as skip an unrelated suggestion. Mention the symptom or intended outcome, ask the keeper to review the language, or use `find` for broader results. The prompt filters leave manual search unchanged.
 
+### How examples recognise your own wording
+
+People describe the same problem in ways that share few words. For each entry or rule and language, the keeper writes about a dozen messages that someone with that problem might type, a dozen requests about the same tool that need other advice, and short expressions for the symptom. The hook compares your question with both sides. Suppose a note explains why Finch labels print blank. “Finch gives me white stickers with no text” is close to the first group. “Finch: print two copies of every sticker” is close to the second, so the hook stays quiet even though both mention stickers.
+
+The comparison looks at parts of words, so it copes with inflections, compounds, small typing errors and writing without spaces. It needs the tool, by its recorded name or by another name that the keeper added, such as an abbreviation. If the tool is only implied, the hook cannot know which one you mean. Advice that depends on no tool needs a closer match. The hook suggests at most one item this way and prefers silence when the score is low.
+
+This is a small statistical comparison in the script. It does not understand meaning. A question far from every example can still be missed, and a nearby request that the keeper did not foresee can still match. If that happens, ask the keeper for “Vocabulary only, revise existing vocabulary” with the ID and describe the kind of request, without pasting your question.
+
+The sections below describe expressions that earlier releases saved. They keep working for each item until the keeper adds examples.
+
 ### Paraphrases and compound words
 
 The hook can recognize a reviewed expression when the spacing changes. For example, `workspace`, `work space` and `work-space` can match the same concept. A spelling already assigned to another group keeps its meaning. The hook skips ambiguous inferred spellings and never guesses a match from a word prefix.
@@ -230,7 +240,7 @@ Suppose a rule concerns unreadable invoice reports. You might write “My monthl
 
 The hook checks these alternatives only after ordinary search returns nothing. It needs the applicable tool and separate, complete expressions from one language review. The subject and the outcome must occur in the same sentence. An optional condition can also appear in the sentence immediately before or after it. Words in the tool name supply no evidence. Ties stay silent. Entries with an explicit operation keep their existing checks.
 
-The keeper considers alternatives during vocabulary review. Updating the script leaves earlier reviews intact. To extend one, ask the keeper for “Vocabulary only, revise existing vocabulary, preview only” with the ID. Check the proposed expressions against a related task before asking the keeper to save them. The hook uses the local dictionary and never sends the question to a translation service.
+Updating the script leaves these reviews intact. The hook uses the local dictionary and never sends the question to a translation service.
 
 ### When the question separates the subject from the problem
 
@@ -256,13 +266,13 @@ The hook and `find` rank notes by how many distinct concepts from the question t
 
 The prompt hook ignores incidental domain suffixes in URLs and hostnames with subdomains. For example, the Portuguese word `com` adds no weight to a reference to `registry.example.com`. Asking about the full hostname still works.
 
-The [Codex](https://developers.openai.com/codex/hooks/) and [Claude Code](https://code.claude.com/docs/en/hooks#userpromptsubmit) hooks receive the prompt on standard input. The journal runs no model and saves no prompt text. A small temporary file holds hashes to suppress repeats within a session. If another hook is writing to the file, the journal retries briefly. A suggestion can repeat if the file stays unavailable. `journal.py stats` reports prompt searches and output size separately. [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference#userpromptsubmitted--userpromptsubmit) discards output from this event in file-based hooks. It uses `find` for non-trivial tasks and keeps the quote check and stop reminder.
+The [Codex](https://developers.openai.com/codex/hooks/) and [Claude Code](https://code.claude.com/docs/en/hooks#userpromptsubmit) hooks receive the prompt on standard input. The journal calls no language model and saves no prompt text. A small temporary file holds hashes to suppress repeats within a session. If another hook is writing to the file, the journal retries briefly. A suggestion can repeat if the file stays unavailable. `journal.py stats` reports prompt searches and output size separately. [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference#userpromptsubmitted--userpromptsubmit) discards output from this event in file-based hooks. It uses `find` for non-trivial tasks and keeps the quote check and stop reminder.
 
 ### Prompt response time and privacy
 
 The first useful question reads the project pages, entries and guidelines. Later questions can reuse the eligible fields in `tools/.prompt-cache` inside the private vault. This file contains note text and is readable only by the owner. It contains no question, search result history or session ID. Keep it private like the notes themselves.
 
-The hook checks the project and source files each time. A different project, a new day, an edited source or a script update requires a fresh read. Changes to `synonyms.md` apply on the next question. If the cache is unavailable the hook reads Markdown directly. A confirmed project purge clears the cache. You can delete it at any time or set `JOURNAL_PROMPT_CACHE=off` in the client's environment to disable reuse and writes.
+The hook checks the project and source files each time. A different project, a new day, an edited source or a script update requires a fresh read. Changes to `synonyms.md` apply on the next question. If the cache is unavailable the hook reads Markdown directly. A confirmed project purge clears the cache. You can delete it at any time or set `JOURNAL_PROMPT_CACHE=off` in the client's environment to disable reuse and writes. The same applies to `tools/.prompt-weights`, which holds numbers calculated from the examples and no text.
 
 The client allows three seconds. The hook reserves one second for startup and delivery by stopping its search after two seconds. An interrupted search sends nothing, leaves every ID available for the next question and increments `prompt_budget` in `stats`. Each Git lookup has half a second. If project detection times out, the hook uses only shared knowledge. The timer starts inside Python. A stalled process or slow startup can still exceed the client limit. Measure the complete command when investigating a timeout.
 
@@ -309,15 +319,15 @@ Both `find` and the hook prefer the longest known expression, including short wo
 
 Each import covers new and updated entries, then the keeper reviews up to 20 earlier entries or Approved rules across the vault. The next import continues where it left off. [New approvals](#review-imports-and-rule-changes) get their own review immediately through the skill. The first question in a session never has to translate the journal.
 
-Run `python3 "$J" vocabulary --coverage` for current totals by language. The report separates items with expressions, deliberate skips and pending work. `remaining` counts each item missing one or more requested languages once. For a large backlog, ask the keeper for “Vocabulary only, catch up” in this project. It checks progress after each batch without importing briefs. Add `--all-projects` to the coverage command to inspect the whole vault.
+Run `python3 "$J" vocabulary --coverage` for current totals by language. The report separates items with examples, deliberate skips and pending work. `expressions_only` counts pending items that still use expressions from an earlier release. `remaining` counts each item missing one or more requested languages once. For a large backlog, ask the keeper for “Vocabulary only, catch up” in this project. It checks progress after each batch without importing briefs. Add `--all-projects` to the coverage command to inspect the whole vault.
 
 Run `python3 "$J" vocabulary` to see the number of eligible items still waiting in this project and the next five. Use `--all-projects` for the whole vault or `--limit 10` for a larger batch, up to 20. The count includes the items shown. To review specific items between imports, ask the keeper for “Vocabulary only” with their IDs. Use “preview only” to inspect the proposed terms without saving. Existing notes, approvals and pending briefs stay intact.
 
-The keeper saves each pair of groups in `synonyms.md` for one ID, language and revision of the advice. A change to the advice invalidates its old terms. Adding a language requests just the missing work. The keeper can skip a language when no safe distinction exists. The hook uses these expressions only for that item. Manual `find` continues to use the shared equivalents.
+The keeper saves the examples in `synonyms.md` for one ID, language and revision of the advice. The first review in a language also saves 48 everyday messages, which show the hook which words are common in it. A change to the advice invalidates its old examples. Adding a language requests just the missing work. The keeper can skip a language when no safe distinction exists. The hook uses these examples only for that item. Manual `find` continues to use the shared equivalents.
 
-If existing terms trigger unrelated advice, ask the keeper for “Vocabulary only, revise existing vocabulary for TST-14, preview only” with the affected ID. For example, “after opening” might apply to several tasks while “still locked after opening” identifies a symptom. The keeper inspects the current groups with `python3 "$J" vocabulary TST-14 --revise`. When you ask it to save a correction, the tool checks that the advice and the original terms still match. Other languages keep their reviews.
+If existing vocabulary triggers unrelated advice, ask the keeper for “Vocabulary only, revise existing vocabulary for TST-14, preview only” with the affected ID. The keeper can add that kind of request to the ones that need other advice. It inspects the current review with `python3 "$J" vocabulary TST-14 --revise`. When you ask it to save a correction, the tool checks that the advice and the original terms still match. Other languages keep their reviews.
 
-Any language can be requested. Coverage depends on the expressions the keeper actually reviewed. A question in a language outside your preferences can still match technical terms, but the hook has no live translator. Use `find` when you need a broader search.
+Any language can be requested. Coverage depends on the examples the keeper actually wrote. A question in a language outside your preferences can still match technical terms, but the hook has no live translator. Use `find` when you need a broader search.
 
 The keeper also supports “operations only” for entry IDs. It uses `synonyms --entry ID --set-operation` to set or replace the operation filter for the existing keyword search.
 
