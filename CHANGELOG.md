@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `add --correction` records a brief as the owner's word. After import, the prompt hook can suggest the entry in the same project for 30 days before anyone verifies it, marked “owner said, not verified”. It does so only when Verified entries and Approved rules give no suggestion. Existing notes need no change. The skill and the keeper do not use the option on their own yet.
+- `find` and `read` show the date of a correction that is not verified. `find --json` returns it as `owner_said`.
+
 ## [1.8.0] - 2026-12-25
 
 ### Added

@@ -9,7 +9,7 @@ related: [guides/test-search.md]
 
 # Suggest a correction before it is verified
 
-The owner has approved steps 1 and 2 of this proposal, which are implemented. The other steps still need approval. The [story](../stories/correct-an-agent-once.md) describes what the owner would see.
+The owner has approved steps 1 to 3 of this proposal, which are implemented. The other steps still need approval. The [story](../stories/correct-an-agent-once.md) describes what the owner would see.
 
 ## What delays a correction today
 
@@ -23,11 +23,11 @@ A confirmed correction passes three gates before the prompt hook can suggest it.
 
 Send the correction through the existing keeper, alone and at once. Add a mark for the owner's word. This keeps one kind of note, one ID, one search and one deletion path.
 
-- **Record.** `add --correction` adds the line `Owner said: YYYY-MM-DD` below the brief. `add` refuses that line inside the text, as it does for `Brief ID:`. The script cannot check that the owner agreed. The skill requires the yes, as for every brief.
+- **Record.** `add --correction` adds the line `Owner said: YYYY-MM-DD` below the brief. `add` refuses that line inside the text, as it does for `Brief ID:`. It also refuses a correction for all projects. The script cannot check that the owner agreed. The skill requires the yes, as for every brief.
 - **Import one brief.** `claim --receipt ID` moves that brief to its own claimed file and leaves the others in the inbox. The archive and its decisions work as they do now.
-- **Mark the entry.** `new` copies the date into an optional `owner_said` field when one of its briefs carries the line. It refuses the field in the keeper's JSON.
+- **Mark the entry.** `new` copies the date into an optional `owner_said` field when one of its briefs carries the line. It reads the line from the claimed file, not from the keeper's copy, and refuses the field in the keeper's JSON.
 - **Suggest it last.** The hook searches Verified entries and Approved rules exactly as today. Only when they give nothing, it searches entries of the current project that have the mark, are Current and are no more than 30 days old. It suggests one at most and adds “owner said, not verified”.
-- **Keep it local.** The keeper lists only the project of the correction until the claim is verified.
+- **Keep it local.** `new` accepts only the project of the correction until the claim is verified.
 
 The two-second limit, the 480 characters, the silence on a miss and the approval of rules stay as they are. Questions are still not stored.
 
@@ -43,23 +43,19 @@ The two-second limit, the 480 characters, the silence on a miss and the approval
 
 ## Build order
 
-Each step works on its own and can be released alone. The names of the tests are proposals.
+Each step works on its own and can be released alone.
 
 1. **Report which notes help (done).** `stats --notes` lists how often each note was suggested, opened, held or failed. The [schema](../../skills/journal/SCHEMA.md#operations) describes the log and the setting that turns it off. This step came first because it gives a baseline.
 2. **Import one brief (done).** `claim --receipt ID` gives one brief its own batch. The keeper imports it without the 20 older items of a regular import. This already helps when the keeper can verify the claim.
-3. **Use the owner's word.** Add `add --correction`, the `owner_said` field and the second search. Skip that search when no entry has the mark, because most questions match nothing. Let `vocabulary` and `synonyms --entry` accept marked entries too. Today they take only what the hook may already suggest, so the keeper could not write examples for a correction.
-   - `test_correction_line_comes_from_the_tool_only`
-   - `test_owner_correction_appears_in_its_project_with_a_mark_until_day_30`
-   - `test_owner_correction_never_changes_an_existing_suggestion`
-   - `test_an_approved_rule_outranks_a_correction_that_contradicts_it`
-   - `test_the_keeper_can_write_examples_for_a_marked_entry`
-   - `test_a_replaced_correction_is_no_longer_suggested`
-4. **Change the procedures.** The skill proposes a correction as soon as the work is fixed, once per correction. When the keeper reports a contradiction with an Approved rule, the agent tells the owner in the same session and launches the curator, which prepares the change as a Draft. Update the README, the schema, the setup guide and the changelog.
+3. **Use the owner's word (done).** `add --correction`, the `owner_said` field and the second search exist. The search is skipped when the project has no correction. `vocabulary` and `synonyms --entry` accept corrections too, so the keeper can write their examples. The [story](../stories/correct-an-agent-once.md#automated-checks) lists the tests.
+4. **Change the procedures.** The skill proposes a correction as soon as the work is fixed, once per correction. When the keeper reports a contradiction with an Approved rule, the agent tells the owner in the same session and launches the curator, which prepares the change as a Draft. Tell the keeper what to do when a correction concerns an existing entry, because only `new` writes `owner_said`. Update the README, the setup guide and the changelog.
 5. **Try it for 30 days** with the manual checks of the story and a new blind set, following [Measure examples](../guides/test-search.md#measure-examples). The sets used for 1.6.1 are already open.
 
-Before step 3, count how many corrections the keeper left below Verified. If there are few, stop after step 2.
+The condition for step 3 was that the keeper leaves many entries below Verified. On 25 December 2026 that was true for more than half of the entries in the owner's journal.
 
-The new options are optional and existing notes need no migration, so the change fits a minor version. Test that a journal with marked entries still passes `check` with the previous script.
+The new options are optional and existing notes need no migration, so the change fits a minor version. A journal with marked entries passes `check` with the 1.8.0 script.
+
+A rule outranks a correction only when the hook finds the rule for that question. A question that matches the correction alone still shows it, with the mark. The script cannot tell that the two contradict each other. The notice to the owner in step 4 covers this case.
 
 ## When to stop
 

@@ -3779,6 +3779,162 @@ class JournalTest(unittest.TestCase):
         (self.vault / "inbox/importing-20200101T0000Z-000001.md").write_text("\n## Brief 2020-01-01T00:00Z Claude x\ny\n", encoding="utf-8")
         self.assertIn("claimed", self.run_tool("claim").stdout)
 
+    # ---------- the owner's corrections ----------
+
+    MARK = "(owner said, not verified)"
+
+    def said(self, days=0):
+        return str(dt.date.today() - dt.timedelta(days=days))
+
+    def correct(self, project="my-app", **fields):
+        """Record a correction as an agent does, import it alone as the keeper does and return the result of `new`."""
+        added = self.run_tool("add", "--author", "Codex", "--project", project, "--correction", text=BODY)
+        self.assertEqual(0, added.returncode, added.stderr)
+        claimed = self.run_tool("claim", "--receipt", added.stdout.split()[-1])
+        batch = Path(claimed.stdout.split("claimed ", 1)[1].strip()).read_text(encoding="utf-8")
+        return self.create(**{**dict(title="Load the Finch roll with the coated side up", keywords="Finch, thermal roll, coating",
+                                     applies_when="Finch prints labels", summary="Turn the roll over.", tools=["Finch 3"],
+                                     projects=[project], confidence="Observed", briefs=[batch.strip()]), **fields})
+
+    def note(self, key):
+        return next((self.vault / "wiki/entries").glob(f"{key} *"))
+
+    def edit(self, key, old, new):
+        text = self.note(key).read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        self.note(key).write_text(text.replace(old, new), encoding="utf-8")
+
+    def submit(self, question, project="my-app", client="claude"):
+        """Ask from a project folder. Without a session ID a suggestion can repeat."""
+        folder = self.home / project
+        folder.mkdir(exist_ok=True)
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "TMPDIR": str(self.home), "PYTHONDONTWRITEBYTECODE": "1"}
+        result = subprocess.run([sys.executable, str(TOOL), "hook", "prompt", "--client", client], cwd=folder, env=env,
+                                input=json.dumps({"prompt": question, "cwd": str(folder)}), capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        return result.stdout
+
+    def test_correction_line_comes_from_the_tool_only(self):
+        before = self.tree()
+        for body, options, reason in (
+                (BODY + "\nOwner said: 2026-12-01", (), "written by add --correction"),
+                (BODY + "\n owner said : 2026-12-01", ("--correction",), "written by add --correction"),
+                (BODY, ("--correction", "--project", "all projects"), "one project")):
+            refused = self.run_tool("add", "--author", "Codex", "--project", "my-app", *options, text=body)
+            self.assertNotEqual(0, refused.returncode, body)
+            self.assertIn(reason, refused.stderr)
+        self.assertEqual(before, self.tree())
+        # A quotation is ordinary evidence. A keeper that adds the line to its own copy gains nothing.
+        quoted = self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY + '\nOwner said: "dry run first"')
+        self.assertEqual(0, quoted.returncode, quoted.stderr)
+        batch = Path(self.run_tool("claim", "--receipt", quoted.stdout.split()[-1]).stdout.split("claimed ", 1)[1].strip())
+        copied = batch.read_text(encoding="utf-8").strip()
+        forged = self.create(title="Forged", projects=["my-app"], confidence="Observed", briefs=[f"{copied}\nOwner said: {self.said()}"])
+        self.assertEqual(0, forged.returncode, forged.stderr)
+        self.assertNotIn("owner_said", self.note("JRN-4").read_text(encoding="utf-8"))
+        self.assertIn("add --correction", self.create(title="Field", projects=["my-app"], owner_said=self.said()).stderr)
+
+        # The word of the owner covers the project where it was given, until the claim is verified.
+        wide = self.correct(projects=["my-app", "All projects"])
+        self.assertIn("my-app only", wide.stderr)
+        self.assertEqual(0, self.correct().returncode)
+        self.assertIn(f"\nowner_said: {self.said()}\n", self.note("JRN-5").read_text(encoding="utf-8"))
+        self.assertEqual(0, self.correct(title="Proved", confidence="Verified", projects=["All projects"]).returncode)
+        self.assertEqual(0, self.run_tool("check").returncode)
+        self.edit("JRN-5", f"owner_said: {self.said()}", "owner_said: yesterday")
+        self.assertIn("JRN-5: owner_said must be YYYY-MM-DD", self.run_tool("check").stdout)
+
+    def test_owner_correction_appears_in_its_project_with_a_mark_until_day_30(self):
+        self.assertEqual(0, self.correct().returncode)
+        question = "How do I load the Finch thermal roll coating?"
+        for client in ("claude", "codex"):
+            shown = self.submit(question, client=client)
+            self.assertIn(f"JRN-4 {self.MARK} Load the Finch roll", shown)
+            self.assertLessEqual(len(json.loads(shown)["hookSpecificOutput"]["additionalContext"]), 480)
+        self.assertEqual("", self.submit(question, project="other-app"))
+        self.assertEqual("", self.submit("How do I compare the Rook invoices?"))
+        # An edit that widens the entry by hand does not carry the owner's word to other projects.
+        self.edit("JRN-4", "projects:\n  - my-app\n", "projects:\n  - my-app\n  - All projects\n")
+        self.assertEqual("", self.submit(question, project="other-app"))
+        self.assertIn(self.MARK, self.submit(question))
+        dated = f"owner_said: {self.said()}"
+        for days, visible in ((30, True), (31, False), (-1, False)):
+            self.edit("JRN-4", dated, f"owner_said: {self.said(days)}")
+            dated = f"owner_said: {self.said(days)}"
+            self.assertEqual(visible, "JRN-4" in self.submit(question), days)
+        self.edit("JRN-4", dated, f"owner_said: {self.said(40)}")
+        dated = f"owner said {self.said(40)}"
+        found = self.run_tool("find", "Finch", "roll", "--project", "my-app").stdout
+        self.assertIn(dated, found)
+        self.assertIn(dated, self.run_tool("read", "JRN-4").stdout)
+        # Proof turns it into ordinary advice.
+        self.edit("JRN-4", "confidence: Observed", "confidence: Verified")
+        self.assertIn("JRN-4 Load the Finch roll", self.submit(question))
+        self.assertNotIn("owner said", self.run_tool("read", "JRN-4").stdout)
+
+    def test_owner_correction_never_changes_an_existing_suggestion(self):
+        self.label_entry()
+        self.assertEqual(0, self.save_examples().returncode)
+        questions = ("How do I pin the quokka linter against E42?", "How do I match a whole word with the wombat filter boundary?",
+                     "wombat filter", "Finch prints my parcel stickers blank since this morning, nothing on them",
+                     "In Finch vorrei due copie di ogni etichetta", "How do I compare the invoices?")
+        before = [self.submit(question) for question in questions]
+        self.assertEqual([True, True, True, True, False, False], [bool(text) for text in before])
+        for title, keywords, tool in (("Unpin the quokka linter against E42", "quokka, linter, E42", "quokka"),
+                                      ("Match half a word with the wombat filter boundary", "wombat, filter, boundary", "wombat"),
+                                      ("Load the Finch roll with the coated side down", "Finch, thermal roll, coating", "Finch 3")):
+            made = self.correct(title=title, keywords=keywords, applies_when=f"Work with {tool}.", tools=[tool])
+            self.assertEqual(0, made.returncode, made.stderr)
+        self.assertEqual(before, [self.submit(question) for question in questions])
+
+    def test_an_approved_rule_outranks_a_correction_that_contradicts_it(self):
+        question = "How do I match a whole word with the wombat filter boundary?"
+        made = self.correct(title="Leave the wombat filter boundary open", keywords="wombat, filter, boundary",
+                            summary="Never anchor the pattern.", applies_when="Search with the wombat filter.", tools=["wombat"])
+        self.assertEqual(0, made.returncode, made.stderr)
+        shown = self.submit(question)
+        self.assertIn("TST-1", shown)
+        self.assertNotIn("JRN-4", shown)
+        self.assertNotIn(self.MARK, shown)
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("status: Approved", "status: Draft"), encoding="utf-8")
+        self.assertIn(f"JRN-4 {self.MARK}", self.submit(question), "the correction must match this question on its own")
+
+    def test_the_keeper_can_write_examples_for_a_marked_entry(self):
+        self.assertEqual(0, self.correct().returncode)
+        self.assertEqual(0, self.create(title="Clean the Finch head", projects=["my-app"], confidence="Observed", tools=["Finch 3"]).returncode)
+        dictionary = self.vault / "synonyms.md"
+        dictionary.write_text(dictionary.read_text(encoding="utf-8") + "Languages: it, ja\n", encoding="utf-8")
+        listed = json.loads(self.run_tool("vocabulary", "--all-projects", "--limit", "20").stdout)
+        self.assertIn("JRN-4", [row["id"] for row in listed["items"]])
+        self.assertNotIn("JRN-5", [row["id"] for row in listed["items"]])
+        saved = self.save_examples()
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        for question in ("Finch prints my parcel stickers blank since this morning, nothing on them",
+                         "Da stamattina Finch stampa gli adesivi dei pacchi bianchi, senza niente sopra"):
+            self.assertIn(f"JRN-4 {self.MARK}", self.submit(question), question)
+            self.assertEqual("", self.submit(question, project="other-app"))
+        self.assertEqual("", self.submit("In Finch vorrei due copie di ogni etichetta"))
+        added = self.run_tool("synonyms", "--entry", "JRN-4", "--add", "rotolo termico=thermal roll")
+        self.assertEqual(0, added.returncode, added.stderr)
+        self.assertNotEqual(0, self.run_tool("synonyms", "--entry", "JRN-5", "--add", "testina=alpha").returncode)
+        self.edit("JRN-4", f"owner_said: {self.said()}", f"owner_said: {self.said(31)}")
+        self.assertNotEqual(0, self.run_tool("vocabulary", "JRN-4", "--all-projects").returncode)
+
+    def test_a_replaced_correction_is_no_longer_suggested(self):
+        question = "How do I load the Finch thermal roll coating?"
+        self.assertEqual(0, self.correct().returncode)
+        self.assertIn("JRN-4", self.submit(question))
+        made = self.correct(title="Load the Finch roll with the coated side down", related=["JRN-4"])
+        self.assertEqual(0, made.returncode, made.stderr)
+        self.edit("JRN-4", "status: Current", "status: Superseded")
+        self.assertEqual(0, self.run_tool("links", "--write").returncode)
+        shown = self.submit(question)
+        self.assertIn(f"JRN-5 {self.MARK}", shown)
+        self.assertNotIn("JRN-4", shown)
+        self.edit("JRN-5", "status: Current", "status: Superseded")
+        self.assertEqual("", self.submit(question))
+
     def waiting(self, *words):
         """Add one brief for each word and return their IDs."""
         return [self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY + f" {word}").stdout.split()[-1] for word in words]

@@ -9,11 +9,11 @@ related: [decisions/suggest-owner-corrections.md, stories/approve-a-rule.md]
 
 # Correct an agent once
 
-This story is a proposal. Of the steps below, the journal can already import one brief alone and show the report in step 8. The rest does not exist yet. The [draft decision](../decisions/suggest-owner-corrections.md) explains the design and the order of work.
+This story is partly built. The journal can record a correction, import it alone, suggest it with the mark for 30 days and show the report in step 8. The agent does not yet propose a correction, launch the keeper or report a conflict on its own. The [draft decision](../decisions/suggest-owner-corrections.md) explains the design and the order of work.
 
 As a developer who corrects an agent, I want later sessions on the same project to receive the correction within minutes, so that I do not repeat it tomorrow. I need to see when advice rests only on my word, and I need a way to withdraw it.
 
-Today a confirmed brief waits until an import is due. Manual search can find it earlier. The prompt hook cannot suggest it before the keeper turns it into a Verified entry.
+Without these steps a confirmed brief waits until an import is due. Manual search can find it earlier. The prompt hook cannot suggest it before the keeper turns it into a Verified entry.
 
 ## Before the correction
 
@@ -45,10 +45,16 @@ flowchart TD
 
 ## Automated checks
 
-The last six rows cover the import of one brief and the report in step 8. The others protect behaviour that the change must keep and prove nothing about the new flow. The [draft decision](../decisions/suggest-owner-corrections.md#build-order) lists the tests to add. Move each one here when it exists.
+The first six rows cover the owner's mark. The last six cover the import of one brief and the report in step 8. The others protect behaviour that the change must keep. No test covers what the agent proposes or reports in steps 1 to 3 and 6.
 
 | Expected result | Test |
 | --- | --- |
+| Only the tool can write the owner's mark, and it covers one project until the claim is verified. | `test_correction_line_comes_from_the_tool_only` |
+| A correction appears with its mark in its own project, up to day 30. | `test_owner_correction_appears_in_its_project_with_a_mark_until_day_30` |
+| Existing suggestions stay the same after corrections on the same subjects. | `test_owner_correction_never_changes_an_existing_suggestion` |
+| An Approved rule appears instead of a correction that contradicts it. | `test_an_approved_rule_outranks_a_correction_that_contradicts_it` |
+| The keeper can write search examples for a correction, in several languages. | `test_the_keeper_can_write_examples_for_a_marked_entry` |
+| After a second correction replaces the first, only the second appears. | `test_a_replaced_correction_is_no_longer_suggested` |
 | A waiting brief and an Observed entry without the owner's mark stay out of the prompt hook. | `test_prompt_filters_drafts_suspended_rules_unverified_entries_and_weak_matches` |
 | Manual search finds a waiting brief from its own project only. | `test_a_new_project_finds_its_own_waiting_brief` |
 | An uncertain or private note does not change which other advice appears. | `test_missing_tool_metadata_uses_only_visible_eligible_tool_names` |
