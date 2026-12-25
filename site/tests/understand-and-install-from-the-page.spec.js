@@ -251,6 +251,20 @@ test("the commands and the prompts can be copied", async ({ page }) => {
   }
 });
 
+test("a second copy keeps its own message", async ({ page }) => {
+  await record(page);
+  await page.clock.install();
+  await page.goto("./");
+  await page.getByRole("button", { name: "Copy install command" }).click();
+  await page.clock.runFor(2000);
+  await page.getByRole("button", { name: "Copy prompt for the agent" }).click();
+  // The message of the first copy would leave now.
+  await page.clock.runFor(1000);
+  await expect(page.getByText("Copied to the clipboard")).toBeAttached();
+  await page.clock.runFor(2000);
+  await expect(page.getByText("Copied to the clipboard")).not.toBeAttached();
+});
+
 test("a blocked copy of the prompt unfolds the prompt where it is", async ({ page }) => {
   await record(page, true);
   await page.goto("./");
