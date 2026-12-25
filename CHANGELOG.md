@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-25
+
 ### Added
 
 - `claim --receipt ID` claims one waiting brief and leaves the others in the inbox, in the same order. The keeper imports it without the pending suggestions and earlier items of a regular import. If the command is interrupted, run it again. It never loses the brief or claims it twice.
@@ -12,7 +14,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - The keeper writes half of the example requests in the plainest words and covers the requests that start a task when the advice is a decision or a preference. Before, it changed the words in every example, so the ordinary name of the subject often appeared only in the nearby requests and counted against the advice.
-- Advice that names a tool needs a slightly lower score to be suggested when the question names that tool. Advice without a tool keeps its limit.
+- Advice that names a tool needs a slightly lower score to be suggested when the question names that tool. Advice without a tool keeps its limit. Items reviewed by an earlier release keep their examples. To rewrite them, ask the keeper for “Vocabulary only, revise existing vocabulary” with their IDs.
 - The keeper records files and commands that belong to one tool, such as `dockerfile`, among its names. A question that says only "Dockerfile" can then reach advice about Docker.
 - `vocabulary --save` names the words that count against the advice, so the keeper can correct the examples it has just written.
 
@@ -235,7 +237,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.0...v1.6.1
