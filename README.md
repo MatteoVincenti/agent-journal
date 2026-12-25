@@ -194,7 +194,7 @@ Only active shared rules with eligible sources appear. The report does not deter
 
 For example, `OK, thanks` adds nothing. A question about `git worktree` can surface a verified note. A later question about SQLite can bring up a different one. Returning to Git in the same session skips the IDs already shown.
 
-The hook looks for two distinct concepts together in a title or keyword, or a specific error code such as `E42`. It considers only Current, Verified entries for this project or all projects, and Approved rules with eligible sources. Expired advice stays out.
+The hook looks for two distinct concepts together in a title or keyword, or a specific error code such as `E42`. It considers only Current, Verified entries for this project or all projects, and Approved rules with eligible sources. Expired advice stays out. When these give nothing, the hook can suggest something you said yourself in this project, if it was recorded with `add --correction` in the last 30 days. It marks that advice “owner said, not verified”.
 
 ### How the hook checks which advice applies
 

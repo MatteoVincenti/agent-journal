@@ -69,6 +69,7 @@ tools:
   - "bash 3.2"
 checked: 2026-12-18
 valid_until: 2027-03-31
+owner_said: 2026-12-18
 confirmed: 3
 ---
 ```
@@ -76,6 +77,8 @@ confirmed: 3
 `status` is `Current`, `Superseded`, or `Consolidated`. `confidence` is `Verified`, `Observed`, or `Unverified`. `entry_type` is `Lesson`, `Reusable solution`, `Research`, `Experiment`, `Decision`, or `Milestone`. `consolidated_into` is the wikilink of the guideline when the status is Consolidated, and is omitted otherwise. `tools` lists the tools and versions the finding was proved on, and `checked` is the date of the latest evidence. Both are optional: set them on new and updated entries, and do not fill them in from memory on old ones. `models` lists the models that wrote the briefs, as their clients name them, when the briefs say so; it is optional and never inferred from `author`. `confirmed` counts the dates on which a session applied the entry and it held (`Applied: JRN-34 held` in a brief); it is absent until the first one, and removed when What to do changes, because it counts confirmations of the claim as it is. `find` shows it as "held 3x". `raw` is the wikilink of the immutable source.
 
 `valid_until` is optional. Use a real calendar date in `YYYY-MM-DD` format only when evidence sets a deadline. The entry is valid through that local day. Without a deadline, age alone never expires a note. `checked` records a successful verification and does not extend the deadline. The keeper updates it only from new evidence.
+
+`owner_said` is optional and marks an owner's correction. It holds the day on which `add --correction` recorded the brief. `new` copies the date from the claimed brief with the same Brief ID, so a date in the keeper's own text has no effect. With several corrections it takes the latest date. Until the entry is Verified, `new` accepts only the project of the correction under `projects`. The field stays in the note as history after verification.
 
 The briefing excludes entries past their deadline or with an invalid deadline. It also excludes a rule when any entry on its Sources line has such a deadline, including Consolidated entries. `find` and `read` show warnings so the evidence remains available for review. Use `find --all-status` to include Consolidated entries. Leave an expired rule source in place until the curator reviews it.
 
@@ -225,6 +228,7 @@ A domain can have several guideline pages. Continue its rule numbering across th
 - **date**: the date of the finding.
 - **tools** lists the tools used, preferably with their tested versions. Keep the name alone when its version is unknown. **checked** gives the date of the last successful verification. Omit an unknown date.
 - **valid_until** gives the last day the evidence applies, if known. Never assign a default lifetime.
+- **owner_said** is set by `new`, which refuses it in the JSON.
 
 Before editing a legacy guideline, run `approvals "Guideline — <title>" --start` once. It preserves all active versions on an Approved page and none on a Draft page. An existing Draft page has no reliable record of earlier approvals. New pages start as Draft. Superseded pages remain inactive. Run `links --write` after changing the page status.
 
@@ -257,6 +261,8 @@ For each new or updated Current, Verified entry with valid dates, the keeper can
 Both `find` and the prompt hook match the longest adjacent expression first and count a group once. If no diagnostic or two-concept match applies, the hook can suggest an eligible entry when the group's English head equals a whole comma-separated keyword with at least two distinct content words. The hook withholds fallback entries that match identical sets of concepts across their titles, keywords and tools.
 
 The hook can join the pieces of a reviewed phrase or split a reviewed word into two adjacent tokens. Each part needs at least two characters and a split word needs at least five in total. Recorded groups take precedence over inferred spellings. Conflicting joins are ignored. These variants exist only for the current question.
+
+**Owner's corrections.** When Verified entries and Approved rules give no suggestion, the hook searches once more and includes the corrections of the current project. A correction is an entry with `owner_said` that is Current, not Verified, within its deadline and at most 30 days old, counting from that date. The hook sends one only if it is the best match, with “(owner said, not verified)” after its ID. The entry must name the current project. “All projects” is not enough. After 30 days only `find` and `read` show it, with the date. `vocabulary` and `synonyms --entry` accept a correction for the same period.
 
 **Prompt scope.** If the question identifies a tool or a more specific subject, unscoped advice needs evidence beyond common terms. Three distinct concepts shared by an entry title, its advice and the question may span clauses. Check recorded tool names in `applies_when` first, then in the title if the conditions name none. A rule uses its own scope and Applies to before its title, with tool names from its sources. If neither field names a recorded tool, repeat the check using tools from other visible, eligible documents. The question must mention at least one complete name from the first matching field. Case, extra spaces and a trailing numeric version in the record do not affect name matching. An exact diagnostic still requires the correct tool. These filters leave manual searches unchanged.
 
@@ -332,6 +338,8 @@ Suggestions are separate from briefs, never trigger an import and carry no evide
 **Thresholds.** The optional vault file `tools/thresholds.json` stores the owner's choices independently of installed code. Run `thresholds` to inspect them, `thresholds --hours 48` to change one and `thresholds --reset` to clear all three. The JSON object accepts only `briefs`, `hours` and `entries_per_domain`, each a positive integer of at most nine digits. Each key falls back to its distribution default. The corresponding process environment variable takes priority. The `thresholds --json` report separates `saved` and `effective` values and lists the names of variables present under `environment`. The command never claims a batch. Keep the file when updating the script. If `check` reports `invalid-thresholds`, resolve the file problem before recording or claiming briefs.
 
 **Ingest.** `claim` renames the inbox to `inbox/importing-<timestamp>-<random>.md` when it holds enough briefs or the oldest has reached the age limit (defaults of 40 briefs and 72 hours, overridden by `JOURNAL_IMPORT_BRIEFS` and `JOURNAL_IMPORT_HOURS`), and takes over an import that stopped more than one hour ago. Until then `find`, `add` and `context` print "Import due" for the stopped import, also when the inbox is below both limits. That claim leaves the other waiting briefs in the inbox. The keeper imports the claimed file: `new` creates an entry with its number, raw note, links, hubs and index row. `archive` then moves the claimed file to `raw/briefs/`, which keeps the original of every brief, also of one that only updated a note. The keeper does not edit a guideline or the body of a Consolidated entry.
+
+`add --correction` records a brief as the owner's word. It writes `Owner said: YYYY-MM-DD` with the current date below the brief and requires a single project. `add` refuses such a line inside the text. The script cannot check that the owner agreed: the agent needs their yes, as for every brief.
 
 `claim --receipt ID` claims a single waiting brief by its Brief ID, whatever the thresholds. It writes the brief to its own `inbox/importing-*.md` before removing it from the inbox. The other briefs keep their order. After an interruption the brief can be in both places, and the same command completes the move. It refuses an ID that is unknown, already claimed or already archived.
 

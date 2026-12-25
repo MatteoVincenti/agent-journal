@@ -68,6 +68,7 @@ MAX_OPERATION_TERMS = 32
 COMMON_RATIO = 10  # Require more than ubiquitous terms when the question has a much rarer subject.
 LANGUAGE_CODE = re.compile(r"[A-Za-z]{2,3}")
 ALL = "All projects"
+CORRECTION_DAYS = 30  # How long the hook can suggest what the owner said before someone verifies it.
 NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
 THRESHOLDS = VAULT / "tools" / "thresholds.json"
 LIMITS = {
@@ -684,6 +685,11 @@ def entry_date(props):
     return props["checked"] if props.get("checked") and valid_date(props["checked"]) else props.get("date", "")
 
 
+def said_on(props):
+    """Name the date of an owner's correction while nothing else supports the entry."""
+    return f"owner said {props['owner_said']}" if props.get("owner_said") and props.get("confidence") != "Verified" else ""
+
+
 def rule_scope(props, lines):
     return " / ".join(dict.fromkeys(filter(None, (props.get("scope"), lines.get("Applies to")))))
 
@@ -721,7 +727,8 @@ def documents(notes, project, every_project, every_status, kind, domain):
                 subjects=[props.get("keywords", ""), *as_list(props.get("tools"))],
                 claim=props.get("summary", ""), when=props.get("applies_when", ""), confidence=props.get("confidence", ""),
                 date=entry_date(props), projects=as_list(props.get("projects")),
-                confirmed=str(props.get("confirmed", "")), text=section(note.text, "What to do"),
+                confirmed=str(props.get("confirmed", "")), owner_said=str(props.get("owner_said", "")),
+                text=section(note.text, "What to do"),
                 warnings=expiry_warnings([note], today))
             visible = every_project or visible_entry(note, project)
             (result if visible else hidden).append(document)
@@ -965,9 +972,9 @@ def entry_vocabulary(entry, values, operation, pending):
         die(f"Supply 1 to {MAX_ENTRY_PAIRS} equivalents with --add for one --entry.")
     notes = load_wiki()
     docs, _ = documents(notes, "", True, False, "entries", "")
-    matches = [doc for doc in docs if doc["id"] == entry and prompt_eligible(doc)]
+    matches = [doc for doc in docs if doc["id"] == entry and suggestible(doc)]
     if len(matches) != 1:
-        die("Use one Current, Verified entry with valid dates.")
+        die(f"Use one Current entry with valid dates that is Verified or an owner's correction of the last {CORRECTION_DAYS} days.")
     doc = matches[0]
     subjects = [folded(str(item)) for item in (doc["title"], *doc["subjects"])]
     private = private_names(notes, current_project(notes)[0])
@@ -1238,7 +1245,7 @@ def vocabulary(args):
         notes = load_wiki()
         project, _ = current_project(notes)
         visible, _ = documents(notes, project, args.all_projects, False, "", "")
-        docs = {d["id"]: d for d in visible if prompt_eligible(d)}
+        docs = {d["id"]: d for d in visible if suggestible(d)}
         if any(not LANGUAGE_CODE.fullmatch(code) for code in args.include):
             die("Use two- or three-letter language codes.")
         languages = list(dict.fromkeys(import_languages() + [c.lower() for c in args.include]))
@@ -1508,6 +1515,7 @@ def find(args):
         fields = ("id", "kind", "title", "status", "confidence", "date", "projects", "claim", "when")
         output = json.dumps({"project": project, "results": [{**{k: r[k] for k in fields}, "matched_words": r["matched"], "query_words": r["words"],
                                                                **({"warnings": r["warnings"]} if r["warnings"] else {}),
+                                                               **({"owner_said": r["owner_said"]} if said_on(r) else {}),
                                                                **({"confirmed": int(r["confirmed"])} if r.get("confirmed", "").isdigit() else {})} for r in results],
                              "hidden_in_other_projects": len(elsewhere), "briefs": briefs,
                              "inbox": {"briefs": count, "oldest_hours": round(oldest), "claim_due": due}}, ensure_ascii=False)
@@ -1516,7 +1524,7 @@ def find(args):
         for r in results:
             held = f"held {r['confirmed']}x" if r.get("confirmed", "").isdigit() else ""
             partial = f"partial: {r['matched']} of {r['words']} words" if r["matched"] < r["words"] else ""
-            facts = ", ".join(filter(None, (partial, r["status"], r["confidence"], held, r["date"], "; ".join(r["projects"]))))
+            facts = ", ".join(filter(None, (partial, r["status"], r["confidence"], said_on(r), held, r["date"], "; ".join(r["projects"]))))
             lines.append(f"{r['id']} {cut(r['title'], 130)} [{facts}]")
             lines.extend(f"  Warning: {warning}" for warning in r["warnings"])
             lines += [f"  {cut(r['claim'], 240)}", f"  When: {cut(r['when'], 150)}"]
@@ -1577,7 +1585,7 @@ def read(args):
         if missing and args.section:
             die(f"No section {missing[0]!r} in {note.name}. Available: {', '.join(filter(None, content))}")
         props = note.props
-        facts = [props.get("status"), props.get("confidence"), entry_date(props), "; ".join(as_list(props.get("projects")))]
+        facts = [props.get("status"), props.get("confidence"), said_on(props), entry_date(props), "; ".join(as_list(props.get("projects")))]
         facts += [f"tools {', '.join(as_list(props['tools']))}"] if props.get("tools") else []
         head = f"{short(note.name)} {props.get('title', '')} [{', '.join(filter(None, facts))}]"
         if note.kind == "entries":
@@ -1642,6 +1650,10 @@ def add(args):
         problems.append("the body holds a brief header; add one brief per call")
     if re.search(r"(?im)^\s*Brief ID\s*:", body):
         problems.append("a Brief ID is assigned by add")
+    if re.search(r"(?im)^\s*Owner said\s*:\s*\d", body):
+        problems.append("the date of an owner's correction is written by add --correction")
+    if args.correction and args.project.strip().casefold() == ALL.casefold():
+        problems.append("a correction belongs to one project until it is verified; name the project where the owner made it")
     if re.search(r"(?im)^\s*Grounding\s*:", body):
         problems.append("a Grounding line is written by the hook, not by the agent")
     if len(body) > 6000:
@@ -1660,6 +1672,7 @@ def add(args):
         die(f"Brief refused: bad project name. It {UNFIT_TEXT}")
     receipt = os.urandom(16).hex()
     trailer = f"\nBrief ID: {receipt}\nSuggested type: {args.type}\nDate: {args.date or dt.date.today()}\n" + (f"Model: {args.model}\n" if args.model else "")
+    trailer += f"Owner said: {dt.date.today()}\n" if args.correction else ""
     with locked():
         limits = active_thresholds(saved_thresholds())
         restore_briefs()
@@ -2170,6 +2183,18 @@ def register_domain(args):
     print(f"{'Reused' if row else 'Registered'} domain {name} ({(row or proposed)[1]}).")
 
 
+def owner_words(briefs):
+    """Read the dates and projects of the owner's corrections from the claimed briefs. A keeper's copy proves nothing."""
+    receipts = {receipt_id(brief) for brief in briefs} - {None, ""}
+    found = {}
+    for path in INBOX.glob("importing-*.md") if receipts else ():
+        for header, body in split_briefs(load(path))[1]:
+            said = re.search(r"(?m)^Owner said: (\d{4}-\d{2}-\d{2})$", body)
+            if said and header[3] and valid_date(said[1]) and receipt_id(body) in receipts:
+                found[header[3]] = max(said[1], found.get(header[3], ""))
+    return found
+
+
 def new(args):
     """Create one entry from JSON on stdin: raw note, wiki note, links, hubs, index."""
     try:
@@ -2194,6 +2219,8 @@ def new(args):
         die("Entry refused: author is one capitalised word, such as Claude, Codex, Copilot or Owner, and dates are YYYY-MM-DD.")
     if "valid_until" in data and not valid_date(data["valid_until"]):
         die("Entry refused: valid_until must be a calendar date in YYYY-MM-DD format.")
+    if "owner_said" in data:
+        die("Entry refused: owner_said is copied from a claimed brief that add --correction recorded.")
     if not all(len(item) <= 60 and re.fullmatch(NAME_OF_MODEL, item) for item in data.get("models") or []):
         die("Entry refused: models are names of models in letters, digits and . _ : / + -, at most 60 characters each.")
     if any(UNFIT.search(item) for item in [*as_list(data.get("domain")), *data["topics"], *data["projects"]]):
@@ -2223,6 +2250,11 @@ def new(args):
                     if not args.create_hubs:
                         die(f"Entry refused: no page {page!r}. Check the name, or repeat with --create-hubs.")
                     notes[page] = hub_page(label, value)
+        said = owner_words(briefs)
+        if said and data["confidence"] != "Verified":
+            own = {current_project(notes, name)[0] for name in said}
+            if {name.casefold() for name in data["projects"]} - {name.casefold() for name in own}:
+                die(f"Entry refused: until this correction is Verified, list {', '.join(sorted(own))} only under projects.")
         related = []
         for key in as_list(data.get("related")):
             target = next((name for name in notes if short(name) == key and notes[name].kind == "entries"), None)
@@ -2247,6 +2279,7 @@ def new(args):
         for field in ("topics", "projects", "tools", "models"):
             front += [f"{field}:", *(f"  - {plain(item)}" for item in data[field])] if data.get(field) else []
         front += [f"{field}: {data[field]}" for field in ("checked", "valid_until") if data.get(field)]
+        front += [f"owner_said: {max(said.values())}"] if said else []
         front += [f"{field}: {value(' '.join(data[field].split()))}" for field in ("summary", "keywords", "applies_when")]
         front += [f'raw: "[[{key}]]"', "---"]
         headings = ("What to do", "What happened", "Context", "Evidence", "History")
@@ -2365,7 +2398,7 @@ def inspect(args):
             found.append(("no-domain", key))
         if "confirmed" in props and not re.fullmatch(r"[1-9]\d{0,3}", str(props["confirmed"])):
             found.append(("bad-confirmed", f"{key}: confirmed is a whole number from 1, or absent"))
-        for field in ("checked", "valid_until"):
+        for field in ("checked", "valid_until", "owner_said"):
             if field in props and not valid_date(props[field]):
                 found.append(("bad-date", f"{key}: {field} must be YYYY-MM-DD"))
     seen = {}
@@ -2882,6 +2915,17 @@ def prompt_terms(prompt, known):
 def prompt_eligible(doc):
     return (not doc["warnings"] and doc["claim"] and re.fullmatch(r"[A-Z]+-\d+", doc["id"])
             and (doc["status"] == "Approved" or (doc["status"], doc["confidence"]) == ("Current", "Verified")))
+
+
+def owner_correction(doc):
+    """The owner's word stands in for a proof for a limited time. The caller checks the project."""
+    if doc["warnings"] or not doc["claim"] or doc["status"] != "Current" or doc["confidence"] == "Verified" or not valid_date(doc.get("owner_said")):
+        return False
+    return 0 <= (dt.date.today() - dt.date.fromisoformat(doc["owner_said"])).days <= CORRECTION_DAYS
+
+
+def suggestible(doc):
+    return prompt_eligible(doc) or owner_correction(doc)
 
 
 # Recognize URLs and bare hosts with a subdomain. Leave two-part names such as browser.close alone.
@@ -4011,7 +4055,7 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
                         return True
         return False
 
-    eligible = [doc for doc in docs if prompt_eligible(doc)]
+    eligible = [doc for doc in docs if suggestible(doc)]
     visible_tools = tool_names(tool for doc in eligible for tool in doc["tools"])
     corpus = eligible
     pending = []
@@ -4108,7 +4152,7 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
 
 def prompt_hint(doc, remaining, limit):
     """Keep the ID, a readable title and the condition together, including any ellipses."""
-    prefix = f"\n- {doc['id']} "
+    prefix = f"\n- {doc['id']} " + ("" if prompt_eligible(doc) else "(owner said, not verified) ")
     room = remaining - len(prefix) - len(" []")
     title = cut(hide(doc["title"]), limit)
     scope = cut(hide(doc["when"]), limit)
@@ -4225,7 +4269,8 @@ def prompt_documents():
     def collect(project):
         notes = load_wiki(("entries", "guidelines"), [])
         docs, _ = documents(notes, project, False, False, "", "")
-        return [d for d in docs if prompt_eligible(d)]
+        # A correction stays in the project that it names. Another eligible entry can also cover all projects.
+        return [d for d in docs if prompt_eligible(d) or (owner_correction(d) and project.casefold() in map(str.casefold, d["projects"]))]
 
     def scope():
         return current_project(load_wiki(("projects",), []), prompt=True)[0]
@@ -4416,16 +4461,23 @@ def prompt_search(args, event):
         if not any(map(EXAMPLES.match, vocabulary)) and not any(query.match(value) for value in cues.values()) and not any(
                 query.combination(value) for choices in extra.values() for value in choices):
             return None
-    matches, docs = matches_from_examples(prompt_documents(), vocabulary, prompt)
-    if not matches:
+
+    def search(docs):
+        matches, docs = matches_from_examples(docs, vocabulary, prompt)
+        if matches:
+            return matches
         operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
         if terms:
-            matches = prompt_matches(docs, terms, known, prompt, operations, cues)
-        else:
-            matches = matches_from_expressions(docs, cues, extra, operations, prompt)
-            if not matches:
-                return None
-    return prompt_lines(matches, args.chars)
+            return prompt_matches(docs, terms, known, prompt, operations, cues)
+        return matches_from_expressions(docs, cues, extra, operations, prompt)
+
+    docs = prompt_documents()
+    verified = [doc for doc in docs if prompt_eligible(doc)]
+    matches = search(verified)
+    if not matches and len(verified) < len(docs):
+        # Verified advice competes again, so a correction appears only when it is the best answer.
+        matches = [doc for doc in search(docs)[:1] if not prompt_eligible(doc)]
+    return prompt_lines(matches, args.chars) if matches or terms else None
 
 
 def prompt_lines(matches, chars):
@@ -5344,7 +5396,7 @@ def command_parser(requested=None):
     sub.add_argument("--revise", action="store_true", help="inspect current reviews for specific IDs before correcting them")
     sub = command("synonyms", synonyms, "review suggestions or add vocabulary for an entry during import")
     sub.add_argument("--languages", action="store_true", help="show vault languages plus any accepted in this call")
-    sub.add_argument("--entry", metavar="JRN-ID", help="Current, Verified entry that supplies the English search terms")
+    sub.add_argument("--entry", metavar="JRN-ID", help="Current entry, Verified or recently said by the owner, that supplies the English search terms")
     sub.add_argument("--add", nargs="+", default=[], metavar="TERM=ENGLISH",
                      help="add up to 16 keeper-reviewed equivalents of up to six words each for --entry")
     sub.add_argument("--set-operation", nargs="+", default=[], metavar="TERM",
@@ -5359,6 +5411,7 @@ def command_parser(requested=None):
     sub.add_argument("--type", choices=TYPES, default="Lesson")
     sub.add_argument("--date", default="")
     sub.add_argument("--model", default="", help="optional: the model you run on, as your client names it; leave it out when you do not know it")
+    sub.add_argument("--correction", action="store_true", help="the owner corrected the work and agreed to record this brief: add today's date as their word")
     sub = command("claim", claim, "claim due briefs and interrupted imports")
     mode = sub.add_mutually_exclusive_group()
     mode.add_argument("--force", action="store_true", help="claim even below the threshold")
