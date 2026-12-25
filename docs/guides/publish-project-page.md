@@ -12,7 +12,7 @@ stale_after: 2027-03-25
 
 # Publish the project page
 
-This is a draft. The [page](../../site/README.md) and its tests are in the repository. There is no Pages workflow and nothing is online. The workflow below has not run. Set the status to `stable` after the first verified deployment.
+This is a draft until the first deployment has passed the [checks below](#check-what-visitors-receive). The [page](../../site/README.md), its tests and the workflow are in the repository.
 
 ## Get four decisions first
 
@@ -21,9 +21,9 @@ The owner decides each one separately. For the project page, on 25 December 2026
 | Decision | State |
 | --- | --- |
 | The [story](../stories/understand-and-install-from-the-page.md): who opens the page and what that person can do there | Draft, waits for the owner |
-| The [design](../rules/design/keep-approved-designs.md), starting from the [visual references](../research/design/page-references.md) | [Approved](../../site/README.md#approval) |
+| The [design](../rules/design/keep-approved-designs.md), starting from the [visual references](../research/design/page-references.md) | [Approved](../../site/README.md#approval), with the later changes |
 | The [test package](../rules/development/test-web-pages.md#keep-the-tools-in-one-folder), which adds Node.js to one folder | Approved |
-| The publication | Not asked yet |
+| The publication | Approved. The critique had ended at 31 out of 40, and the owner chose to publish the page as it was |
 
 ## Lay out the files
 
@@ -49,58 +49,17 @@ Publish only `site/public`. Publishing from a branch accepts [the root or `docs/
 
 The pages are committed after [the script](../../site/README.md#change-it) writes them, so the workflow builds nothing. Write relative addresses, such as `style.css`, because the site lives under `/agent-journal/`. In `404.html` write the complete path, such as `/agent-journal/style.css`: GitHub returns [that file](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-custom-404-page-for-your-github-pages-site) for a missing address at any depth.
 
-## Add the workflow
+## The workflow
 
-Put this in `.github/workflows/pages.yml`. Pin the full commit of the newest release of each action that is [at least 14 days old](../../SECURITY.md#how-the-repository-is-protected), unless a newer one corrects a security problem. The settings of the repository refuse an unpinned action.
+[pages.yml](../../.github/workflows/pages.yml) publishes `site/public` after a merge into `main` that changes that folder or the workflow. A person with write access can also start it by hand from the **Actions** tab. It checks nothing: the [tests](../../.github/workflows/test.yml) of the pull request have already run on the same files.
 
-```yaml
-name: Pages
-
-on:
-  push:
-    branches: [main]
-    paths: [site/public/**, .github/workflows/pages.yml]
-  workflow_dispatch:
-
-permissions: {}
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
-jobs:
-  publish:
-    name: Publish the project page
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: site/public
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-```
-
-The deploy action needs [both write permissions and the environment](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages). In the same pull request:
-
-- Correct [SECURITY.md](../../SECURITY.md), which says that workflows have read-only permissions.
-- Follow the [GitHub file rule](../rules/github/keep-github-files-current.md) for the new workflow.
-- Ask the owner to require the `Page` job of [Tests](../../.github/workflows/test.yml) on `main`. A failed job that is not required does not stop a merge.
+- The deploy action needs [write permission for Pages, an identity token and the environment](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages). Give them to this job only.
+- Each action is pinned to the full commit of the newest release that is [at least 14 days old](../../SECURITY.md#how-the-repository-is-protected), unless a newer one corrects a security problem. The settings of the repository refuse an unpinned action.
+- `main` does not require the `Page` job of the tests. Read its result before a merge, because a failed job that is not required does not stop one.
 
 ## Turn it on
 
-These steps change the public repository. Ask the owner before each one.
+This is needed once for each repository. The steps change the public repository. Ask the owner before each one.
 
 1. In **Settings > Pages**, choose **GitHub Actions** as the source.
 2. In **Settings > Environments > github-pages**, allow deployments only from `main`. Create the environment if it is missing.

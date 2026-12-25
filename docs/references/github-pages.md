@@ -16,7 +16,7 @@ GitHub Pages publishes static files from a repository. On the Free plan the [rep
 
 | Question | Answer |
 | --- | --- |
-| Can this project have a page? | Yes. Its address would be `https://matteovincenti.github.io/agent-journal/`. |
+| Can this project have a page? | Yes. Its address is `https://matteovincenti.github.io/agent-journal/`. |
 | Can another product have one later? | Yes, from its own public repository. Each account has one user site, and [each repository can have one project site](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages). The pages read state no maximum number of project sites. |
 | Can one repository hold two sites? | No. One site can have several pages and folders. |
 | Can the code stay private? | Not on Free. A paid plan publishes from a private repository, but [the site itself is still public](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site). |

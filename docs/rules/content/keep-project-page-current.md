@@ -13,7 +13,7 @@ applies_to: [scripts/check_page.py, site/public/**, site/source/**, tests/test_p
 
 A visitor installs what the page says. Update the page in the pull request that changes the behaviour, so that both reach `main` together. The page describes the latest release. A feature that only exists on `main` waits for the release that contains it. A planned feature stays off the page.
 
-The page is in [site/](../../../site/README.md) and is not online yet. This rule already applies to it.
+The page is in [site/](../../../site/README.md). A merge into `main` that changes `site/public` [publishes it](../../guides/publish-project-page.md).
 
 ## Find the part to review
 
@@ -39,6 +39,7 @@ Put `data-fact` on the element that shows a fact, so that the check can compare 
 | --- | --- |
 | `version`, `release-date` | The newest stable release in `CHANGELOG.md` |
 | `install`, `prompt` | The blocks in `README.md` |
+| `python` | The command in `SETUP.md` that tests Python and SQLite FTS5 |
 | `briefs`, `hours`, `entries` | The defaults in `journal.py`. Write the number in `value` when the text says it in another way, as in `<data data-fact="hours" value="72">three days</data>`. |
 | `command` | The help of `journal.py`, for a command written without the name of the script |
 
