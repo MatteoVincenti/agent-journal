@@ -31,6 +31,6 @@ A way to make the setup guide overwrite a file of the user without asking is in 
 
 - `main` accepts contributions only through a pull request with passing checks. Nobody can delete the branch or rewrite its history.
 - Version tags cannot be moved or deleted, and published releases are immutable.
-- Workflows have read-only permissions and use only actions of GitHub, pinned to a full commit.
+- Workflows have read-only permissions and use only actions of GitHub, pinned to a full commit. One exception: the workflow that publishes the project page may also write to GitHub Pages. The settings accept a deployment only from `main`, and the workflow cannot change the code.
 - Dependency updates wait 14 days after their release; security fixes do not wait. The tool itself has no dependencies.
 - Secret scanning blocks a push that contains a known credential.

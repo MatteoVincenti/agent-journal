@@ -1,6 +1,6 @@
 # Project page
 
-The source, the published files and the browser tests of the page for `https://matteovincenti.github.io/agent-journal/`. The page is not online: publishing it is a [separate decision](../docs/guides/publish-project-page.md).
+The source, the published files and the browser tests of the page for `https://matteovincenti.github.io/agent-journal/`. A merge into `main` that changes `public/` [publishes it](../docs/guides/publish-project-page.md).
 
 | Path | What it holds |
 | --- | --- |
@@ -38,7 +38,7 @@ The owner then asked for an opening that scrolls like any other page, larger and
 - the page for a missing address, `404.html`, is new;
 - where the five columns become rows, the first is open from the start.
 
-Ten rounds of critique followed on the same day, with a score out of 40 for each. The scores stayed between 30 and 32, and the last was 31. The owner had set 40 as the condition for publishing.
+Ten rounds of critique followed on the same day, with a score out of 40 for each. The scores stayed between 30 and 32, and the last was 31. The owner had set 40 as the condition for publishing. After seeing captures of the whole page on a desktop and on a phone, with the list of what the critique still found, they decided to publish it as it was.
 
 Record a later approval here, with its date and what the owner saw.
 

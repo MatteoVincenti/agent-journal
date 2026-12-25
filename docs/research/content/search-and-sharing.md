@@ -12,7 +12,7 @@ stale_after: 2027-03-25
 
 # Help people find and share the project page
 
-The question was which words and tags let a developer find the page through a search engine or an answer engine, and recognise it in a shared link. The page is not published, so nothing here has been measured on it. Set the status to `stable` after the first check in Search Console.
+The question was which words and tags let a developer find the page through a search engine or an answer engine, and recognise it in a shared link. The page was not published at that time, so nothing here has been measured on it. Set the status to `stable` after the first check in Search Console.
 
 ## Words
 
