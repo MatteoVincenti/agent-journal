@@ -16,7 +16,7 @@ A closed journal that winks. The eyes are two terminal cursors, a block and an u
 
 The owner chose the front view over a view at 45 degrees, whose side was too thick. They also chose the square join of `t` and `j` over a curved one. They approved the drawing after seeing it on white, black and yellow, in a sample README in light and dark, and at 96, 48, 32 and 16 pixels.
 
-The first word was Geist ExtraBold. Beside the titles of the project page it looked too heavy, so the owner asked for a thinner one. They compared SemiBold and Medium in the header of the page and approved Medium. They then asked for the word to be better centred on the symbol, and saw the header before and after the change. The symbol is the one approved first.
+The first word was Geist ExtraBold. Beside the titles of the [project page](../../../site/README.md) it looked too heavy, so the owner asked for a thinner one. They compared SemiBold and Medium in the header of the page and approved Medium. They then asked for the word to be better centred on the symbol, and saw the header before and after the change. The symbol is the one approved first.
 
 ## Choose a file
 

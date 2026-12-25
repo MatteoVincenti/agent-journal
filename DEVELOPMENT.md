@@ -1,6 +1,6 @@
 # Developing Agent Journal
 
-Run the commands below from the repository root on macOS or Linux. You need Git, Bash and Python 3.9 or later with [SQLite FTS5](skills/journal/SETUP.md#requirements). The tests run without installing a skill, a coding client or Node.js.
+Run the commands below from the repository root on macOS or Linux. You need Git, Bash and Python 3.9 or later with [SQLite FTS5](skills/journal/SETUP.md#requirements). The Python tests run without installing a skill, a coding client or Node.js. Only the [browser tests](#test-the-project-page) of the project page need Node.js.
 
 ## Choose the right copy
 
@@ -24,6 +24,7 @@ Start with [AGENTS.md](AGENTS.md). Claude Code imports the same map. Read the [a
 | Review a patch | [review-change](.agents/skills/review-change/SKILL.md) and the [code reviewer](.claude/agents/code-reviewer.md) |
 | Check a user-facing explanation | [Copy reviewer](.claude/agents/copy-reviewer.md) and [editorial criteria](docs/rules/content/editorial-direction.md) |
 | Prepare or review a requested visual prototype | [build-page](.agents/skills/build-page/SKILL.md), [review-page](.agents/skills/review-page/SKILL.md) and the [page reviewer](.claude/agents/page-reviewer.md) |
+| Change, test or publish the project page | [Page folder](site/README.md), [browser test rule](docs/rules/development/test-web-pages.md) and [publishing guide](docs/guides/publish-project-page.md) |
 | Update optional tools | [Source inventory](vendor/README.md) and [maintenance rule](docs/rules/skills/keep-skills-updated.md) |
 
 Claude Code links to the same contributor skills Codex reads, except for the client-specific Impeccable playbook. Shared evaluation cases live in `.agents/skills/<name>/evals/evals.json`. Optional tools use the [design guide](docs/guides/design/choose-design-tools.md) and require no change to the Python product. Review the [limits of each check](docs/caveats/what-the-checks-prove.md).
@@ -93,6 +94,32 @@ python3 scripts/docs.py --check
 Review the change in `AGENTS.md` and commit it with the documents. CI runs `--check` once on Linux. To test the checker itself, run `python3 -m unittest discover -s tests -p test_docs.py`.
 
 The checker verifies that a story names existing tests. Run those tests to check the behaviour. For changes to retrieval, see [Test search](docs/guides/test-search.md).
+
+## Test the project page
+
+After a change to the [page](site/README.md), build it and compare it with the repository. Both commands use the Python standard library.
+
+```bash
+python3 site/source/make.py
+python3 -m scripts.check_page
+```
+
+The browser tests need Node.js 20 or later, Google Chrome and the WebKit build of Playwright. Install them once for each Playwright version. The second command downloads WebKit into the browser cache of your account.
+
+```bash
+npm ci --ignore-scripts --prefix site
+(cd site && npx --no -- playwright install webkit)
+```
+
+Run them with:
+
+```bash
+(cd site && npx --no -- playwright test)
+```
+
+The last line gives the number of tests passed. Add `--project desktop --project mobile` if WebKit is not installed, and say so in the pull request. CI runs those two projects. Remove `site/node_modules` and `site/.playwright-results` when you no longer need them. Git ignores both.
+
+The [story](docs/stories/understand-and-install-from-the-page.md) lists what each test covers and what a person still has to look at.
 
 ## Run the full suite
 

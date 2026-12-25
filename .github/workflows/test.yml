@@ -68,3 +68,20 @@ jobs:
           run_journal_suite python3.15 || status=1
           wait "$older" || status=1
           exit "$status"
+
+  # The page is tested with the Node.js and the Chrome of the runner. WebKit stays a check on the contributor's computer.
+  page:
+    name: Page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the project page in Chrome
+        working-directory: site
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no -- playwright test --project desktop --project mobile

@@ -51,10 +51,10 @@ requires: [rules/documentation/document-metadata.md]
 
 Put stories in [docs/stories](../../stories/) and link each from its task. The map leaves stories out to keep the initial reading short.
 
-Follow the [update story](../../stories/update-an-existing-journal.md). In the `Automated checks` table, give each expected result the exact name of a method on `JournalTest` in [the test suite](../../../tests/test_journal.py). Put observations requiring a client or owner under `Manual checks`. Explain what to observe and how to tell whether it passed.
+Follow the [update story](../../stories/update-an-existing-journal.md). In the `Automated checks` table, give each expected result the exact name of a method on `JournalTest` in [the test suite](../../../tests/test_journal.py), or the exact title of a [browser test](../development/test-web-pages.md#write-a-test). A skipped test does not count. Put observations requiring a client or owner under `Manual checks`. Explain what to observe and how to tell whether it passed.
 
 ## Regenerate and verify
 
 Run the [documentation commands](../../../DEVELOPMENT.md#check-the-documentation). The generator replaces only the table between the two markers in `AGENTS.md`. Review the diff before committing it.
 
-The check covers local Markdown links and images in the repository root, `docs/`, `skills/journal/`, `.agents/skills/`, `.claude/agents/`, the Claude-specific Impeccable entry, `design-kit/` and `vendor/README.md`. Heading checks apply between scanned pages. Use simple relative paths and Markdown headings. The checker skips code examples and makes no network requests. Review links inside third-party snapshots, external links and the meaning of each prerequisite yourself.
+The check covers local Markdown links and images in the repository root, `docs/`, `skills/journal/`, `.agents/skills/`, `.claude/agents/`, the Claude-specific Impeccable entry, `design-kit/`, `site/README.md` and `vendor/README.md`. Heading checks apply between scanned pages. Use simple relative paths and Markdown headings. The checker skips code examples and makes no network requests. Review links inside third-party snapshots, external links and the meaning of each prerequisite yourself.

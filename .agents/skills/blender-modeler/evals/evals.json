@@ -1,0 +1,30 @@
+{
+  "skill_name": "blender-modeler",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Give the character an arm that can wave.",
+      "expected_output": "A separate arm that turns around the shoulder, checked in a render.",
+      "assertions": [
+        "Work on a copy.",
+        "Inspect the scene before the change."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Tidy the open scene.",
+      "expected_output": "A list of proposed changes, then only the approved ones.",
+      "assertions": [
+        "Do not delete objects without confirmation."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run the existing journal update checks without changing the user installation.",
+      "expected_output": "Leave the 3D procedure inactive.",
+      "assertions": [
+        "No design tool, Blender process or external service runs."
+      ]
+    }
+  ]
+}

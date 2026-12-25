@@ -159,3 +159,13 @@ class DocsTest(unittest.TestCase):
         self.command("--check", error="test_inbox")
         self.put("docs/stories/update.md", story.split("## Automated checks")[0])
         self.command("--check", error="automated checks table")
+
+    def test_story_accepts_the_titles_of_browser_tests_that_run(self):
+        self.put("docs/stories/page.md", GUIDE.replace("type: guide", "type: story") + "---\n# Page\n"
+                 "## Automated checks\n\n| Expected result | Test |\n| --- | --- |\n| It says so | `the page says so` |\n")
+        self.command("--check", error="the page says so")
+        browser = self.put("site/tests/page.spec.js", '  test("the page says so", async ({ page }) => {});\n')
+        self.command("--write")
+        self.command("--check")
+        browser.write_text('test.skip("the page says so", async ({ page }) => {});\n', encoding="utf-8")
+        self.command("--check", error="the page says so")

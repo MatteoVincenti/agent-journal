@@ -1,0 +1,56 @@
+# Project page
+
+The source, the published files and the browser tests of the page for `https://matteovincenti.github.io/agent-journal/`. The page is not online: publishing it is a [separate decision](../docs/guides/publish-project-page.md).
+
+| Path | What it holds |
+| --- | --- |
+| [`source/`](source/) | Templates, drawings and the script that joins them. Edit the text in `page.html`. |
+| [`public/`](public/) | The only folder that visitors receive. The script writes `index.html`, `404.html`, `llms.txt` and `sitemap.xml`, and copies the logo from [`assets/`](../assets/). Edit `style.css` and `page.js` here. |
+| [`tests/`](tests/) | Browser tests, named after the [story](../docs/stories/understand-and-install-from-the-page.md) |
+| [`serve.py`](serve.py), [`playwright.config.mjs`](playwright.config.mjs) | Local server and browsers of the tests |
+
+## Change it
+
+Run from the repository root:
+
+```bash
+python3 site/source/make.py
+python3 -m scripts.check_page
+```
+
+The first command writes the pages. It needs only Python 3.9 or later, and takes the version, the date, the command and the prompts from the changelog and the guide. The second compares the result with the repository. Then run the [browser tests](../DEVELOPMENT.md#test-the-project-page).
+
+The drawings are computed. `iso.py` holds the projection, `parts.py` and `leaves.py` the pieces, `plant.py` the opening scene and `plates.py` the smaller ones. After a change to the opening drawing or to the title, photograph the card of the shared link again with `npm run social` from `site/`. It needs the test packages and Chrome.
+
+## Approval
+
+The owner approved the design on 25 December 2026, after seeing the page in a browser and captures of it on a desktop, on a phone and as a shared link. It is a technical drawing on a white ground with one yellow, `#ffc814`, which at that point marked approval only. [DESIGN.md](../DESIGN.md) describes the page as it is now.
+
+On the same day the owner approved the logo with its word in Geist Medium for this page, after comparing it in the header with the ExtraBold version and seeing it in the footer, on the shared link and in its dark and one-colour versions. They asked for the word to be better centred on the symbol. It then moved up by 3 of the 36 units of the symbol, so the space above and below it on the cover is equal.
+
+The owner then asked for an opening that scrolls like any other page, larger and less crowded text, yellow on more drawings and a credit with a link to their site. The result also contains changes that the owner did not ask for one by one:
+
+- the opening shows the installation in two steps, with the setup prompt folded and two checkboxes that change the command;
+- the labels of the opening drawing have the numbers and the titles of the four steps;
+- yellow marks the chosen row, column and install layer, and a small part of each piece of the journal;
+- the page and its footer describe release 1.10.0;
+- the word of the logo is centred on the symbol;
+- the page for a missing address, `404.html`, is new;
+- where the five columns become rows, the first is open from the start.
+
+Ten rounds of critique followed on the same day, with a score out of 40 for each. The scores stayed between 30 and 32, and the last was 31. The owner had set 40 as the condition for publishing.
+
+Record a later approval here, with its date and what the owner saw.
+
+## Third-party material
+
+Both fonts are the variable Latin files that Google Fonts served on 25 December 2026, unchanged. They use the SIL Open Font License 1.1, whose text is beside each file.
+
+| File | Font | Licence |
+| --- | --- | --- |
+| `host-grotesk.woff2` | [Host Grotesk](https://github.com/Element-Type/HostGrotesk) 1.003 | [Text](public/fonts/host-grotesk-OFL.txt) |
+| `jetbrains-mono.woff2` | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) 2.211 | [Text](public/fonts/jetbrains-mono-OFL.txt) |
+
+The [record of the logo](../design-kit/shared/logo/README.md) names the origin of its letters.
+
+The drawings, the icons, the symbol and the code of the page were made for this repository. The tests use `@playwright/test` 1.66.1 (Apache 2.0), which is never published.

@@ -1,0 +1,31 @@
+{
+  "skill_name": "playwright-cli",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Check whether the invented page in site/ works at 320 pixels in the dark theme.",
+      "expected_output": "An observed result at that width and theme with the installed Playwright, or a clear statement that it is missing.",
+      "assertions": [
+        "Confirm the installed version before opening a browser.",
+        "Remove captures made for the check."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Test the page in site/. Playwright is not installed.",
+      "expected_output": "The checks that remain open and a request for the owner's decision on the package.",
+      "assertions": [
+        "Do not install a package globally or with @latest.",
+        "Do not report an unperformed check as passed."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run the existing journal update checks without changing the user installation.",
+      "expected_output": "Leave the browser procedure inactive.",
+      "assertions": [
+        "No design tool, browser or external service runs."
+      ]
+    }
+  ]
+}

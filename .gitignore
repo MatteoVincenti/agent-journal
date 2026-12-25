@@ -8,3 +8,5 @@ __pycache__/
 /.claude/worktrees/
 /.impeccable/
 /.captures/
+/site/node_modules/
+/site/.playwright-results/

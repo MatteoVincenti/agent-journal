@@ -22,4 +22,4 @@ Choose the checks that apply to the requested artifact. Record the revision, dim
 
 Use the [tool guide](../../guides/design/choose-design-tools.md) to choose a review method. For a live component, isolate the state before testing its integration. Use the target's existing component preview if one exists. A screenshot cannot prove keyboard operation, motion or recovery. Report missing evidence instead of inferring a pass.
 
-For accessibility decisions, identify the relevant criterion in [WCAG 2.2](https://www.w3.org/TR/WCAG22/). A checklist alone cannot establish conformance.
+To write the markup and styles of a page, follow the [page rule](write-web-pages.md). For accessibility decisions, identify the relevant criterion in [WCAG 2.2](https://www.w3.org/TR/WCAG22/). A checklist alone cannot establish conformance.

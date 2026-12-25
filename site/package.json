@@ -1,0 +1,13 @@
+{
+  "name": "agent-journal-page",
+  "private": true,
+  "description": "Browser tests of the project page. Nothing here is published or installed with the skill.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "social": "node source/social.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

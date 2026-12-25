@@ -19,6 +19,6 @@ Search the current scripts, requirements and client tools for a maintained capab
 
 - Pin a Python development package in [requirements-dev.txt](../../../requirements-dev.txt). Use a virtual environment and run the [same checks as CI](../../../DEVELOPMENT.md#check-the-staged-files) before and after the change. Inspect new findings before applying automated fixes.
 - For a [contributor skill](../skills/keep-skills-updated.md), check the source, accompanying scripts and licences separately. A packaged example with its own dependency file is not a request to install it.
-- Test the JavaScript installer in an isolated home. Record the Node and CLI versions, selected skill, source revision and results on the second run. Keep these tools out of the vault. An optional tool requiring Node does not justify a repository-wide frontend toolchain.
+- Test the JavaScript installer in an isolated home. Record the Node and CLI versions, selected skill, source revision and results on the second run. Keep these tools out of the vault. An optional tool requiring Node does not justify a repository-wide frontend toolchain. An approved page keeps its test packages [in its own folder](test-web-pages.md#keep-the-tools-in-one-folder).
 
 Keep third-party actions pinned to a full commit and record the release in a comment beside it. Review changes to permissions and execution of pull request code. Keep [Dependabot](../../../.github/dependabot.yml) aligned with the package sources.

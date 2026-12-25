@@ -12,11 +12,11 @@ Open an issue before you write a large change or one that alters the shape of th
 
 1. Create a branch from `main` in your fork or, if you have write access, in this repository. Use a [separate worktree](docs/rules/git/keep-worktrees-inside.md) for concurrent work. Only the maintainer can write to `main`. Every contribution arrives through a pull request.
 2. For a new or changed user flow, describe the outcome and how to verify it. See [the update story](docs/stories/update-an-existing-journal.md) for an example. For a bug, start with a test that fails before the fix.
-3. Make the change. Add tests for changed behaviour and update the guides that describe it. [Set up Ruff](DEVELOPMENT.md#lint-python), [check the staged files](DEVELOPMENT.md#check-the-staged-files) and run the [full suite](DEVELOPMENT.md#run-the-full-suite) with the oldest and newest supported Python versions you have. [AGENTS.md](AGENTS.md) maps tasks to the relevant files.
+3. Make the change. Add tests for changed behaviour and update the guides that describe it. [Set up Ruff](DEVELOPMENT.md#lint-python), [check the staged files](DEVELOPMENT.md#check-the-staged-files) and run the [full suite](DEVELOPMENT.md#run-the-full-suite) with the oldest and newest supported Python versions you have. If the change touches the [project page](site/README.md) or what it says, [build and test the page](DEVELOPMENT.md#test-the-project-page). [AGENTS.md](AGENTS.md) maps tasks to the relevant files.
 4. Add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) if a user will notice the change.
 5. Open the pull request against `main`. In the [template](.github/PULL_REQUEST_TEMPLATE.md), report what you ran, the results and any checks you could not run. For changes to automation, review the [GitHub configuration](docs/rules/github/keep-github-files-current.md) as a whole.
 
-The [checks](.github/workflows/test.yml) run on Linux and macOS with Python 3.9 and 3.15. A workflow of an outside contributor starts after the maintainer approves it. Pull requests are merged with a rebase, so every commit stays in the history. Keep each one complete and its message clear.
+The [checks](.github/workflows/test.yml) run on Linux and macOS with Python 3.9 and 3.15. A separate job opens the project page in Chrome. A workflow of an outside contributor starts after the maintainer approves it. Pull requests are merged with a rebase, so every commit stays in the history. Keep each one complete and its message clear.
 
 ## Commits
 
@@ -53,7 +53,7 @@ Releases follow [Semantic Versioning](https://semver.org/) and have a tag such a
 
 To publish a version, the maintainer:
 
-1. opens a pull request that sets `VERSION` in `skills/journal/journal.py`, moves the "Unreleased" lines of `CHANGELOG.md` under the new version, and updates the version in `README.md` and `SETUP.md`. A test fails if the four differ;
+1. opens a pull request that sets `VERSION` in `skills/journal/journal.py`, moves the "Unreleased" lines of `CHANGELOG.md` under the new version, and updates the version in `README.md` and `SETUP.md`. A test fails if the four differ. The same pull request [updates the project page](docs/rules/content/keep-project-page-current.md), and another test fails if it does not;
 2. merges it after the checks pass, then creates the release `vX.Y.Z` on that commit of `main`.
 
 A published release is immutable: its tag cannot be moved. A mistake is corrected with a new patch version.

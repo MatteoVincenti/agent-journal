@@ -13,5 +13,6 @@
 - [ ] `python3 -m unittest discover -s tests` passes
 - [ ] A change of behaviour has a test, and a line under "Unreleased" in `CHANGELOG.md`
 - [ ] The guide, the skill and the help text still describe what the tool does
+- [ ] If the project page or something it says changed, the page is built again and its [browser tests](https://github.com/MatteoVincenti/agent-journal/blob/main/DEVELOPMENT.md#test-the-project-page) pass
 - [ ] No private notes, credentials or personal paths in the code, the tests or this text
 - [ ] If existing notes must change, the description says so and explains the migration

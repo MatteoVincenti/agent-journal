@@ -1,3 +1,6 @@
 # Keep third-party snapshots byte-identical across checkouts.
 vendor/skills/** -text -whitespace linguist-vendored
 vendor/licenses/** -text -whitespace linguist-vendored
+
+# Keep the licence texts of the fonts as their authors wrote them.
+site/public/fonts/*-OFL.txt -text -whitespace
