@@ -99,12 +99,15 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Import one brief without waiting for the others | ask the agent, which runs `journal.py claim --receipt ID` and starts the keeper |
 | Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
+| Know when an answer comes from the journal | read the last line of the reply, which starts with “Journal:” |
 | See which notes help | `journal.py stats --notes` |
 | Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) |
 | Trace a version change or expired source to shared rules | [`journal.py review --impact`](#which-rules-need-review) |
 | Set import and consolidation thresholds for all clients using a vault | [`journal.py thresholds`](#configure-thresholds) |
 
 Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
+
+When a note or rule shapes an answer, the instructions tell the agent to say so in a last line, for example “Journal: TST-12, I ran the migration on a copy first, because this change also rewrites existing rows.” The line names the ID, what the agent took from it and why it fits. The agent writes this line itself and the tool cannot check it, so a missing line does not prove that no note was used.
 
 `stats --notes` shows how often the prompt hook suggested each note, how often an agent opened it, and whether the briefs report that it held or failed. A note that is often suggested and never opened may need narrower conditions. The counts cover the whole vault. The report names only shared notes and those of the current project unless you add `--all-projects`.
 
