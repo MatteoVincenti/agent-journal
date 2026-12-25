@@ -9,7 +9,7 @@ related: [guides/test-search.md]
 
 # Suggest a correction before it is verified
 
-The owner has approved step 1 of this proposal, which is implemented. The other steps still need approval. The [story](../stories/correct-an-agent-once.md) describes what the owner would see.
+The owner has approved steps 1 and 2 of this proposal, which are implemented. The other steps still need approval. The [story](../stories/correct-an-agent-once.md) describes what the owner would see.
 
 ## What delays a correction today
 
@@ -46,9 +46,7 @@ The two-second limit, the 480 characters, the silence on a miss and the approval
 Each step works on its own and can be released alone. The names of the tests are proposals.
 
 1. **Report which notes help (done).** `stats --notes` lists how often each note was suggested, opened, held or failed. The [schema](../../skills/journal/SCHEMA.md#operations) describes the log and the setting that turns it off. This step came first because it gives a baseline.
-2. **Import one brief.** Add `claim --receipt`. It already helps when the keeper can verify the claim. Cover an unknown ID, a brief that is already claimed, a second call and an interruption.
-   - `test_claim_by_receipt_moves_one_brief_and_leaves_the_inbox_order`
-   - `test_claim_by_receipt_refuses_unknown_and_already_claimed_briefs`
+2. **Import one brief (done).** `claim --receipt ID` gives one brief its own batch. The keeper imports it without the 20 older items of a regular import. This already helps when the keeper can verify the claim.
 3. **Use the owner's word.** Add `add --correction`, the `owner_said` field and the second search. Skip that search when no entry has the mark, because most questions match nothing. Let `vocabulary` and `synonyms --entry` accept marked entries too. Today they take only what the hook may already suggest, so the keeper could not write examples for a correction.
    - `test_correction_line_comes_from_the_tool_only`
    - `test_owner_correction_appears_in_its_project_with_a_mark_until_day_30`
@@ -56,7 +54,7 @@ Each step works on its own and can be released alone. The names of the tests are
    - `test_an_approved_rule_outranks_a_correction_that_contradicts_it`
    - `test_the_keeper_can_write_examples_for_a_marked_entry`
    - `test_a_replaced_correction_is_no_longer_suggested`
-4. **Change the procedures.** The skill proposes a correction as soon as the work is fixed, once per correction. The keeper handles one brief without taking the 20 older items of a regular import. When it reports a contradiction with an Approved rule, the agent tells the owner in the same session and launches the curator, which prepares the change as a Draft. Update the README, the schema, the setup guide and the changelog.
+4. **Change the procedures.** The skill proposes a correction as soon as the work is fixed, once per correction. When the keeper reports a contradiction with an Approved rule, the agent tells the owner in the same session and launches the curator, which prepares the change as a Draft. Update the README, the schema, the setup guide and the changelog.
 5. **Try it for 30 days** with the manual checks of the story and a new blind set, following [Measure examples](../guides/test-search.md#measure-examples). The sets used for 1.6.1 are already open.
 
 Before step 3, count how many corrections the keeper left below Verified. If there are few, stop after step 2.

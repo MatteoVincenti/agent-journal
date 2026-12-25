@@ -88,6 +88,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Record what a session taught | "Close a session" in the skill: at most three briefs, recorded after your yes; the stop hook asks for it once per long session |
 | Tell the journal a rule worked or failed | an `Applied: TST-12 held` line in the next brief |
 | Record one finding now | `journal.py add` |
+| Import one brief without waiting for the others | ask the agent, which runs `journal.py claim --receipt ID` and starts the keeper |
 | Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
 | See which notes help | `journal.py stats --notes` |

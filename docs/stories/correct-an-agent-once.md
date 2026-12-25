@@ -9,7 +9,7 @@ related: [decisions/suggest-owner-corrections.md, stories/approve-a-rule.md]
 
 # Correct an agent once
 
-This story is a proposal. Of the steps below, only the report in step 8 exists. The [draft decision](../decisions/suggest-owner-corrections.md) explains the design and the order of work.
+This story is a proposal. Of the steps below, the journal can already import one brief alone and show the report in step 8. The rest does not exist yet. The [draft decision](../decisions/suggest-owner-corrections.md) explains the design and the order of work.
 
 As a developer who corrects an agent, I want later sessions on the same project to receive the correction within minutes, so that I do not repeat it tomorrow. I need to see when advice rests only on my word, and I need a way to withdraw it.
 
@@ -45,7 +45,7 @@ flowchart TD
 
 ## Automated checks
 
-The last three rows cover the report in step 8. The others protect behaviour that the change must keep and prove nothing about the new flow. The [draft decision](../decisions/suggest-owner-corrections.md#build-order) lists the tests to add. Move each one here when it exists.
+The last six rows cover the import of one brief and the report in step 8. The others protect behaviour that the change must keep and prove nothing about the new flow. The [draft decision](../decisions/suggest-owner-corrections.md#build-order) lists the tests to add. Move each one here when it exists.
 
 | Expected result | Test |
 | --- | --- |
@@ -55,6 +55,9 @@ The last three rows cover the report in step 8. The others protect behaviour tha
 | Examples find a new wording in both clients and leave nearby tasks alone. | `test_examples_find_a_new_wording_in_both_hooks_and_leave_nearby_tasks_alone` |
 | The usage log holds no question, project name or path. | `test_usage_counts_pending_hits_and_explicit_retries_without_query_text` |
 | Deleting a project removes its archived briefs and leaves the others. | `test_purge_removes_only_its_own_archived_briefs` |
+| One brief gets its own batch and the others keep their order. | `test_claim_by_receipt_moves_one_brief_and_leaves_the_inbox_order` |
+| An unknown, claimed or imported brief is refused, also when sessions compete for it. | `test_claim_by_receipt_refuses_unknown_and_already_claimed_briefs` |
+| An interrupted claim leaves the brief available. | `test_an_interrupted_claim_by_receipt_never_loses_a_brief` |
 | The report counts suggestions, reads and results, and names no note of another project. | `test_note_use_lists_suggested_opened_and_applied_without_question_or_project` |
 | After the owner turns the log off, no client records note IDs. | `test_note_use_stays_off_in_every_client_after_the_owner_disables_it` |
 | Deleting a project removes the recorded use of its notes. | `test_purge_removes_the_use_of_deleted_notes` |

@@ -1612,13 +1612,69 @@ def add(args):
     print(f"Brief ID: {receipt}")
 
 
-def claim(args):
+def free_batches():
+    """Yield names that no open, decided or archived batch uses."""
     import random
 
     now = dt.datetime.now(dt.timezone.utc)
-    free = (path for path in iter(lambda: INBOX / f"importing-{now:%Y%m%dT%H%MZ}-{random.randrange(10**6):06d}.md", None)
-            if not path.exists() and not decision_file(path).exists() and not archive_file(path).exists())
-    claimed = []
+    while True:
+        path = INBOX / f"importing-{now:%Y%m%dT%H%MZ}-{random.randrange(10**6):06d}.md"
+        if not path.exists() and not decision_file(path).exists() and not archive_file(path).exists():
+            yield path
+
+
+def claim_one(receipt, opened):
+    """Move one brief into its own batch. A crash can leave it in both places, never in neither."""
+    def selected(_, body):
+        return receipt_id(body) == receipt
+
+    def holds(path):
+        return any(selected(*brief) for brief in split_briefs(load(path))[1])
+
+    inbox = INBOX / "inbox.md"
+    waiting = [brief for brief in split_briefs(load(inbox))[1] if selected(*brief)] if inbox.exists() else []
+    text = "".join(header[0] + body for header, body in waiting)
+    batch = next((path for path in opened if holds(path)), None)
+    # The same text in both places is a claim that stopped halfway. A brief added since then changes the blank lines after it.
+    if batch and not (text and load(batch).strip() == text.strip()):
+        die(f"Already claimed: {batch.name}. Another import may be working on it. "
+            f"Plain claim takes over an import older than {STALE_IMPORT_HOURS} h.")
+    if not waiting:
+        done = next((path for path in sorted(ARCHIVE.glob("*.md")) if holds(path)), None)
+        die(f"Already imported: raw/briefs/{done.name}." if done else "No waiting brief has this ID.")
+    if not batch:
+        batch = next(free_batches())
+        write(batch, text)
+    old = drop_briefs(inbox, selected)
+    if old:
+        old[1].close()
+    return batch
+
+
+def claim_due(opened, limits, force):
+    """Take over the imports that stopped, then the whole inbox when an import is due."""
+    now, free, claimed = dt.datetime.now(dt.timezone.utc), free_batches(), []
+    for path in opened:
+        with contextlib.suppress(ValueError, FileNotFoundError):
+            started = dt.datetime.strptime(path.name.split("-")[1], "%Y%m%dT%H%MZ").replace(tzinfo=dt.timezone.utc)
+            if now - started > dt.timedelta(hours=STALE_IMPORT_HOURS):
+                target = next(free)
+                os.rename(inside(path), target)
+                claimed.append(target)
+    count, oldest, due = inbox_state(limits)
+    if due or (force and count):
+        target = next(free)
+        with contextlib.suppress(FileNotFoundError):
+            os.rename(inside(INBOX / "inbox.md"), target)
+            claimed.append(target)
+            # The index links to the inbox, so leave an empty one. A shell may have created it already: append, never replace.
+            head = split_briefs(load(target))[0].strip() or "# Inbox"
+            if not (INBOX / "inbox.md").exists():
+                append(INBOX / "inbox.md", head + "\n")
+    return claimed, count, oldest
+
+
+def claim(args):
     with locked():
         limits = active_thresholds(saved_thresholds())
         restore_briefs()
@@ -1626,23 +1682,10 @@ def claim(args):
         for path in opened:
             if decision_file(path).exists():
                 die(f"Interrupted archive. Check decisions {path.name}, then run archive {path.name} --resume.")
-        for path in opened:
-            with contextlib.suppress(ValueError, FileNotFoundError):
-                started = dt.datetime.strptime(path.name.split("-")[1], "%Y%m%dT%H%MZ").replace(tzinfo=dt.timezone.utc)
-                if now - started > dt.timedelta(hours=STALE_IMPORT_HOURS):
-                    target = next(free)
-                    os.rename(inside(path), target)
-                    claimed.append(target)
-        count, oldest, due = inbox_state(limits)
-        if due or (args.force and count):
-            target = next(free)
-            with contextlib.suppress(FileNotFoundError):
-                os.rename(inside(INBOX / "inbox.md"), target)
-                claimed.append(target)
-                # The index links to the inbox, so leave an empty one. A shell may have created it already: append, never replace.
-                head = split_briefs(load(target))[0].strip() or "# Inbox"
-                if not (INBOX / "inbox.md").exists():
-                    append(INBOX / "inbox.md", head + "\n")
+        if args.receipt:
+            print(f"claimed {claim_one(args.receipt, opened)}")
+            return
+        claimed, count, oldest = claim_due(opened, limits, args.force)
     print("\n".join(f"claimed {path}" for path in claimed) or
           f"Nothing to claim: {count} briefs, oldest {oldest:.0f} h. An import is due at "
           f"{limits['briefs']} briefs or {limits['hours']} h; --force claims them now.")
@@ -2550,7 +2593,7 @@ def purge_plan(project, keep, drop):
                 ids=ids, code=digest.hexdigest()[:12])
 
 
-def drop_briefs(path, project):
+def drop_briefs(path, unwanted):
     """Filter a live inbox without losing a brief that another session appends meanwhile. Returns the old file, still open."""
     private = INBOX / f"purging-{os.getpid()}-{path.name}"
     try:
@@ -2559,7 +2602,7 @@ def drop_briefs(path, project):
         return None  # Another session moved it: the final check reports what its new place still names.
     handle = open(private, encoding="utf-8", errors="surrogateescape")
     head, briefs = split_briefs(handle.read())
-    kept = "".join(m[0] + body for m, body in briefs if not belongs(m, project))
+    kept = "".join(m[0] + body for m, body in briefs if not unwanted(m, body))
     write(private, head + kept)
     if kept or not path.exists():
         append(path, ("" if path.exists() else head) + kept)
@@ -2630,7 +2673,7 @@ def purge(args):
             with contextlib.suppress(FileNotFoundError):
                 briefs = split_briefs(load(path))[1]
             if any(belongs(m, args.project) for m, _ in briefs):
-                open_files.append(drop_briefs(path, args.project))
+                open_files.append(drop_briefs(path, lambda header, _: belongs(header, args.project)))
         for path, text in plan["changes"].items():
             if text is not None and path.parent != INBOX:
                 write(path, text)
@@ -5225,7 +5268,9 @@ def command_parser(requested=None):
     sub.add_argument("--date", default="")
     sub.add_argument("--model", default="", help="optional: the model you run on, as your client names it; leave it out when you do not know it")
     sub = command("claim", claim, "claim due briefs and interrupted imports")
-    sub.add_argument("--force", action="store_true", help="claim even below the threshold")
+    mode = sub.add_mutually_exclusive_group()
+    mode.add_argument("--force", action="store_true", help="claim even below the threshold")
+    mode.add_argument("--receipt", metavar="ID", type=nonempty_receipt, help="claim one waiting brief by its Brief ID and leave the others")
     sub = command("archive", archive, "move a claimed file to raw/briefs when its import is complete")
     sub.add_argument("file")
     mode = sub.add_mutually_exclusive_group()
