@@ -1943,6 +1943,26 @@ class JournalTest(unittest.TestCase):
             if file.is_file():
                 self.assertNotIn(b"since this morning", file.read_bytes())
 
+    def test_saving_examples_names_the_words_that_work_against_the_advice(self):
+        """The subject of the advice can sit only in the nearby requests. The classifier then reads it as a reason to stay silent."""
+        self.label_entry()
+        balanced = self.save_examples()
+        self.assertEqual("Checked 2 vocabulary reviews.", balanced.stdout.strip())
+        plain = {"asks": [text.replace("labels", "stickers") for text in LABELS["en"]["asks"]],
+                 "others": ["how do I add a logo to the labels", "change the font size on the labels", "print two copies of the labels",
+                            "export the labels as a pdf", "which paper fits my labels", "the labels print in the wrong order"]}
+        review, = json.loads(self.run_tool("vocabulary", "JRN-4", "--revise").stdout)["items"]
+        returned = json.loads(review["previous"]["en"])
+        record = dict(id="JRN-4", revision=review["revision"], terms={"en": {**returned, **plain, "tools": ["rook"]}},
+                      previous={"en": review["previous"]["en"]})
+        saved = self.run_tool("vocabulary", "--save", text=json.dumps([record]))
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        self.assertRegex(saved.stdout, r"JRN-4 en: these words count against the advice: .*\blabels \(0 asks, 6 others\)")
+        self.assertNotIn("JRN-4 it:", saved.stdout)
+        kept, = json.loads(self.run_tool("vocabulary", "JRN-4", "--revise").stdout)["items"]
+        self.assertEqual(returned["tools"], json.loads(kept["previous"]["en"])["tools"])
+        self.assertEqual("", self.ask("Finch gives me labels with no text"))
+
     def test_examples_choose_between_competing_advice_for_the_same_tool(self):
         self.label_entry()
         self.label_entry(title="Sort the Finch queue before printing", keywords="Finch, queue, order", summary="Sort it.")
@@ -2780,7 +2800,7 @@ class JournalTest(unittest.TestCase):
                        "2+2?", "quokka", "quokka quokka", "E42 token=abcdef1234567890", "E42" * 3000, None, ["E42"]):
             result = self.hook("prompt", text=json.dumps({"prompt": prompt}))
             self.assertEqual((0, "", ""), (result.returncode, result.stdout, result.stderr), str(prompt)[:40])
-        for raw in ("{", "[]", "{}", '{"prompt":"E42","cwd":"/missing-folder"}'):
+        for raw in ("{", "[]", "{}"):
             self.assertEqual("", self.hook("prompt", text=raw).stdout)
         prompt = json.dumps({"prompt": "wombat filter"})
         self.assertEqual("", self.hook("prompt", text=prompt, JOURNAL_HOOK="off").stdout)
@@ -3781,6 +3801,77 @@ class JournalTest(unittest.TestCase):
         self.assertEqual({first, last, chosen}, set(re.findall(r"^Brief ID: (\w+)$", self.inbox.read_text(encoding="utf-8"), re.M)))
         self.assertEqual(0, self.run_tool("claim", "--receipt", chosen).returncode)
         self.assertNotEqual(0, self.run_tool("claim", "--receipt", first, "--force").returncode)
+
+    def test_a_removed_session_folder_leaves_the_shared_advice(self):
+        """A worktree can be deleted while its session is open. The process folder may belong to another project."""
+        shared, private = "How do I match a whole word with the wombat filter boundary?", "How do I pin the quokka linter against E42?"
+        project = self.home / "my-app"
+        project.mkdir(exist_ok=True)
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "TMPDIR": str(self.home), "PYTHONDONTWRITEBYTECODE": "1"}
+        def submit(question, folder):
+            event = {"prompt": question, "session_id": f"{question}{folder}", "cwd": str(folder)}
+            return subprocess.run([sys.executable, str(TOOL), "hook", "prompt"], input=json.dumps(event), cwd=project, env=env,
+                                  capture_output=True, text=True).stdout
+        self.assertIn("JRN-1", submit(private, project))
+        gone = self.home / "removed-worktree"
+        self.assertIn("TST-1", submit(shared, gone))
+        self.assertEqual("", submit(private, gone))
+        gone.mkdir()
+        here = "import os, sys; os.rmdir(os.getcwd()); os.execv(sys.executable, [sys.executable, *sys.argv[1:]])"
+        found = subprocess.run([sys.executable, "-c", here, str(TOOL), "find", "wombat"], cwd=gone, env=env, capture_output=True, text=True)
+        self.assertEqual(0, found.returncode, found.stderr)
+        self.assertIn("TST-1", found.stdout)
+
+    def test_a_failing_prompt_hook_is_silent_but_counted(self):
+        broken = 'import sys; sys.path.append(sys.argv.pop(1)); import journal; journal.prompt_search = lambda *_: 1 / 0; journal.main()'
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "PYTHONDONTWRITEBYTECODE": "1"}
+        result = subprocess.run([sys.executable, "-c", broken, str(TOOL.parent), "hook", "prompt"], cwd=self.home, env=env,
+                                input=json.dumps({"prompt": "wombat filter boundary"}), capture_output=True, text=True)
+        self.assertEqual((0, "", ""), (result.returncode, result.stdout, result.stderr))
+        self.assertIn("prompt_error: 1 calls", self.run_tool("stats").stdout)
+        self.assertIn("failed: 1.", self.run_tool("stats", "--notes").stdout)
+        self.assertNotIn("wombat", (self.vault / "tools/usage.tsv").read_text(encoding="utf-8"))
+
+    def test_one_unreadable_note_never_silences_the_others(self):
+        """A sync client can leave a link without its file, a folder in place of a note or its own hidden files."""
+        entries = self.vault / "wiki/entries"
+        (entries / ".#Draft lesson.md").write_text("an editor's lock", encoding="utf-8")
+        (entries / "._JRN-1.md").write_bytes(b"\x00\x05\x16\x07\xff")
+        self.assertEqual(0, self.run_tool("check").returncode, "hidden files are not notes")
+        question = "How do I match a whole word with the wombat filter boundary?"
+        for name, damage in (("JRN-90 Gone.md", lambda path: path.symlink_to("missing.md")), ("JRN-91 Folder.md", Path.mkdir)):
+            path = entries / name
+            damage(path)
+            for client in ("codex", "claude"):
+                self.assertIn("TST-1", self.configured_hook(client, "UserPromptSubmit", {"prompt": question, "session_id": name}))
+            for command in (("find", "wombat"), ("read", "TST-1"), ("context",)):
+                result = self.run_tool(*command)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn(f"Skipped 1 unreadable note: wiki/entries/{name}", result.stderr)
+            checked = self.run_tool("check")
+            self.assertEqual(1, checked.returncode)
+            self.assertIn(f"unreadable: 1 (wiki/entries/{name}", checked.stdout)
+            before = self.tree()
+            self.assertNotEqual(0, self.create(title="A new lesson").returncode, "a new note could take the ID of the unreadable one")
+            self.assertEqual(before, self.tree())
+            path.unlink() if path.is_symlink() else path.rmdir()
+
+    def test_a_stopped_import_is_announced_until_a_claim_takes_it_over(self):
+        """The inbox alone cannot show it: the briefs left it when the import began."""
+        chosen, _ = self.waiting("axolotl", "pangolin")
+        batch = Path(self.run_tool("claim", "--receipt", chosen).stdout.split("claimed ", 1)[1].strip())
+        def notices():
+            found = json.loads(self.run_tool("find", "quokka", "--json").stdout)["inbox"]["claim_due"]
+            return found, *("Import due" in self.run_tool(*command).stdout for command in (("find", "quokka"), ("context",))), \
+                "Import due" in self.run_tool("add", "--author", "Codex", "--project", "my-app", text=BODY).stdout
+        self.assertEqual((False, False, False, False), notices(), "an import that began now")
+        old = f"{dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2):%Y%m%dT%H%MZ}"
+        stopped = batch.rename(batch.with_name(re.sub(r"\d{8}T\d{4}Z", old, batch.name)))
+        self.assertEqual((True, True, True, True), notices())
+        self.assertIn("stopped imports: 1", self.run_tool("stats").stdout)
+        self.assertEqual(1, self.run_tool("claim").stdout.count("claimed "))
+        self.assertFalse(stopped.exists())
+        self.assertEqual((False, False, False, False), notices())
 
     def test_claim_by_receipt_refuses_unknown_and_already_claimed_briefs(self):
         chosen, other = self.waiting("axolotl", "narwhal")

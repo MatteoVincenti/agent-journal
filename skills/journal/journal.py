@@ -59,7 +59,7 @@ EVERYDAY = re.compile(r"^Everyday ([a-z]{2,3}): (\[.+\])$")
 EVERYDAY_MESSAGES = 48  # A fixed number keeps the scores of different vaults on the same scale.
 EXAMPLE_LIMITS = {"asks": (8, 16), "others": (6, 16), "effect": (4, 32), "names": (0, 8)}
 EXAMPLE_BUCKETS = 1 << 15
-SCOPED_SCORE = 0.4  # The question names a tool of the advice.
+SCOPED_SCORE = 0.3  # The question names a tool of the advice.
 OPEN_SCORE = 0.5  # Advice without a tool competes with every subject.
 TRAINING_SECONDS = 0.8  # Only for examples edited by hand. Saving them prepares their models.
 MAX_BATCH = 20
@@ -222,10 +222,31 @@ class Note:
         self.bad_approvals = False
 
 
-def load_wiki(folders=("entries", "guidelines", "domains", "topics", "projects")):
-    return {path.stem: Note(path, load(path))
-            for folder in folders
-            for path in sorted((WIKI / folder).glob("*.md"))}
+def load_wiki(folders=("entries", "guidelines", "domains", "topics", "projects"), skipped=None):
+    """Load the notes. With a list in `skipped`, go on without the unreadable ones and name them there.
+
+    Commands that write leave it out. They must not reuse the ID of a note they cannot see.
+    """
+    notes = {}
+    for folder in folders:
+        for path in sorted((WIKI / folder).glob("[!.]*.md")):  # Editors and sync clients keep hidden files beside the notes.
+            try:
+                notes[path.stem] = Note(path, load(path))
+            except OSError as error:
+                if skipped is None:
+                    raise
+                skipped.append(f"{path.relative_to(VAULT).as_posix()}: {error.strerror}")
+    return notes
+
+
+def load_readable_wiki():
+    """Load the notes for a command that only shows them. Say on standard error which ones are missing."""
+    skipped = []
+    notes = load_wiki(skipped=skipped)
+    if skipped:
+        print(hide(f"Skipped {len(skipped)} unreadable note{'s' if len(skipped) > 1 else ''}: {'; '.join(skipped[:3])}. "
+                   "Tell the owner and run check."), file=sys.stderr)
+    return notes
 
 
 def short(name):
@@ -382,6 +403,10 @@ def current_project(notes, given="", *, prompt=False):
 
     if given:
         return next((title(page) for page in pages if given.casefold() in known(page)), given), True
+    try:
+        here = Path.cwd()
+    except FileNotFoundError:
+        return ALL, False  # The folder was deleted while the session was open.
 
     def git(*command):
         return subprocess.run(("git", *command), capture_output=True, text=True,
@@ -400,7 +425,7 @@ def current_project(notes, given="", *, prompt=False):
         if prompt:
             return ALL, False  # Never guess a private project after a timeout.
         match, top = None, ""
-    folders = [Path(top).name] if top else [folder.name for folder in (Path.cwd(), *Path.cwd().parents)]
+    folders = [Path(top).name] if top else [folder.name for folder in (here, *here.parents)]
     if match:
         repo = remote_name.split("/")[-1]
         # A recorded remote takes precedence over a same-named folder in a different organization.
@@ -1048,7 +1073,8 @@ def example_texts(values, low, high, private, label):
 
 def example_value(record, doc, code, private, visible_tools):
     """Keep the recorded tools beside their other names: the model ignores both, the tool check needs both."""
-    if set(record) - {"names"} != EXAMPLE_LIMITS.keys() - {"names"}:
+    # A review returned by --revise includes the tools. They are always taken from the note again.
+    if set(record) - {"names", "tools"} != EXAMPLE_LIMITS.keys() - {"names"}:
         die("Examples need asks, others and effect. Other names of the tool are optional.")
     value = {key: example_texts(record.get(key, []), *limits, private, f"{key} of {doc['id']} in {code}")
              for key, limits in EXAMPLE_LIMITS.items()}
@@ -1182,6 +1208,18 @@ def merge_vocabulary(lines, records, docs, languages, private, pending, visible_
     return keep
 
 
+def print_outweighed_words(lines, records):
+    """Tell the keeper which words of the saved examples work against the advice, while it can still rewrite them."""
+    examples, everyday = example_lines(lines)
+    saved = {(record["id"], record["revision"]): record["terms"] for record in records if "id" in record}
+    for (item, revision, code), value in examples.items():
+        if code in saved.get((item, revision), ()) and code in everyday:
+            found = outweighed_words(value, everyday[code])[:6]
+            if found:
+                print(f"{item} {code}: these words count against the advice: "
+                      + ", ".join(f"{word} ({asks} asks, {others} others)" for word, asks, others in found) + ".")
+
+
 def vocabulary(args):
     """Bounded, resumable keeper work. Never use usage logs, prompts or waiting briefs as input."""
     records = None
@@ -1214,6 +1252,7 @@ def vocabulary(args):
             with contextlib.suppress(OSError):
                 prepare_models(updated)
             print(f"Checked {len(records)} vocabulary reviews.")
+            print_outweighed_words(updated, records)
             return
         if set(args.ids) - docs.keys():
             die("Choose only visible, eligible entry or rule IDs.")
@@ -1425,6 +1464,24 @@ def inbox_state(limits):
     return count, oldest, count >= limits["briefs"] or oldest >= limits["hours"]
 
 
+def stopped_imports():
+    """List the batches claimed too long ago to be still in progress. Their briefs have already left the inbox."""
+    limit, found = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=STALE_IMPORT_HOURS), []
+    for path in sorted(INBOX.glob("importing-*.md")):
+        with contextlib.suppress(ValueError):
+            if dt.datetime.strptime(path.name.split("-")[1], "%Y%m%dT%H%MZ").replace(tzinfo=dt.timezone.utc) < limit:
+                found.append(path)
+    return found
+
+
+def import_notice(limits):
+    """Return what waits and whether someone should run claim, with the words that say why."""
+    count, oldest, due = inbox_state(limits)
+    stopped = len(stopped_imports())
+    waiting = f"{count} briefs, oldest {oldest:.0f} h" + (f", stopped imports: {stopped}" if stopped else "")
+    return count, oldest, due or stopped > 0, waiting
+
+
 def belongs(match, project):
     return (match[3] or "").casefold() == project.casefold()
 
@@ -1435,7 +1492,7 @@ def find(args):
     terms = words(" ".join(args.terms), lookup)
     if not terms:
         die("Give at least one tool, error or subject word.")
-    notes = load_wiki()
+    notes = load_readable_wiki()
     project, matched = current_project(notes, args.project)
     docs, hidden = documents(notes, project, args.all_projects, args.all_status, args.kind, args.domain)
     results, elsewhere = rank(docs, terms, args.limit, lookup), rank(hidden, terms, 99, lookup)
@@ -1446,7 +1503,7 @@ def find(args):
                                 title="", keys="", claim="", text=RECEIPT.sub("", body)))
     briefs = [{"brief": b["brief"], "file": b["file"], "id": b["id"], "text": cut(b["text"], 220),
                "matched_words": b["matched"], "query_words": b["words"]} for b in rank(pending, terms, args.limit, lookup)]
-    count, oldest, due = inbox_state(active_thresholds(saved_thresholds()))
+    count, oldest, due, waiting = import_notice(active_thresholds(saved_thresholds()))
     if args.json:
         fields = ("id", "kind", "title", "status", "confidence", "date", "projects", "claim", "when")
         output = json.dumps({"project": project, "results": [{**{k: r[k] for k in fields}, "matched_words": r["matched"], "query_words": r["words"],
@@ -1479,7 +1536,7 @@ def find(args):
             lines.append("Open with: journal.py read ID" + hint)
         if due:
             # Keep the maintenance notice visible even if a long search result is clipped.
-            lines.insert(0, f"Import due: {count} briefs, oldest {oldest:.0f} h. Run: journal.py claim")
+            lines.insert(0, f"Import due: {waiting}. Run: journal.py claim")
         output = "\n".join(lines)
     size = emit(output, None if args.json else args.chars)
     record_usage("retry" if args.retry else "find", len(results) + len(briefs), size, started)
@@ -1490,7 +1547,7 @@ def read(args):
         die("Use --language with --suggest and a two- or three-letter language code.")
     started = time.perf_counter()
     today = dt.date.today().isoformat()
-    notes = load_wiki()
+    notes = load_readable_wiki()
     entries = {short(note.name): note for note in notes.values() if note.kind == "entries"}
     ruled = {rule: (note, title, body) for note in notes.values() if note.kind == "guidelines" for rule, title, body in rules(note)}
 
@@ -1607,7 +1664,7 @@ def add(args):
         limits = active_thresholds(saved_thresholds())
         restore_briefs()
         append(INBOX / "inbox.md", f"\n{header}\n{body}{trailer}")
-        count, oldest, due = inbox_state(limits)
+        count, oldest, due, _ = import_notice(limits)
     print(f"Added. {count} briefs waiting, oldest {oldest:.0f} h." + (" Import due: journal.py claim" if due else ""))
     print(f"Brief ID: {receipt}")
 
@@ -1651,16 +1708,14 @@ def claim_one(receipt, opened):
     return batch
 
 
-def claim_due(opened, limits, force):
+def claim_due(limits, force):
     """Take over the imports that stopped, then the whole inbox when an import is due."""
-    now, free, claimed = dt.datetime.now(dt.timezone.utc), free_batches(), []
-    for path in opened:
-        with contextlib.suppress(ValueError, FileNotFoundError):
-            started = dt.datetime.strptime(path.name.split("-")[1], "%Y%m%dT%H%MZ").replace(tzinfo=dt.timezone.utc)
-            if now - started > dt.timedelta(hours=STALE_IMPORT_HOURS):
-                target = next(free)
-                os.rename(inside(path), target)
-                claimed.append(target)
+    free, claimed = free_batches(), []
+    for path in stopped_imports():
+        with contextlib.suppress(FileNotFoundError):
+            target = next(free)
+            os.rename(inside(path), target)
+            claimed.append(target)
     count, oldest, due = inbox_state(limits)
     if due or (force and count):
         target = next(free)
@@ -1685,7 +1740,7 @@ def claim(args):
         if args.receipt:
             print(f"claimed {claim_one(args.receipt, opened)}")
             return
-        claimed, count, oldest = claim_due(opened, limits, args.force)
+        claimed, count, oldest = claim_due(limits, args.force)
     print("\n".join(f"claimed {path}" for path in claimed) or
           f"Nothing to claim: {count} briefs, oldest {oldest:.0f} h. An import is due at "
           f"{limits['briefs']} briefs or {limits['hours']} h; --force claims them now.")
@@ -2280,9 +2335,10 @@ def check(args):
 
 
 def inspect(args):
-    notes = load_wiki()
+    unreadable = []
+    notes = load_wiki(skipped=unreadable)
     index = load(WIKI / "index.md")
-    found = []
+    found = [("unreadable", path) for path in unreadable]
     try:
         read_threshold_file()
     except (ValueError, RecursionError, OSError):
@@ -2353,10 +2409,16 @@ def inspect(args):
             found.append(("bad-decisions", path.name))
     loaded = {note.path: note.text for note in notes.values()}
     for path in [*VAULT.glob("wiki/**/*.md"), *VAULT.glob("raw/**/*.md"), *INBOX.glob("*.md")]:
-        text = loaded[path] if path in loaded else load(path)
+        try:
+            text = loaded[path] if path in loaded else load(path)
+        except OSError as error:
+            problem = f"{path.relative_to(VAULT).as_posix()}: {error.strerror}"
+            if problem not in unreadable:
+                found.append(("unreadable", problem))
+            continue
         if SECRETS.search(text):
             found.append(("possible-secret", str(path.relative_to(VAULT))))
-        if re.search(r"[\udc80-\udcff]", text):
+        if not path.name.startswith(".") and re.search(r"[\udc80-\udcff]", text):
             found.append(("not-utf-8", str(path.relative_to(VAULT))))
     changed, fixed, problems = sync(notes, index)
     found += problems
@@ -2700,7 +2762,7 @@ def purge(args):
 def context(args):
     """Keep room for a recent verified project entry among the best-supported Approved rules."""
     started = time.perf_counter()
-    notes = load_wiki()
+    notes = load_readable_wiki()
     project, _ = current_project(notes, args.project)
     today = dt.date.today().isoformat()
     ranked, recent = [], []
@@ -2729,7 +2791,7 @@ def context(args):
     rules_to_show = [row[2] for row in ranked[:max(0, args.rules)]]
     entries = [f"{p.get('entry_id', '')} {cut(p.get('title', ''), 80)} [{p.get('applies_when', '')}]: {p.get('summary', '')}"
                for p in recent[:3]]
-    count, oldest, due = inbox_state(active_thresholds(saved_thresholds()))
+    _, _, due, waiting = import_notice(active_thresholds(saved_thresholds()))
     if not rules_to_show and not entries and not due and not needs_review:
         record_usage("context", 0, 0, started)
         return
@@ -2747,7 +2809,7 @@ def context(args):
             used += len(line) + 1
 
     if due:
-        include(f"Import due: {count} briefs, oldest {oldest:.0f} h. Follow the journal skill and local import policy.")
+        include(f"Import due: {waiting}. Follow the journal skill and local import policy.")
     if needs_review:
         include("Some advice needs a date check. Run journal.py review before relying on it.")
     # Long global rules can otherwise crowd out every project-specific finding.
@@ -3630,6 +3692,20 @@ def example_model(value, background):
     return FittedReview(bias, typical, PartTable.of(values, "f"), language)
 
 
+def outweighed_words(value, background):
+    """List the words that count against the advice because the nearby requests use them far more often than its own."""
+    review = json.loads(value)
+    names = {word for name in (*review["names"], *review["tools"]) for word in re.findall(r"\w+", name)}
+    asks, others = (collections.Counter(word for text in review[key] for word in set(re.findall(r"[^\W\d_]{3,}", folded(text))))
+                    for key in ("asks", "others"))
+    frequent = [word for word, count in others.most_common() if count >= 3 and count > 2 * asks[word] and word not in names]
+    if not frequent:
+        return []
+    table = example_model(value, background).table
+    return [(word, asks[word], others[word]) for word in frequent
+            if sum(table.get(part, 0.0) for part in example_features(word)) < 0]
+
+
 def example_score(model, parts):
     """Score a question. A long message is divided by less than its full length, so it does not hide a clear clue."""
     total = sum(model.table.get(part, 0.0) for part in parts)
@@ -4098,7 +4174,11 @@ def prompt_stamp(project):
         with os.scandir(WIKI / folder) as entries:
             for entry in sorted(entries, key=lambda e: e.name):
                 if entry.name.endswith(".md"):
-                    s = entry.stat()
+                    try:
+                        s = entry.stat()
+                    except OSError:  # A link without its file. The digest changes when the file arrives.
+                        digest.update(repr((folder, entry.name)).encode("utf-8", "surrogatepass"))
+                        continue
                     digest.update(repr((folder, entry.name, s.st_dev, s.st_ino, s.st_size,
                                         s.st_mtime_ns, s.st_ctime_ns)).encode("utf-8", "surrogatepass"))
     return digest.hexdigest().encode()
@@ -4143,12 +4223,12 @@ def prompt_snapshot(stamp, docs=None):
 def prompt_documents():
     """Resolve the current project on every invocation. Never cache questions or matches."""
     def collect(project):
-        notes = load_wiki(("entries", "guidelines"))
+        notes = load_wiki(("entries", "guidelines"), [])
         docs, _ = documents(notes, project, False, False, "", "")
         return [d for d in docs if prompt_eligible(d)]
 
     def scope():
-        return current_project(load_wiki(("projects",)), prompt=True)[0]
+        return current_project(load_wiki(("projects",), []), prompt=True)[0]
 
     if prompt_cache_off():
         return collect(scope())
@@ -4369,6 +4449,9 @@ def prompt_context(args, event):
     except PromptDeadline:
         record_usage("prompt_budget", 0, 0, started)
         return
+    except Exception:
+        record_usage("prompt_error", 0, 0, started)  # The hook stays silent, so this count is the only sign of a defect.
+        raise
     if result is None:
         return
     header, lines = result
@@ -4715,6 +4798,14 @@ def ground(event, client):
     return None
 
 
+def enter_session_folder(folder):
+    """Work from the session's folder. If it is gone, like a removed worktree, never guess its project from another folder."""
+    try:
+        os.chdir(folder)
+    except (OSError, TypeError, ValueError):
+        os.chdir(os.sep)
+
+
 def hook(args):
     """Entry point for client hooks. It never fails and never blocks a session on an error. JOURNAL_HOOK=off turns it off."""
     if os.environ.get("JOURNAL_HOOK", "on").strip().casefold() in ("off", "0", "no", "false"):
@@ -4741,7 +4832,7 @@ def hook(args):
             if not isinstance(event, dict):
                 return
             if event.get("cwd"):
-                os.chdir(event["cwd"])
+                enter_session_folder(event["cwd"])
             prompt_context(args, event)
     except Exception:  # a hook must not break the session that runs it
         return
@@ -5143,7 +5234,8 @@ def note_report(args):
     lines = [f"Suggested and opened: {since}. Held and failed: from all briefs. Counts cover the whole vault."]
     lines += note_use_lines(titles, hidden, rows, applied)
     searches = collections.Counter(command for command, *_ in usage_rows())
-    lines.append(f"Prompt searches: {searches['prompt'] + searches['prompt_budget']}, stopped at the time limit: {searches['prompt_budget']}.")
+    total = sum(searches[name] for name in ("prompt", "prompt_budget", "prompt_error"))
+    lines.append(f"Prompt searches: {total}, stopped at the time limit: {searches['prompt_budget']}, failed: {searches['prompt_error']}.")
     lines.append("The log is off. Earlier rows stay in tools/note-use.tsv until you delete the file. Turn it on with stats --notes --log on."
                  if NOTE_USE_OFF.exists() else "The log is on. Turn it off with stats --notes --log off.")
     emit("\n".join(lines))
@@ -5161,8 +5253,8 @@ def stats(args):
         key = f"{note.kind} {note.props.get('status', '')}".strip()
         count[key] = count.get(key, 0) + 1
     print("; ".join(f"{key}: {value}" for key, value in sorted(count.items())))
-    waiting, oldest, _ = inbox_state(limits)
-    print(f"briefs waiting: {waiting}, oldest {oldest:.0f} h")
+    print("briefs waiting: {}, oldest {:.0f} h".format(*inbox_state(limits)))
+    print(f"stopped imports: {len(stopped_imports())}")
     ready = {}
     for note in notes.values():
         if note.kind == "entries" and note.props.get("status") == "Current" and ALL in as_list(note.props.get("projects")):
@@ -5179,7 +5271,7 @@ def stats(args):
     with contextlib.suppress(OSError):
         for command, date, hits, size, elapsed in usage_rows():
             usage[command].append((date, hits, size, elapsed))
-    for command in ("find", "retry", "read", "context", "prompt", "prompt_budget"):
+    for command in ("find", "retry", "read", "context", "prompt", "prompt_budget", "prompt_error"):
         sample = usage[command]
         n = len(sample)
         if not n:

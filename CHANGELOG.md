@@ -9,6 +9,22 @@ All notable changes to this project are documented in this file. The format is b
 - `claim --receipt ID` claims one waiting brief and leaves the others in the inbox, in the same order. The keeper imports it without the pending suggestions and earlier items of a regular import. If the command is interrupted, run it again. It never loses the brief or claims it twice.
 - The README opens with the project logo, in a version for light and one for dark themes.
 
+### Changed
+
+- The keeper writes half of the example requests in the plainest words and covers the requests that start a task when the advice is a decision or a preference. Before, it changed the words in every example, so the ordinary name of the subject often appeared only in the nearby requests and counted against the advice.
+- Advice that names a tool needs a slightly lower score to be suggested when the question names that tool. Advice without a tool keeps its limit.
+- The keeper records files and commands that belong to one tool, such as `dockerfile`, among its names. A question that says only "Dockerfile" can then reach advice about Docker.
+- `vocabulary --save` names the words that count against the advice, so the keeper can correct the examples it has just written.
+
+### Fixed
+
+- `vocabulary --save` accepts a review in the form that `--revise` returns. Before, it refused the `tools` field that the script had added itself.
+- One note that cannot be read, such as a link without its file, no longer stops `find`, `read`, `context` and the prompt hook for the whole journal. They skip it. The commands name it on standard error and `check` reports it as `unreadable`. Commands that write notes still stop, so they cannot reuse its ID.
+- The prompt hook, `find` and `context` work when the session's folder has been deleted, such as a removed worktree. They use only the advice shared by all projects. Before, the hook stayed silent for the rest of the session.
+- An error inside the prompt hook leaves a count, `prompt_error` in `stats`. Before, a broken hook looked the same as a question without a match. The count holds no text.
+- Hidden files that editors and sync clients leave beside the notes are no longer read as notes.
+- `find`, `add` and `context` report an import that stopped more than an hour ago. Before, its briefs stayed out of sight until another import was due.
+
 ## [1.7.0] - 2026-12-25
 
 ### Added
