@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-25
+
 ### Fixed
 
 - The keeper adds ordinary requests with the same everyday nouns to the nearby requests of advice that names no tool. Before, a note about several repositories could appear for an unrelated question about a projects folder. To correct an existing item, ask the keeper for “Vocabulary only, revise existing vocabulary” with its ID.
@@ -205,7 +207,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.2...HEAD
+[1.6.2]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.4.0...v1.5.0
