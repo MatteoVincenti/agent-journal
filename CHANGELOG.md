@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- The agent tells you when a note or rule shaped its answer. A last line that starts with “Journal:” gives the ID, what the agent took from it and why it fits. To get this, replace the journal section in your global instruction files.
+
 ## [1.9.0] - 2026-12-25
 
 ### Added
