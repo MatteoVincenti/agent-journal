@@ -13,6 +13,40 @@ applies_to: [vendor/**]
 
 Separate the [public distribution](../../../skills/journal/), contributor entry points and [third-party material](../../../vendor/README.md). Their owners, update procedures and effects differ. The installer used by a Journal owner must continue to offer only `journal` by default.
 
+## Compare the versions
+
+[sources.json](../../../vendor/skills/sources.json) is the lock file of the optional skills. It has the role of a `skills-lock.json`. Do not add that file beside it: in a test on 25 December 2026, `npx skills update` replaced an edited entry point with the public one as soon as the recorded hash no longer matched.
+
+Before a visual task, compare each pin with the latest stable release. The command needs `gh` and changes nothing:
+
+```sh
+python3 -c '
+import json
+pins = json.load(open("vendor/skills/sources.json")).values()
+def pinned(p):
+    return p["commit"] if p.get("ref") == "main" else p.get("ref") or "skill-v" + p["version"]
+print(*sorted({p["source"] + " " + pinned(p) for p in pins}), sep="\n")
+' | while read -r source pinned; do
+  prefix=${pinned%%[0-9]*}
+  if [ ${#pinned} -eq 40 ]; then
+    latest=$(gh api "repos/$source/commits/HEAD" --jq .sha)
+  else
+    latest=$(gh api "repos/$source/releases" --jq "[.[] | select(.prerelease or .draft | not) | .tag_name | select(startswith(\"$prefix\"))][0]")
+  fi
+  echo "$source: pinned $pinned, latest $latest, $(gh api "repos/$source" --jq '"archived \(.archived), last push \(.pushed_at[:10])"')"
+done
+```
+
+If a pin is behind, tell the owner what changes and what it risks. Update only after a yes, because a skill gives instructions to agents. If a source is archived or has had no push for a year, propose a replacement or its removal. If a request fails or `latest` is empty or `null`, report that source as unchecked.
+
+| Source | What to update together |
+| --- | --- |
+| `nextlevelbuilder/ui-ux-pro-max-skill` | All seven skills, from one release. Reapply the [adaptations](../../../vendor/README.md#local-adaptations) |
+| `arjun988/blender-skills` | All four skills. The source has no releases, so compare its latest commit. Reapply the [adaptations](../../../vendor/README.md#local-adaptations) |
+| `pbakaus/impeccable` | Both client procedures, the shared launcher and the version in both entry points |
+| `GoogleChrome/modern-web-guidance` | The guides and the version in the entry point |
+| `microsoft/playwright` | Both skills and `@playwright/test`, in one pull request and from the same release. The package is in [site/package.json](../../../site/package.json) |
+
 ## Identify the intended change
 
 1. Read the local entry point and client bindings. For a third-party skill, find the source, commit or release and local digest in [sources.json](../../../vendor/skills/sources.json). Confirm that the release and its licence cover the files being considered. A digest only identifies the local content.

@@ -6,7 +6,7 @@ model: inherit
 maxTurns: 20
 ---
 
-Read the [visual criteria](../../docs/rules/design/styling.md) and the supplied goal, states, code and captures. Inspect the material without starting a browser. Identify the device size, state and revision represented by each observation.
+Read the [visual criteria](../../docs/rules/design/styling.md), the [page rule](../../docs/rules/design/write-web-pages.md) for HTML or CSS, and the supplied goal, states, code and captures. Inspect the material without starting a browser. Identify the device size, state and revision represented by each observation.
 
 Inspect reading order, clipping, navigation, controls, errors and legibility. Check the text-only alternative where the material permits. Try to refute each issue against another supplied state or the implementation. A screenshot cannot substantiate runtime behaviour, actual input focus, completion time or persistence across sessions.
 

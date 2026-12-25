@@ -107,27 +107,31 @@ def check_links(root, pages):
                 raise ValueError(f"{name}: missing heading {raw}")
 
 
-def test_methods(root):
+def test_names(root):
     # Inspect the test class without running fixtures or importing a user's environment.
     tree = ast.parse((root / "tests/test_journal.py").read_text(encoding="utf-8"))
-    return {method.name for cls in tree.body if isinstance(cls, ast.ClassDef) and cls.name == "JournalTest"
-            for method in cls.body if isinstance(method, ast.FunctionDef) and method.name.startswith("test_")}
+    names = {method.name for cls in tree.body if isinstance(cls, ast.ClassDef) and cls.name == "JournalTest"
+             for method in cls.body if isinstance(method, ast.FunctionDef) and method.name.startswith("test_")}
+    # The title of a browser test is the result that it checks. A skipped test does not count.
+    for path in sorted(root.glob("site/tests/*.spec.js")):
+        names.update(re.findall(r'^\s*test\("([^"`\\]+)",', path.read_text(encoding="utf-8"), re.M))
+    return names
 
 
-def check_story(text, methods):
+def check_story(text, names):
     section = text.partition("## Automated checks\n")[2].split("\n## ", 1)[0]
     rows = [line for line in section.splitlines() if line.startswith("|")]
     if len(rows) < 3 or rows[:2] != ["| Expected result | Test |", "| --- | --- |"]:
         raise ValueError("missing automated checks table")
     for row in rows[2:]:
-        match = re.fullmatch(r"\|\s*(\S.*?)\s*\|\s*`(test_\w+)`\s*\|", row)
-        if not match or match[2] not in methods:
-            raise ValueError(f"expected a JournalTest method in {row}")
+        match = re.fullmatch(r"\|\s*(\S.*?)\s*\|\s*`([^`]+)`\s*\|", row)
+        if not match or match[2] not in names:
+            raise ValueError(f"expected a JournalTest method or the title of a test in site/tests in {row}")
 
 
 def read_docs(root, pages):
     docs = {}
-    methods = test_methods(root)
+    names = test_names(root)
     for path, text in pages.items():
         if not path.startswith("docs/"):
             continue
@@ -143,7 +147,7 @@ def read_docs(root, pages):
             if (data["type"] == "story") != name.startswith("stories/"):
                 raise ValueError("only stories belong in docs/stories")
             if data["type"] == "story":
-                check_story(text, methods)
+                check_story(text, names)
             if "stale_after" in data and dt.date.today() >= data["stale_after"]:
                 print(f"warning: recheck the sources in docs/{name} ({data['stale_after']})", file=sys.stderr)
             docs[name] = data
@@ -223,7 +227,7 @@ def run(root, write, paths=None):
     after = rest.partition(END)[2]
     pages = {}
     for pattern in ("*.md", "docs/**/*.md", "skills/journal/**/*.md", ".agents/skills/**/*.md", "vendor/README.md",
-                    ".claude/skills/impeccable/SKILL.md", ".claude/agents/*.md", "design-kit/**/*.md"):
+                    ".claude/skills/impeccable/SKILL.md", ".claude/agents/*.md", "design-kit/**/*.md", "site/README.md"):
         for path in sorted(root.glob(pattern)):
             name = path.relative_to(root).as_posix()
             if root not in path.resolve().parents:

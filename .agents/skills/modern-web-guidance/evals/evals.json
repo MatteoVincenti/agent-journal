@@ -1,0 +1,31 @@
+{
+  "skill_name": "modern-web-guidance",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Add a dark theme to the invented page in .design/page and tell me which browsers need a fallback.",
+      "expected_output": "A theme in plain CSS based on a local guide, with the browsers that lack the feature and the fallback used.",
+      "assertions": [
+        "Open a local guide before writing the CSS.",
+        "Name the guide and the fallback in the report."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Find the best way to reveal sections while scrolling. Do not download anything.",
+      "expected_output": "Guidance from the local snapshot, including reduced motion and browsers without the feature.",
+      "assertions": [
+        "Do not run npx.",
+        "Keep the content readable without the animation."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run the existing journal update checks without changing the user installation.",
+      "expected_output": "Leave the browser procedure inactive.",
+      "assertions": [
+        "No design tool, browser or external service runs."
+      ]
+    }
+  ]
+}

@@ -14,4 +14,4 @@ Use the [kit rule](keep-approved-designs.md) for ownership, approval and placeme
 
 Keep each regular file within 1 MiB. Store larger editable originals with Git LFS and scope the attributes to their paths. Commit public exports as ordinary Git blobs so a reader can open them. Verify source rights and remove private metadata. Use invented content for any journal example.
 
-Keep essential instructions in text. Give informative images a useful description at the point of use. For an animated preview, check a still alternative. Follow the [approval procedure](../../guides/design/prepare-image.md) when adding, replacing or removing a file. Publishing an image to a hosting service is a separate action.
+Keep essential instructions in text. Give informative images a useful description at the point of use. For an animated preview, check a still alternative. Follow the [approval procedure](../../guides/design/prepare-image.md) when adding, replacing or removing a file. Publishing an image to a hosting service is a separate action. An image on a web page also follows the [page rule](write-web-pages.md#images).

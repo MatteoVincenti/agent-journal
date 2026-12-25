@@ -7,6 +7,8 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - The word in the project logo is thinner and centred on the symbol, in the README and in its versions for dark and coloured backgrounds. The symbol is unchanged.
+- Contributor documentation now covers GitHub Pages limits, publishing, search and shared links, page styles and browser tests. The checkout includes pinned Modern Web Guidance, Playwright and Blender skills, and `scripts/check_page.py` compares the facts on a project page with the repository. The installed skill is unchanged.
+- The source of a project page, its browser tests and a CI job that runs them in Chrome are in `site/`. The page is not published yet and is not part of the installed skill.
 
 ## [1.10.0] - 2026-12-25
 
