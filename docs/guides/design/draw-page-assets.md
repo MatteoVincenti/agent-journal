@@ -5,7 +5,7 @@ description: Command-line steps for screens, vector art and photos with the ArtC
 read_when: Drawing a screen, an icon, an illustration or a photo for a page
 tags: [design, images, tools, vector]
 requires: [rules/design/images.md]
-related: [guides/design/prepare-image.md]
+related: [guides/design/prepare-image.md, rules/design/reuse-components.md]
 ---
 
 # Draw page assets from the command line
@@ -39,6 +39,33 @@ figcraft-cli info .design/screen.figcraft
 ```
 
 Without `--out` the work is lost and the command still succeeds. Draw the narrow and the wide screen, and name each frame after the screen in the story. Export a picture and look at it, because a script can succeed and leave a broken layout.
+
+## A library of components
+
+Draw the parts of a page once and place them in the screens. The [component rule](../../rules/design/reuse-components.md) says which parts and with which names. These steps ran on 25 December 2026 with FigCraft 0.21.0.
+
+A long script needs a session that stays open. This one has no window and reads and writes only in the folder that you name:
+
+```sh
+figcraft-cli mcp --headless --automation-read-root .design --automation-write-root .design
+```
+
+It speaks JSON-RPC on standard input and output. The tool `run_command` takes a `command` and its `params`.
+
+1. Make a collection of variables with `variable.createCollection` and one mode for each width of the design. Fill it with the values read from the built page.
+2. Draw each state as a frame with auto layout. In `props` only `fill` and `stroke` take a variable. Bind distances and text sizes afterwards with `variable.bind`.
+3. Join the states with `component.createSet`, then name each one `state=rest`, `state=hover` and so on with `node.set`. The first names are placeholders.
+4. Add a property to a layer of the first state with `component.addProperty`. Bind the same layer of the other states with `component.bindProperty`.
+5. Record the code of the part with `codeConnect.set` and the language `raw`.
+6. Export every component as a picture and look at it. Then run `design.assert` with the scope `document` and the preset `accessibility`.
+
+Things that a successful command does not show:
+
+- A text whose font is missing is drawn with another one. Check `text.missingFonts` first.
+- An imported SVG loses the slant and the anchor of its lettering. Turn the text into outlines and place them before the import.
+- A change to the words of an instance removes the styles of a part of them, such as an underline. Apply them again with `text.style`, `start` and `end`. `node.set` colours the whole text.
+- To make a drawing change size and keep the weight of its lines, give every layer inside it the constraint `scale` in both directions.
+- A child that fills a parent which hugs its content can leave the parent too small. Give one of the two a fixed size.
 
 ## Vector art
 

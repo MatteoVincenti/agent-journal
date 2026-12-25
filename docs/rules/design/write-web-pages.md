@@ -38,6 +38,8 @@ Keep colours, spacing and type sizes as custom properties in one style sheet. Gi
 
 The values are an example. The [colour research](../../research/design/web-colour.md) explains dark surfaces and accents. Add a theme button only if the story asks for one. Save its value in `localStorage`, catch the error of a browser that refuses storage and read the value before the first paint.
 
+Before you write a new part of the page, follow the [component rule](reuse-components.md).
+
 ## Layout and text
 
 - Start from the narrow screen and add breakpoints. Use a container query for a part that appears in places of different width.
