@@ -25,6 +25,8 @@ The owner chose the front view over a view at 45 degrees, whose side was too thi
 | Yellow or any other colour | `logo-mono.svg` or `symbol-mono.svg` |
 | 16 pixels | `symbol-16.svg`, drawn on whole pixels |
 
+The [project README](../../../README.md) shows `logo.svg` and `logo-dark.svg`, 340 pixels wide.
+
 The bookmark is `#ffc814` and the ink is `#0b0b0b`. The yellow has a contrast of 1.55:1 on white, so nothing that must be read can depend on it.
 
 ## Construction

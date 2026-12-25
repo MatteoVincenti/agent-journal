@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Added
 
 - `claim --receipt ID` claims one waiting brief and leaves the others in the inbox, in the same order. The keeper imports it without the pending suggestions and earlier items of a regular import. If the command is interrupted, run it again. It never loses the brief or claims it twice.
+- The README opens with the project logo, in a version for light and one for dark themes.
 
 ## [1.7.0] - 2026-12-25
 
