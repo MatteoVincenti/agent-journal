@@ -32,7 +32,7 @@ from pathlib import Path
 
 # The hook starts a new process for each question. Import a module that few commands need inside the function that uses it.
 
-VERSION = "1.8.0"  # The release that this file belongs to: each journal keeps its own copy.
+VERSION = "1.9.0"  # The release that this file belongs to: each journal keeps its own copy.
 VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents[1]).resolve()
 WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
