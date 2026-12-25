@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-25
+
 ### Added
 
 - The agent tells you when a note or rule shaped its answer. A last line that starts with “Journal:” gives the ID, what the agent took from it and why it fits. To get this, replace the journal section in your global instruction files.
@@ -254,7 +256,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.6.2...v1.7.0
