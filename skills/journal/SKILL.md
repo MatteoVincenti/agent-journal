@@ -1,7 +1,7 @@
 ---
 name: journal
 license: MIT
-description: Search, review and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, before searching the web or guessing a command or setting of a project, when the owner corrects the agent's work, when advice needs rechecking, when a finding should be recorded as a brief, when a session ends or a hook asks to close it, when the tool prints "Import due", and when the owner says a project was renamed or deleted.
+description: Search, review and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, before answering a question about a tool, an error, a behaviour or a setting, even from memory, when the owner corrects the agent's work, when advice needs rechecking, when a finding should be recorded as a brief, when a session ends or a hook asks to close it, when the tool prints "Import due", and when the owner says a project was renamed or deleted.
 ---
 
 # Development journal
@@ -22,7 +22,7 @@ When the owner asks about import or consolidation limits, confirm the intended v
 
 Each session feeds the next one. Do your part and leave the rest to the tool and the two agents.
 
-1. **Start.** Wait for the question. Skip journal work for trivial questions. A prompt hook may suggest relevant IDs. Check each suggestion's scope before using it. Before a non-trivial task, `find` what applies. Do it also for a short question before you search the web, guess a command or a setting of this project, or answer that you do not know. Use `context` only when the owner asks for a briefing.
+1. **Start.** Wait for the question. Skip journal work for trivial questions. A prompt hook may suggest relevant IDs. When one fits the question, `read` it before you answer and check its scope. Before a non-trivial task, `find` what applies. Do it also for a short question about a tool, an error, a behaviour or a setting, even when you think you know the answer, because this project may have recorded something different. Skip it for greetings, plain edits and questions about the text in front of you. Use `context` only when the owner asks for a briefing.
 2. **Work.** Follow the rules that apply. When you apply one, note whether it held. When the owner corrects you, follow "Record a correction".
 3. **Close.** Propose what the session taught, and record it after the owner's yes (see "Close a session").
 4. **Import.** When the tool prints "Import due", the keeper turns briefs into notes, generates multilingual search terms and reviews pending translations. It also checks the notes the briefs report on.

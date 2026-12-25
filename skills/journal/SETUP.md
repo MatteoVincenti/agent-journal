@@ -349,7 +349,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 ## Daily use
 
-- Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English. It does the same before it searches the web, guesses a command or answers that it does not know.
+- Before a non-trivial task the agent runs `find` with the tools, the error and the subject, in English. It does the same for a short question about a tool, an error, a behaviour or a setting, even when it thinks it knows the answer.
 - The keeper generates synonyms, phrases and inflections during import, even without pending suggestions. If an English search recovers a useful match missed in another language, the agent follows the skill's `read --suggest` guidance.
 - The prompt hook compares a question with the examples that the keeper wrote for each item. Earlier reviews keep working. No reimport or new hook configuration is needed. The hook command written by step 4 starts faster than the one from earlier releases, which still works. A broader manual search still uses `find`.
 - The prompt hook can reuse eligible note fields in `tools/.prompt-cache` inside the vault. This owner-only file contains private text. A second file, `tools/.prompt-weights`, holds numbers calculated from the examples. Keep both out of Git and public backups. They are safe to remove. Set `JOURNAL_PROMPT_CACHE=off` in the client environment to disable them. The hook still reads vocabulary and checks project scope on every search. Python keeps a compiled copy of the script in `tools/__pycache__`. It holds no notes, and Python replaces it after an update.

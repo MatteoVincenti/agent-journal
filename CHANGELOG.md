@@ -14,7 +14,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
-- The instructions tell the agent to search the journal also for a short question, before it searches the web, guesses a command or answers that it does not know. To get this, replace the journal section in your clients' instruction files as described in the setup guide.
+- The instructions tell the agent to search the journal also for a short question about a tool, an error, a behaviour or a setting, even when it thinks it knows the answer, and to read a fitting suggestion of the prompt hook before it answers. Before, it often answered from memory. To get this, replace the journal section in your clients' instruction files as described in the setup guide.
 - When an owner's correction contradicts an Approved rule, the curator leaves the rule in force and proposes the change. An edited rule would stop appearing before the owner approves the new text.
 
 ## [1.8.0] - 2026-12-25
