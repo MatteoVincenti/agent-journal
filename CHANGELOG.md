@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- The keeper adds ordinary requests with the same everyday nouns to the nearby requests of advice that names no tool. Before, a note about several repositories could appear for an unrelated question about a projects folder. To correct an existing item, ask the keeper for “Vocabulary only, revise existing vocabulary” with its ID.
+
 ## [1.6.1] - 2026-12-25
 
 ### Fixed
