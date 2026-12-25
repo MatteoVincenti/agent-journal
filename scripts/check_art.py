@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 1024 * 1024
 SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 RECORD = re.compile(
-    rf"- (Source|Export) \[[^]]+\]\(((?:\.\./\.\./\.\./art/)?{SLUG}\.[a-z0-9]+)\)"
+    rf"- (Source|Export) \[[^]]+\]\(((?:\.\./\.\./\.\./assets/)?{SLUG}\.[a-z0-9]+)\)"
     r"(?: (\d+)x(\d+))? `([0-9a-f]{64})`"
 )
 LFS = re.compile(rb"version https://git-lfs.github.com/spec/v1\noid sha256:([a-f0-9]{64})\nsize [1-9]\d*\n?")
@@ -56,7 +56,7 @@ def check_record(card, files, claimed):
             raise ValueError(f"{card} has an invalid source or export record")
         kind, link, width, height, digest = match.groups()
         export = kind == "Export"
-        if export != link.startswith("../../../art/") or export != bool(width):
+        if export != link.startswith("../../../assets/") or export != bool(width):
             raise ValueError(f"{card} has an invalid path or dimensions for {link}")
         path = (card.parent / link).resolve()
         if path not in files or path in claimed:
@@ -81,7 +81,7 @@ def check_record(card, files, claimed):
 def check(root):
     kit = root / "design-kit"
     files = set()
-    for folder in (kit, root / "art"):
+    for folder in (kit, root / "assets"):
         for path in (folder, *folder.rglob("*")):
             if path.is_symlink():
                 raise ValueError(f"{path} must not be a symlink")

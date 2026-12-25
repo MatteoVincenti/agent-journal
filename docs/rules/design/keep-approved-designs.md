@@ -19,7 +19,7 @@ Show the actual export in context and identify the exact revision the owner is e
 
 ## After approval
 
-- Give the approved version one canonical home under `design-kit/<purpose>/<name>/`, using `shared`, `repository` or `readme` as the purpose. Use lowercase letters, digits and hyphens for names. Place public exports in `art/`. Follow the [record format](../../guides/design/prepare-image.md) and [file checks](images.md).
+- Give the approved version one canonical home under `design-kit/<purpose>/<name>/`, using `shared`, `repository` or `readme` as the purpose. Use lowercase letters, digits and hyphens for names. Place public exports in `assets/`. Follow the [record format](../../guides/design/prepare-image.md) and [file checks](images.md).
 - Record why the design works, what the owner saw, tool versions, licence and origin of third-party material, reproduction steps and any dependency that cannot be embedded. Preserve enough detail for a second person to export it again.
 - Commit source, record, export, kit index and changed uses together. Keep one record for a reused export. An additional use does not authorize an external publication.
 - Before retiring a record, inspect inbound links and all uses. Preserve any source or export still serving an approved use. Confirm removal and verify the resulting page and kit. Protect drafts when retiring a worktree.

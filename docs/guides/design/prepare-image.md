@@ -30,7 +30,7 @@ Use a local editor that can recreate the requested output. Keep private original
 ```text
 Approved on YYYY-MM-DD
 - Source [Editable file](name.ext) `source-sha256`
-- Export [Preview](../../../art/name.png) WIDTHxHEIGHT `export-sha256`
+- Export [Preview](../../../assets/name.png) WIDTHxHEIGHT `export-sha256`
 ```
 
 Compute the lowercase SHA-256 of each file with `shasum -a 256` on macOS or `sha256sum` on Linux. For an LFS source use the original bytes. Compare the digest and byte count with the staged pointer before opening the source and reproducing the export. List the record in the [kit](../../../design-kit/README.md).

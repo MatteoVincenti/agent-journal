@@ -20,7 +20,7 @@ class DesignTest(unittest.TestCase):
         (kit / "README.md").write_text("Kit", encoding="utf-8")
         self.card = kit / "shared/sample/README.md"
         self.source = self.card.parent / "drawing.txt"
-        self.export = self.root / "art/sample.png"
+        self.export = self.root / "assets/sample.png"
 
     def record(self, source=b"sample", digest=None, date="2026-01-01"):
         self.source.parent.mkdir(parents=True, exist_ok=True)
@@ -31,7 +31,7 @@ class DesignTest(unittest.TestCase):
         self.card.write_text(
             f"Approved on {date}\n"
             f"- Source [drawing](drawing.txt) `{digest or hashlib.sha256(source).hexdigest()}`\n"
-            f"- Export [render](../../../art/sample.png) 20x10 `{hashlib.sha256(header).hexdigest()}`\n",
+            f"- Export [render](../../../assets/sample.png) 20x10 `{hashlib.sha256(header).hexdigest()}`\n",
             encoding="utf-8",
         )
 
@@ -76,7 +76,7 @@ class DesignTest(unittest.TestCase):
         self.record()
         text = self.card.read_text(encoding="utf-8")
         for old, new, error in (("Approved on", "Draft", "approval"), ("20x10", "10x20", "canvas"),
-                                ("../../../art/", "../", "invalid"), ("- Export ", "- File ", "source and an export")):
+                                ("../../../assets/", "../", "invalid"), ("- Export ", "- File ", "source and an export")):
             with self.subTest(field=old), self.assertRaisesRegex(ValueError, error):
                 self.card.write_text(text.replace(old, new), encoding="utf-8")
                 check(self.root)
