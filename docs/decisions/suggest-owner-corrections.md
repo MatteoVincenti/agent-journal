@@ -83,6 +83,8 @@ These results are from 25 December 2026, with Claude Sonnet, invented content an
 
 Every suggested correction had its mark. For the four Verified entries, 1.8.0 and the new version gave the same suggestions for all messages: 20 of 32 relevant ones and 1 of 32 that needed something else. The hook misses about half of the relevant questions, so the agent's own search still matters. The set is now open. Prepare a new one before changing the examples or the score limits.
 
+**Agent's own search.** Claude Code sessions answered short everyday questions in Italian about notes in a copy of the owner's journal, each asked once. With the 1.8.0 instructions the agent used the recorded note for 0 of 4. A first new line, limited to web searches, guesses and unknown answers, gave 5 of 8, because the agent often believed that it knew the answer. The line in this release gave 8 of 8, four of them asked after the line was written. Neither line caused a search for four unrelated messages.
+
 **Still to be shown by daily use.** After 24 January 2027 compare the result with [When to stop](#when-to-stop). `stats --notes` in each project lists how often a note was suggested and opened, and whether it held or failed. `find` marks a correction with `owner said DATE`. Then decide whether 30 days is the right limit.
 
 ## Decided by the owner
