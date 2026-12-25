@@ -274,6 +274,8 @@ The first useful question reads the project pages, entries and guidelines. Later
 
 The hook checks the project and source files each time. A different project, a new day, an edited source or a script update requires a fresh read. Changes to `synonyms.md` apply on the next question. If the cache is unavailable the hook reads Markdown directly. A confirmed project purge clears the cache. You can delete it at any time or set `JOURNAL_PROMPT_CACHE=off` in the client's environment to disable reuse and writes. The same applies to `tools/.prompt-weights`, which holds numbers calculated from the examples and no text.
 
+Python compiles a script each time it starts. The command that setup writes for new hooks loads the script as a module, so Python can reuse a compiled copy from `tools/__pycache__`. The copy holds code and no notes. An older hook command still works and starts more slowly. [Compare your hook files with the generated ones](skills/journal/SETUP.md#hooks-the-loop-without-relying-on-memory) to change it.
+
 The client allows three seconds. The hook reserves one second for startup and delivery by stopping its search after two seconds. An interrupted search sends nothing, leaves every ID available for the next question and increments `prompt_budget` in `stats`. Each Git lookup has half a second. If project detection times out, the hook uses only shared knowledge. The timer starts inside Python. A stalled process or slow startup can still exceed the client limit. Measure the complete command when investigating a timeout.
 
 ### Hook setup and quote checks

@@ -14,6 +14,12 @@ All notable changes to this project are documented in this file. The format is b
 - Vocabulary validation names the text it refuses. A project or folder with a one-letter name no longer makes words such as the Italian “a” private.
 - The keeper can record indirect descriptions for tool-specific advice. When ordinary search is silent, the prompt hook checks each combination separately and requires a complete subject and outcome in the same sentence. Existing reviews need no migration.
 
+### Changed
+
+- The prompt hook starts faster. Setup now writes a hook command that lets Python reuse a compiled copy of the script from `tools/__pycache__`. Existing hook commands keep working. To adopt the new one, replace the command as described in [the hook setup](skills/journal/SETUP.md#hooks-the-loop-without-relying-on-memory). Codex asks for approval of the changed command.
+- The hook loads fewer modules and builds the options of the requested command only.
+- `links` and `check` take time in proportion to the number of notes. Before, adding missing entries to a large domain or topic page slowed down with the square of its size.
+
 ## [1.6.0] - 2026-12-24
 
 Existing journals need no note migration or forced import. Use [Update it](skills/journal/SETUP.md#update-it) to move any thresholds previously edited in the script to the vault once.
