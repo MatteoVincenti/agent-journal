@@ -13,6 +13,7 @@ Start with the row that matches the change. Run `python3 scripts/docs.py --for P
 | Change search or prompt hooks | [Hook behaviour](README.md#hooks) and [operations](skills/journal/SCHEMA.md#operations) | Test a relevant question and a different task in the same tool. Check silence, repeated IDs and timeouts separately. |
 | Change brief capture or quote checks | [Record a brief](skills/journal/SKILL.md#record-a-brief) and [hook setup](skills/journal/SETUP.md#hooks-the-loop-without-relying-on-memory) | Check refused input, missing evidence and duplicate receipts. |
 | Change imports, vocabulary or rules | [Approval story](docs/stories/approve-a-rule.md), [schema](skills/journal/SCHEMA.md#rules-that-do-not-change) and the affected [keeper](skills/journal/references/keeper.md) or [curator](skills/journal/references/curator.md) procedure | Check one decision per brief. Only selected versions enter vocabulary review after approval. |
+| Build suggestions from owner corrections (proposed) | [Draft story](docs/stories/correct-an-agent-once.md) and [draft decision](docs/decisions/suggest-owner-corrections.md) | Get the owner's approval before changing code. Work through one step at a time. |
 | Trace evidence to rules | [Impact story](docs/stories/review-evidence-impact.md) and [report format](skills/journal/SCHEMA.md#rule-impact) | Test exact citations, approval, expiry and project visibility separately. Compare the ordinary report with the baseline. |
 | Change note formats | [Schema](skills/journal/SCHEMA.md) | Check that existing notes still pass `check` or document the migration. |
 | Change project removal | [Project removal](skills/journal/SKILL.md#a-project-is-renamed-or-deleted) | Test the dry run, confirmation after a change and recovery after interruption in an invented vault. |
@@ -37,6 +38,7 @@ Run `python3 scripts/docs.py --write` to refresh this table. Keep [user stories]
 | Document | Type | Read when | Read first |
 | --- | --- | --- | --- |
 | [caveats/what-the-checks-prove.md](docs/caveats/what-the-checks-prove.md) | caveat | A local check passes but the commit, installation or client behaves differently | — |
+| [decisions/suggest-owner-corrections.md](docs/decisions/suggest-owner-corrections.md) | decision (draft) | Building or reviewing suggestions from owner corrections | — |
 | [guides/design/choose-design-tools.md](docs/guides/design/choose-design-tools.md) | guide | Choosing a tool for an explicit visual, prototype or browser task | — |
 | [guides/design/prepare-image.md](docs/guides/design/prepare-image.md) | guide | Preparing a new draft or recording an approved export | [rules/design/images.md](docs/rules/design/images.md) |
 | [guides/test-search.md](docs/guides/test-search.md) | guide | Changing how a question selects or ranks journal suggestions | — |
