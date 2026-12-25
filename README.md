@@ -90,11 +90,16 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Record one finding now | `journal.py add` |
 | Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
+| See which notes help | `journal.py stats --notes` |
 | Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) |
 | Trace a version change or expired source to shared rules | [`journal.py review --impact`](#which-rules-need-review) |
 | Set import and consolidation thresholds for all clients using a vault | [`journal.py thresholds`](#configure-thresholds) |
 
 Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
+
+`stats --notes` shows how often the prompt hook suggested each note, how often an agent opened it, and whether the briefs report that it held or failed. A note that is often suggested and never opened may need narrower conditions. The counts cover the whole vault. The report names only shared notes and those of the current project unless you add `--all-projects`.
+
+For this report the journal records the date, the action and the note ID in `tools/note-use.tsv`. The file is readable only by the owner and holds no question, project name or session ID. To stop recording for every client, run `journal.py stats --notes --log off`. Use `--log on` to resume. You can delete the file at any time.
 
 ## Configure thresholds
 
