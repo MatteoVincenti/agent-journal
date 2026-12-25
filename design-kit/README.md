@@ -8,3 +8,4 @@ Use the [design rule](../docs/rules/design/images.md) and [approval procedure](.
 | --- | --- |
 | [Logo](shared/logo/README.md) | The logo and the symbol of Agent Journal, for light, dark and coloured backgrounds |
 | [Project page](../site/README.md#approval) | The page that explains and installs the journal. Its sources stay in `site/`. |
+| [Social preview](repository/social-preview/README.md) | The image of a shared link to the repository, uploaded in the GitHub settings |
