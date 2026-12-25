@@ -1,6 +1,6 @@
 ---
 type: guide
-status: draft
+status: stable
 description: Prepare, publish, check and withdraw the project page on GitHub Pages.
 read_when: Creating, publishing or withdrawing the project page
 tags: [github, hosting, website]
@@ -12,7 +12,7 @@ stale_after: 2027-03-25
 
 # Publish the project page
 
-This is a draft until the first deployment has passed the [checks below](#check-what-visitors-receive). The [page](../../site/README.md), its tests and the workflow are in the repository.
+The page has been online since 25 December 2026, when its first deployment passed the [checks below](#check-what-visitors-receive). The [page](../../site/README.md), its tests and the workflow are in the repository.
 
 ## Get four decisions first
 
