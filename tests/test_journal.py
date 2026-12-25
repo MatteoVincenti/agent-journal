@@ -45,6 +45,38 @@ def guide(part):
     return next(block for block in blocks if part in block)
 
 
+EVERYDAY = {code: [form.format(verb, thing) for form in forms for verb in verbs for thing in things] for code, forms, verbs, things in (
+    ("en", ("how do I {} the {}", "could you {} my {} before lunch"), ("paint", "compare", "translate", "book"),
+     ("kitchen wall", "train tickets", "cover letter", "holiday budget", "garden lamp", "running shoes")),
+    ("it", ("come si fa a {} {}", "mi aiuti a {} {} entro domani"), ("dipingere", "confrontare", "tradurre", "prenotare"),
+     ("la cucina", "i biglietti del treno", "la lettera", "il bilancio delle vacanze", "la lampada", "le scarpe")),
+    ("ja", ("{1}を{0}方法を教えてください", "明日までに{1}を{0}のを手伝って"), ("塗る", "比べる", "訳す", "予約する"),
+     ("台所の壁", "電車の切符", "手紙", "旅行の予算", "庭の灯り", "運動靴")))}
+# Invented advice: labels printed by Finch come out blank when the roll is loaded the wrong way round.
+LABELS = {
+    "en": {"asks": ["the shipping labels come out completely blank", "every sticker leaves the printer white with nothing on it",
+                    "why is there no text on the parcel tags I printed", "labels were fine yesterday, now they are empty",
+                    "I get blank stickers after changing the roll", "nothing shows up on the address tags",
+                    "the printed tag is just white paper", "stickers feed through but stay empty"],
+           "others": ["how do I add a logo to the shipping labels", "change the font size on the address tags",
+                      "print two copies of every sticker", "which label size fits a small parcel",
+                      "export the labels as a pdf", "the labels print in the wrong order"],
+           "effect": ["blank", "empty stickers", "white paper", "no text"], "names": ["fnch"]},
+    "it": {"asks": ["le etichette di spedizione escono completamente bianche", "ogni adesivo esce vuoto dalla stampante",
+                    "perché sulle etichette dei pacchi non c'è scritto niente", "ieri andava, oggi le etichette sono vuote",
+                    "dopo aver cambiato il rotolo gli adesivi restano bianchi", "non compare nulla sui cartellini con l'indirizzo",
+                    "il cartellino stampato è solo carta bianca", "gli adesivi scorrono ma restano senza testo"],
+           "others": ["come aggiungo il logo alle etichette di spedizione", "cambiare la dimensione del carattere sui cartellini",
+                      "stampare due copie di ogni adesivo", "quale formato di etichetta va bene per un pacco piccolo",
+                      "esportare le etichette in pdf", "le etichette escono nell'ordine sbagliato"],
+           "effect": ["bianche", "adesivi vuoti", "carta bianca", "senza testo"], "names": []},
+    "ja": {"asks": ["配送ラベルが真っ白で出てくる", "シールに何も印刷されない", "荷札に文字が出ないのはなぜ", "昨日は普通だったのに今日はラベルが白紙",
+                    "ロールを替えたらシールが白いまま", "宛名のラベルに何も表示されない", "印刷した荷札がただの白い紙", "ラベルは出てくるけど空白のまま"],
+           "others": ["配送ラベルにロゴを入れたい", "宛名の文字を大きくする方法", "シールを二枚ずつ印刷したい", "小さい荷物に合うラベルの大きさは",
+                      "ラベルをPDFに書き出したい", "ラベルの順番が違う"],
+           "effect": ["真っ白", "白紙", "何も印刷されない", "空白のまま"], "names": ["フィンチ"]}}
+
+
 class JournalTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -268,14 +300,27 @@ class JournalTest(unittest.TestCase):
         target = approved.stdout.split("Vocabulary only: ")[1].strip()
         row, = json.loads(self.run_tool("vocabulary", target).stdout)["items"]
         self.assertEqual(["en", "it"], row["languages"])
-        review = dict(id=target, revision=row["revision"], terms={
-            "en": [["pattern"], ["partial match"]], "it": [["modello"], ["corrispondenza parziale"]]})
-        saved = self.run_tool("vocabulary", "--save", text=json.dumps([review]))
+        terms = {"en": {"asks": ["my search also finds longer words", "the filter matches part of a word", "why does cat hit category",
+                                 "the expression catches too much text", "only whole words should be found",
+                                 "partial hits show up in the results", "search used to return exact words, now it returns fragments",
+                                 "the query picks up words that merely contain it"],
+                        "others": ["how do I search in several folders", "make the search ignore capital letters", "replace every word in a file",
+                                   "count how often a word appears", "save my search for later", "sort the results by date"],
+                        "effect": ["longer words", "part of a word", "partial hits", "too much text"]},
+                 "it": {"asks": ["la ricerca trova anche parole più lunghe", "il filtro prende solo un pezzo di parola", "perché con oro trova lavoro",
+                                 "l'espressione cattura troppo testo", "vorrei trovare soltanto parole intere", "nei risultati ci sono corrispondenze parziali",
+                                 "prima dava parole esatte, adesso dà frammenti", "la ricerca pesca parole che la contengono e basta"],
+                        "others": ["come cerco in più cartelle", "ignorare le maiuscole nella ricerca", "sostituire ogni parola in un file",
+                                   "contare quante volte compare una parola", "salvare la ricerca per dopo", "ordinare i risultati per data"],
+                        "effect": ["parole più lunghe", "pezzo di parola", "corrispondenze parziali", "troppo testo"]}}
+        review = dict(id=target, revision=row["revision"], terms=terms)
+        everyday = {code: EVERYDAY[code] for code in terms}
+        saved = self.run_tool("vocabulary", "--save", text=json.dumps([review, dict(everyday=everyday)]))
         self.assertEqual(0, saved.returncode, saved.stderr)
         self.assertEqual(0, json.loads(self.run_tool("vocabulary", target, "--coverage").stdout)["remaining"])
         self.assertEqual([], json.loads(self.run_tool("vocabulary", target).stdout)["items"])
         for client in ("claude", "codex"):
-            for prompt in ("pattern partial match", "modello corrispondenza parziale"):
+            for prompt in ("the search returns longer words, partial hits everywhere", "la ricerca mi trova pezzi di parola invece di parole intere"):
                 result = self.configured_hook(client, "UserPromptSubmit", {"prompt": prompt})
                 self.assertIn(target, result)
                 self.assertNotIn("TST-1", result)
@@ -1851,6 +1896,174 @@ class JournalTest(unittest.TestCase):
             self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(before, self.tree())
 
+    def label_entry(self, **fields):
+        """One entry about Finch, with English, Italian and Japanese as the languages of the vault."""
+        made = self.create(**{**dict(title="Load the Finch roll with the coated side up", keywords="Finch, thermal roll, coating",
+                                     applies_when="Finch prints labels", summary="Turn the roll over.", tools=["Finch 3"],
+                                     projects=["All projects"]), **fields})
+        self.assertEqual(0, made.returncode, made.stderr)
+        path = self.vault / "synonyms.md"
+        if "Languages:" not in path.read_text(encoding="utf-8"):
+            path.write_text(path.read_text(encoding="utf-8") + "Languages: it, ja\n", encoding="utf-8")
+        return path
+
+    def save_examples(self, item="JRN-4", terms=LABELS, everyday=EVERYDAY):
+        row, = json.loads(self.run_tool("vocabulary", item, "--all-projects").stdout)["items"]
+        records = [dict(id=item, revision=row["revision"], terms=terms)] + ([dict(everyday=everyday)] if everyday else [])
+        return self.run_tool("vocabulary", "--all-projects", "--save", text=json.dumps(records))
+
+    def ask(self, question, **env):
+        return self.hook("prompt", text=json.dumps({"prompt": question}), **env).stdout
+
+    def test_examples_find_a_new_wording_in_both_hooks_and_leave_nearby_tasks_alone(self):
+        path = self.label_entry()
+        listed = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)
+        self.assertEqual(["en", "it", "ja"], listed["everyday"])
+        saved = self.save_examples()
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        before = path.read_bytes()
+        wanted = ["Finch prints my parcel stickers blank since this morning, nothing on them",
+                  "Da stamattina Finch stampa gli adesivi dei pacchi bianchi, senza niente sopra",
+                  "Finchで印刷した荷物のシールが白紙になります", "the tags from fnch are white, no text at all",
+                  "フィンチのラベルが真っ白です"]
+        others = ["Finch: can I print my logo on the parcel stickers?", "In Finch vorrei due copie di ogni etichetta",
+                  "Finchのラベルを大きくしたい", "Rook prints my parcel stickers blank, nothing on them",
+                  "my parcel stickers come out blank, nothing on them",
+                  "Finch works well today. How do I paint a blank kitchen wall?", "ok Finch", "grazie"]
+        for client in ("codex", "claude"):
+            def submit(question, session, client=client):
+                return self.configured_hook(client, "UserPromptSubmit", {"prompt": question, "session_id": session})
+            for i, question in enumerate(wanted):
+                self.assertIn("JRN-4", submit(question, f"s{i}"), question)
+                self.assertEqual("", submit(question, f"s{i}"), "a repeated suggestion")
+            for question in others:
+                self.assertEqual("", submit(question, "other"), question)
+        self.assertEqual(before, path.read_bytes())
+        for file in self.vault.rglob("*"):
+            if file.is_file():
+                self.assertNotIn(b"since this morning", file.read_bytes())
+
+    def test_examples_choose_between_competing_advice_for_the_same_tool(self):
+        self.label_entry()
+        self.label_entry(title="Sort the Finch queue before printing", keywords="Finch, queue, order", summary="Sort it.")
+        listed = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)
+        self.assertEqual(["Sort the Finch queue before printing"], listed["items"][0]["nearby"])
+        order = {"en": {"asks": ["the shipping labels print in the wrong order", "stickers come out in a random sequence",
+                                 "parcel tags no longer follow the order list", "last label is printed first",
+                                 "the sequence of address tags is mixed up", "why are my stickers shuffled",
+                                 "labels used to be sorted by route, now they are jumbled", "tags arrive out of sequence"],
+                        "others": ["the shipping labels come out blank", "add a logo to the stickers", "print two copies of each tag",
+                                   "change the font of the address tags", "export the labels as a pdf", "which label size fits a parcel"],
+                        "effect": ["wrong order", "random sequence", "shuffled", "out of sequence"]}}
+        self.assertEqual(0, self.save_examples().returncode)
+        saved = self.save_examples("JRN-5", order, None)
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        for question, item in (("Finch printed the parcel stickers shuffled, not in the order of my list", "JRN-5"),
+                               ("Finch printed the parcel stickers blank, there is no text", "JRN-4")):
+            self.assertEqual([item], re.findall(r"JRN-\d+", self.ask(question)), question)
+
+    def test_examples_are_checked_as_a_whole_before_anything_is_written(self):
+        path = self.label_entry()
+        self.label_entry(title="Restart the Rook spooler", keywords="Rook, spooler", applies_when="Rook prints", tools=["Rook 2"])
+        before = path.read_bytes()
+        english = LABELS["en"]
+        def change(**fields):
+            return {"it": LABELS["it"], "en": {**english, **fields}}
+        for terms, everyday, reason in (
+                (LABELS, None, "everyday messages"), (LABELS, {**EVERYDAY, "en": EVERYDAY["en"][:47]}, "48 to 96"),
+                (LABELS, {**EVERYDAY, "fr": EVERYDAY["en"]}, "requested languages"),
+                (change(asks=english["asks"][:7]), EVERYDAY, "asks of JRN-4 in en"),
+                (change(asks=english["asks"][:7] + [english["asks"][0].upper()]), EVERYDAY, "distinct"),
+                (change(others=english["others"][:5] + ["export the labels for my-app"]), EVERYDAY, "the name of a project"),
+                (change(effect=["blank", "empty", "white", "password: hunter2hunter2"]), EVERYDAY, "Text 4 of effect of JRN-4 in en looks like a secret"),
+                (change(effect=["blank", "empty", "white", "(?)"]), EVERYDAY, "has no words"),
+                (change(names=["rook"]), EVERYDAY, "another recorded tool"), (change(names=["help"]), EVERYDAY, "ordinary word"),
+                (change(solution=["turn the roll"]), EVERYDAY, "need asks")):
+            refused = self.save_examples(terms=terms, everyday=everyday)
+            self.assertNotEqual(0, refused.returncode, reason)
+            self.assertIn(reason, refused.stderr)
+            self.assertEqual(before, path.read_bytes())
+        self.assertEqual(0, self.save_examples().returncode)
+        reviewed = path.read_bytes()
+        changed = {"en": {**english, "effect": [*english["effect"], "faded to white"]}}
+        row, = json.loads(self.run_tool("vocabulary", "JRN-4", "--revise").stdout)["items"]
+        record = dict(id="JRN-4", revision=row["revision"], terms=changed)
+        self.assertIn("Already reviewed", self.run_tool("vocabulary", "--save", text=json.dumps([record])).stderr)
+        self.assertIn("already has everyday messages", self.run_tool("vocabulary", "--save", text=json.dumps(
+            [dict(everyday={"en": [text + " please" for text in EVERYDAY["en"]]})])).stderr)
+        self.assertEqual(reviewed, path.read_bytes())
+        record["previous"] = {"en": row["previous"]["en"]}
+        self.assertEqual(0, self.run_tool("vocabulary", "--save", text=json.dumps([record])).returncode)
+        self.assertEqual(1, path.read_text(encoding="utf-8").count("Examples JRN-4 " + row["revision"] + " en:"))
+        self.assertIn("faded to white", path.read_text(encoding="utf-8"))
+
+    def test_expressions_from_an_earlier_release_work_until_examples_complete_them(self):
+        path = self.label_entry()
+        row, = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)["items"]
+        old = dict(id="JRN-4", revision=row["revision"], terms={"en": [["parcel", "label"], ["torn", "ripped"]], "it": [], "ja": []})
+        self.assertEqual(0, self.run_tool("vocabulary", "--save", text=json.dumps([old])).returncode)
+        question = "Finch leaves every parcel label torn"
+        self.assertIn("JRN-4", self.ask(question))
+        report = json.loads(self.run_tool("vocabulary", "JRN-4", "--coverage").stdout)
+        self.assertEqual((1, dict(reviewed=0, skipped=0, pending=1, expressions_only=1), dict(reviewed=0, skipped=1, pending=0, expressions_only=0)),
+                         (report["remaining"], report["languages"]["en"], report["languages"]["it"]))
+        row, = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)["items"]
+        self.assertEqual(["en"], row["languages"])
+        self.assertIn("Already reviewed", self.save_examples(terms={"it": LABELS["it"]}, everyday={"it": EVERYDAY["it"]}).stderr)
+        self.assertEqual(0, self.save_examples(terms={"en": LABELS["en"]}, everyday={"en": EVERYDAY["en"]}).returncode)
+        self.assertIn(f"Cue JRN-4 {row['revision']} en: parcel, label / torn, ripped", path.read_text(encoding="utf-8"))
+        self.assertEqual(0, json.loads(self.run_tool("vocabulary", "JRN-4", "--coverage").stdout)["remaining"])
+        self.assertIn("JRN-4", self.ask("Finch gives me blank parcel stickers with no text"))
+        self.assertEqual("", self.ask("Finch: change the font on every parcel label"))
+        skip = dict(id="JRN-4", revision=row["revision"], terms={"en": []})
+        review, = json.loads(self.run_tool("vocabulary", "JRN-4", "--revise").stdout)["items"]
+        skip["previous"] = {"en": review["previous"]["en"]}
+        self.assertEqual(0, self.run_tool("vocabulary", "--save", text=json.dumps([skip])).returncode)
+        self.assertNotIn("Examples JRN-4", path.read_text(encoding="utf-8"))
+
+    def test_example_models_are_private_disposable_and_follow_the_dictionary(self):
+        path = self.label_entry()
+        self.assertEqual(0, self.save_examples().returncode)
+        cache = self.vault / "tools/.prompt-weights"
+        self.assertEqual(0o600, cache.stat().st_mode & 0o777)
+        ready = cache.read_bytes()
+        question = "Finch prints my parcel stickers blank, nothing on them"
+        self.assertIn("JRN-4", self.ask(question))
+        self.assertEqual(ready, cache.read_bytes())
+        for damage in (b"", b"other data", ready[:-9], ready[:-1] + bytes([ready[-1] ^ 1])):
+            cache.write_bytes(damage)
+            self.assertIn("JRN-4", self.ask(question))
+            self.assertEqual(0o600, cache.stat().st_mode & 0o777)
+        cache.unlink()
+        self.assertIn("JRN-4", self.ask(question, JOURNAL_PROMPT_CACHE="off"))
+        self.assertFalse(cache.exists())
+        self.assertIn("JRN-4", self.ask(question))
+        self.assertTrue(cache.exists())
+        text = path.read_text(encoding="utf-8")
+        path.write_text("".join(line for line in text.splitlines(keepends=True) if not line.startswith("Examples JRN-4")), encoding="utf-8")
+        self.assertEqual("", self.ask(question))
+        path.write_text(text.replace("Everyday en:", "Everyday xx:"), encoding="utf-8")
+        self.assertEqual("", self.ask(question), "examples need the everyday messages of their language")
+
+    def test_a_purge_removes_examples_and_their_models(self):
+        path = self.label_entry(projects=["zebra-tool"])
+        self.assertEqual(0, self.save_examples().returncode)
+        self.assertTrue((self.vault / "tools/.prompt-weights").exists())
+        done = self.purge()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertNotIn("Examples", path.read_text(encoding="utf-8"))
+        self.assertIn("Everyday en:", path.read_text(encoding="utf-8"))
+        self.assertFalse((self.vault / "tools/.prompt-weights").exists())
+
+    def test_a_one_letter_folder_does_not_make_an_article_private(self):
+        self.label_entry()
+        folder = self.home / "a"
+        folder.mkdir(exist_ok=True)
+        row, = json.loads(self.run_tool("vocabulary", "JRN-4", cwd=folder).stdout)["items"]
+        record = dict(id="JRN-4", revision=row["revision"], terms={"it": [["stampa a caldo"], ["resta bianca"]]})
+        saved = self.run_tool("vocabulary", "--save", text=json.dumps([record]), cwd=folder)
+        self.assertEqual(0, saved.returncode, saved.stderr)
+
     def test_cue_paraphrases_require_complete_independent_evidence(self):
         query_type = runpy.run_path(str(TOOL))["CueQuery"]
         for value, query in [
@@ -1933,9 +2146,9 @@ class JournalTest(unittest.TestCase):
         saved = self.run_tool("vocabulary", "--include", "ar", "--save", text=json.dumps([row]))
         self.assertEqual(0, saved.returncode, saved.stderr)
         after = coverage()
-        self.assertEqual(0, after["remaining"])
-        self.assertEqual(dict(reviewed=1, skipped=0, pending=0), after["languages"]["en"])
-        self.assertEqual(dict(reviewed=0, skipped=1, pending=0), after["languages"]["ar"])
+        self.assertEqual(1, after["remaining"], "expressions of an earlier release still need examples")
+        self.assertEqual(dict(reviewed=0, skipped=0, pending=1, expressions_only=1), after["languages"]["en"])
+        self.assertEqual(dict(reviewed=0, skipped=1, pending=0, expressions_only=0), after["languages"]["ar"])
         self.assertNotIn("pattern", json.dumps(after))
         page = self.vault / "wiki/guidelines/Guideline — Testing.md"
         page.write_text(page.read_text().replace("Prefer the anchored pattern", "Check the pattern"))
@@ -1955,7 +2168,7 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(3, batch("--all-projects")["remaining"])
         row, = batch("TST-1")["items"]
         self.assertEqual(["en"], row["languages"])
-        record = dict(id="TST-1", revision=row["revision"], terms={"en": [["pattern"], ["anchored", "boundary"]]})
+        record = dict(id="TST-1", revision=row["revision"], terms={"en": []})
         result = self.run_tool("vocabulary", "--save", text=json.dumps([record]))
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([], batch("TST-1")["items"])
@@ -1985,7 +2198,7 @@ class JournalTest(unittest.TestCase):
         other = next(s for s in path.read_text().splitlines() if " nl: " in s)
         review, = current("--revise")
         self.assertEqual({"en": "pattern / after editing, wrong boundary"}, review["previous"])
-        self.assertEqual([], current())
+        self.assertEqual(["en"], current()[0]["languages"])
         self.assertNotEqual(0, self.run_tool("vocabulary", "--revise").returncode)
         self.assertNotEqual(0, save({"en": []}, previous={}).returncode)
         revised = {"en": [["pattern"], ["wrong boundary"]]}

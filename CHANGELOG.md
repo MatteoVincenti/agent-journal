@@ -10,6 +10,8 @@ All notable changes to this project are documented in this file. The format is b
 
 - After a successful rule approval, the journal skill sends the selected versions to the keeper for vocabulary review in the vault's languages. Interrupted reviews can resume by ID without importing briefs or repeating the approval.
 - Prompt suggestions filter out short matches that only repeat a reviewed subject and isolated fragments of a task in an unrelated request. Manual search stays available.
+- The prompt hook recognises questions in the user's own words. For each item and language the keeper writes example requests, nearby requests that need other advice, expressions of the symptom and other names of the tool. A small classifier in the script compares a question with them, in any language or script. It uses the standard library, calls no language model and stores no question. It compares word parts, not meaning: it still misses some descriptions and can suggest an item for a nearby request. Earlier expressions keep working until the regular import adds examples, up to 20 items at a time.
+- Vocabulary validation names the text it refuses. A project or folder with a one-letter name no longer makes words such as the Italian “a” private.
 - The keeper can record indirect descriptions for tool-specific advice. When ordinary search is silent, the prompt hook checks each combination separately and requires a complete subject and outcome in the same sentence. Existing reviews need no migration.
 
 ## [1.6.0] - 2026-12-24

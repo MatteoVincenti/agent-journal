@@ -26,10 +26,13 @@ python3 -m unittest discover -s tests -v \
   -k test_recurring_task_fragment \
   -k test_task_fragments_need_a_qualifier \
   -k test_indirect_descriptions \
+  -k test_examples \
+  -k test_example_models \
+  -k test_expressions_from_an_earlier_release \
   -k test_configured_hooks_reject_a_remote_fragment
 ```
 
-Check that all 13 tests ran. They cover first use, task selection, separated clues, indirect descriptions, silent prompts, deadlines and [approval through vocabulary review](../stories/approve-a-rule.md). Run the [full suite](../../DEVELOPMENT.md#run-the-full-suite) before opening a pull request.
+Check that all 18 tests ran. They cover first use, task selection, separated clues, indirect descriptions, examples and their fitted weights, silent prompts, deadlines and [approval through vocabulary review](../stories/approve-a-rule.md). Run the [full suite](../../DEVELOPMENT.md#run-the-full-suite) before opening a pull request.
 
 ## Investigate a change in results
 
@@ -40,3 +43,13 @@ Check that all 13 tests ran. They cover first use, task selection, separated clu
 5. If vocabulary also changes, repeat with the same code and only the vocabulary changed. Report which languages and clients you actually checked.
 
 For [indirect descriptions](../../README.md#when-you-describe-the-result-in-other-words), try a subject and an outcome in the same sentence. Move an optional condition one sentence away, then two. Check that the product name alone cannot supply either clue. Try moving the outcome into a separate request. Keep cases used to adjust expressions out of the blind comparison. Freeze the code and vocabulary before evaluating new questions.
+
+## Measure examples
+
+The keeper's [examples](../../skills/journal/SCHEMA.md#operations) decide what the hook can recognise, so test the instructions as well as the code.
+
+1. Prepare invented advice, neutral situations, questions and vocabulary with separate authors. The author of the questions sees only the situations. The keeper sees only the journal and its procedure. Texts from related language models share wording, so add questions from real use when their owner agrees, and report them separately.
+2. For every situation that fits an item, add one about the same tool and object that needs something else. Include unrelated messages that mention the tool in passing.
+3. Compare the earlier code and vocabulary, the new code with the same vocabulary, and the new code with the new vocabulary. The second comparison should show almost no change.
+4. Choose the score limits and training weights on one set. Use another set once, after recording the digests of the code and the vocabulary. If you change either afterwards, prepare a new set.
+5. Try a vault with a single item as well as one with several items for the same tool.
