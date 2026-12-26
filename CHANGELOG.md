@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- `new` stopped with a Python error when its input was valid JSON but not an object, such as an entry inside a list. It now refuses the input and says what to send.
+
 ## [1.11.0] - 2026-12-26
 
 ### Added
