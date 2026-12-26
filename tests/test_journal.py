@@ -129,13 +129,18 @@ class JournalTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(TOOL), *args], input=text, capture_output=True, text=True, env=env, cwd=cwd or cls.home)
 
     @classmethod
-    def create(cls, *options, **fields):
+    def draft(cls, **fields):
+        """The JSON that the keeper sends, with the given fields changed."""
         title, owner = str(fields.get("title", "Zebra lesson")), "".join(fields.get("projects", ["zebra-tool"])[:1])
         entry = dict(title="Zebra lesson", summary="Do it.", keywords="alpha, beta", applies_when="Testing.", entry_type="Lesson",
                      author="Codex", date="2026-12-18", confidence="Verified", domain="Testing", topics=["testing"], projects=["zebra-tool"],
                      what_to_do="Do it.", what_happened="It failed.", context="A test.", evidence=f"A run of {title}.", history="- 2026-12-18 Codex recorded it.",
                      briefs=[f"## Brief 2026-12-18T08:00Z Codex {owner}\nBody"])
-        return cls.run_tool("new", "--create-hubs", *options, text=json.dumps({**entry, **fields}))
+        return json.dumps({**entry, **fields})
+
+    @classmethod
+    def create(cls, *options, **fields):
+        return cls.run_tool("new", "--create-hubs", *options, text=cls.draft(**fields))
 
     def tree(self):
         return {str(p.relative_to(self.vault)): p.read_bytes().rstrip() for p in self.vault.rglob("*")
@@ -4462,6 +4467,77 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         (self.vault / "setup").mkdir(exist_ok=True)
         fill = next(block for block in blocks if "<<'FILL'" in block)
         self.assertIn("left from an earlier run", subprocess.run(["bash", "-c", fill], capture_output=True, text=True, env=env).stdout)
+
+    def test_each_refused_entry_names_its_problem_and_writes_nothing(self):
+        before = self.tree()
+        for fields, problem in (
+                (dict(summary=" ", keywords=""), "missing summary, keywords."),
+                (dict(entry_type="Note"), "unknown entry_type or confidence"),
+                (dict(confidence="Sure"), "unknown entry_type or confidence"),
+                (dict(topics="testing"), "are lists of strings"),
+                (dict(tools=[1]), "are lists of strings"),
+                (dict(context=["A test."]), "every other value is a string"),
+                (dict(author="codex"), "author is one capitalised word"),
+                (dict(date="2026-02-30"), "dates are YYYY-MM-DD"),
+                (dict(checked="soon"), "dates are YYYY-MM-DD"),
+                (dict(valid_until="soon"), "valid_until must be a calendar date"),
+                (dict(models=["m" * 61]), "at most 60 characters each"),
+                (dict(topics=["unit/testing"]), "a domain, topic or project name needs a letter"),
+                (dict(briefs=["A brief without its header"]), "header line included"),
+                (dict(topics=["Testing"]), "the page is named 'Topic — testing'"),
+                (dict(related=["JRN-1", "JRN-99"]), "related note JRN-99 does not exist"),
+                # The first problem in this order is the one the keeper reads.
+                (dict(entry_type="Note", author="codex", related=["JRN-99"]), "unknown entry_type or confidence")):
+            with self.subTest(fields=fields):
+                result = self.create(**fields)
+                self.assertEqual((2, ""), (result.returncode, result.stdout))
+                self.assertIn("Entry refused: ", result.stderr)
+                self.assertIn(problem, result.stderr)
+        secret = self.create(evidence="token ghp_" + "a1B2" * 9)
+        self.assertEqual(3, secret.returncode)
+        self.assertIn("looks like a credential", secret.stderr)
+        self.assertIn("not valid JSON", self.run_tool("new", text="{").stderr)
+        self.assertIn("no page 'Topic — rockets'", self.run_tool("new", text=self.draft(topics=["rockets"])).stderr)
+        self.assertEqual(before, self.tree())
+
+    def test_a_new_entry_keeps_the_layout_of_its_fields_and_sections(self):
+        result = self.create(title='Quote: a "path" / with spaces', topics=["testing", "3D scenes"], tools=["zsh"], models=["Model 5"],
+                             related=["JRN-1"], checked="2026-12-19", valid_until="2027-12-18", summary="Quote\n  the path.")
+        self.assertEqual(("Created JRN-4 Quote - a \"path\" - with spaces\n", ""), (result.stdout, result.stderr))
+        text = self.note("JRN-4").read_text(encoding="utf-8")
+        front, body = text.split("\n---\n", 1)
+        self.assertEqual("""---
+type: entry
+entry_id: JRN-4
+title: "Quote: a \\"path\\" / with spaces"
+status: Current
+confidence: Verified
+entry_type: Lesson
+author: Codex
+date: 2026-12-18
+domain: Testing
+topics:
+  - testing
+  - "3D scenes"
+projects:
+  - zebra-tool
+tools:
+  - zsh
+models:
+  - Model 5
+checked: 2026-12-19
+valid_until: 2027-12-18
+summary: "Quote the path."
+keywords: "alpha, beta"
+applies_when: "Testing."
+raw: "[[JRN-4]]\"""", front)
+        self.assertEqual(["What to do", "What happened", "Context", "Evidence", "History", "Links", "Diagram"],
+                         re.findall(r"(?m)^## (.+)$", body))
+        self.assertIn("- Related: [[JRN-1 Pin the quokka linter]]\n", body)
+        self.assertIn("- Related: [[JRN-4 ", self.note("JRN-1").read_text(encoding="utf-8"))
+        self.assertIn("\nbriefs:\n  - \"Brief 2026-12-18T08:00Z Codex zebra-tool\"\n---\n\n## Brief ",
+                      (self.vault / "raw/entries/JRN-4.md").read_text(encoding="utf-8"))
+        self.assertIn("all checks passed", self.run_tool("check").stdout)
 
     def test_an_entry_that_cannot_be_written_leaves_nothing_behind(self):
         refused = self.create(title="bad\x00title")
