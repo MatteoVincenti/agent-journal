@@ -1,11 +1,4 @@
 {
-  "banner-design": {
-    "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
-    "ref": "v2.15.0",
-    "sha256": "b93e3d212ff8aac33563c660fc4a8d55787b575dd46922a6d3e8631144bb4fde",
-    "skillPath": ".claude/skills/banner-design/SKILL.md",
-    "source": "nextlevelbuilder/ui-ux-pro-max-skill"
-  },
   "brand": {
     "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
     "ref": "v2.15.0",
@@ -59,20 +52,6 @@
     "sha256": "0498a4652f00019b43a762ac36595b433e292a811e2915d789b66c89e66c9e60",
     "skillPath": "packages/playwright-core/src/tools/skills/playwright-trace/SKILL.md",
     "source": "microsoft/playwright"
-  },
-  "slides": {
-    "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
-    "ref": "v2.15.0",
-    "sha256": "8c8f40c333bd7b309c2fc104f2fb22440cd2add881585ab5e980ac0c94c9396d",
-    "skillPath": ".claude/skills/slides/SKILL.md",
-    "source": "nextlevelbuilder/ui-ux-pro-max-skill"
-  },
-  "ui-styling": {
-    "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
-    "ref": "v2.15.0",
-    "sha256": "bb65fca4bf265bbdc4bcfc3fe79d2047dcc1241d00fe334d1985b7edb6b8d09f",
-    "skillPath": ".claude/skills/ui-styling/SKILL.md",
-    "source": "nextlevelbuilder/ui-ux-pro-max-skill"
   },
   "ui-ux-pro-max": {
     "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",

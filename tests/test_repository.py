@@ -132,8 +132,6 @@ class RepositoryTest(unittest.TestCase):
                     self.assertNotEqual(".env", node.value, path)
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                     self.assertNotEqual("load_env", node.func.id, path)
-        for path in (".coverage", "tests/coverage-ui.json"):
-            self.assertFalse((source / "ui-styling/scripts" / path).exists())
 
     def test_reviewers_use_the_same_procedure(self):
         for name in ("code-reviewer", "page-reviewer", "copy-reviewer"):

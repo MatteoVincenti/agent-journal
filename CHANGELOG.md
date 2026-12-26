@@ -11,6 +11,10 @@ All notable changes to this project are documented in this file. The format is b
 - The source of a project page, its browser tests and a CI job that runs them in Chrome are in `site/`. A merge that changes the page publishes it at <https://matteovincenti.github.io/agent-journal/>, and the README links to it. The page is not part of the installed skill.
 - The project page grows with the window on screens larger than 2560 by 1440, gives each control 44 pixels on touch screens of any width, and no longer scrolls sideways or cuts a label at some widths. Its sitemap gives the date of the release.
 
+### Removed
+
+- The checkout no longer includes the `ui-styling`, `slides` and `banner-design` procedures for contributors, with their fonts. Nothing in this repository used them, and the installed skill never contained them.
+
 ### Fixed
 
 - The skill says that Claude Code finds a generated skill only through a link in `~/.claude/skills/`.
