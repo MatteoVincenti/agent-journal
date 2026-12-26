@@ -14,6 +14,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Fixed
 
 - The skill says that Claude Code finds a generated skill only through a link in `~/.claude/skills/`.
+- The keeper's procedure lists the `CORRECTION:` line in its final answer, so the agent can always report the entry of a correction.
 
 ## [1.10.0] - 2026-12-25
 
