@@ -8,6 +8,11 @@ All notable changes to this project are documented in this file. The format is b
 
 - Once a day, the first `find` asks GitHub for the number of the latest release. When a newer one exists, the result starts with one line that names it. This is on in new and existing journals. Turn it off with `journal.py update --check off`. The request holds no project, note, path or installed version. GitHub receives the network address of the computer. No hook makes a request.
 - `journal.py update` asks at once and compares the latest release with the installed script. It installs nothing. `update --skip VERSION` records that you do not want that release.
+- The skill has a procedure for a new release. The agent finishes your task, says what the release changes and asks once. The keeper and the curator pass the line on.
+
+### Changed
+
+- One yes to a version covers the script and the skill files without local edits. The agent still shows the differences and asks for edited files, for your global instruction files and for client settings.
 
 ## [1.10.1] - 2026-12-26
 

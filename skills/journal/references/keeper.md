@@ -153,4 +153,5 @@ A brief with the line `Owner said: YYYY-MM-DD` below its `Brief ID:` is a correc
 - Each entry created or updated: id and title. Entries confirmed or questioned by `Applied:` lines, by id. Briefs dropped or returned to the inbox, with the reason. Claimed files archived or left. Include a numbered summary by original position with the action, destination and reason. Keep the PROMOTE and CONSOLIDATE lines last.
 - `CONTRADICTION: JRN-<n> against <rule ID>: <one sentence>` for each one.
 - One `CORRECTION:` line for each [owner's correction](#an-owners-correction).
+- The `Update available:` line, if a search printed it. Copy it and do not install anything. The session that launched you asks the owner.
 - The `PROMOTE:` line of step 11, then the `CONSOLIDATE:` line, as the last line.

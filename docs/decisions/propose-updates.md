@@ -9,7 +9,7 @@ related: [guides/verify-client-setup.md]
 
 # Propose a new release, never install it alone
 
-The owner has made the decisions listed at the end. Steps 1 and 2 are implemented. The [story](../stories/propose-an-update.md) describes what the owner would see.
+The owner has made the decisions listed at the end. Steps 1 to 3 are implemented. The [story](../stories/propose-an-update.md) describes what the owner would see.
 
 ## Why a notice is missing today
 
@@ -50,8 +50,8 @@ On 26 December 2026 the request took 149 ms (median of five, maximum 318 ms) fro
 The tests answer from a local server and change the address in an invented copy of the script, so they need no network and no new setting. All other tests turn the check off in their invented journal, and the suite sends every request to a closed local port.
 
 1. **Ask on request (done).** `update`, `--check` and `--skip` exist with their file. The [story](../stories/propose-an-update.md#automated-checks) lists the tests.
-2. **Show the notice (done).** `find` makes the daily request and prints the line, also in its JSON output. Do not release this step without the next one, because the line names a procedure of the skill.
-3. **Change the procedures.** The skill explains when to ask, what to say and how to record a no. “Update it” accepts one yes for the files without local edits. The keeper and the curator pass the line on in their final answer, because an agent in the background can be the first to search that day. State the daily request, what GitHub receives and the command that turns it off in the setup guide, “What the tool touches”, the README, the project page, the changelog and the release notes. Update the schema too.
+2. **Show the notice (done).** `find` makes the daily request and prints the line, also in its JSON output. The line names a procedure of the skill, so this step needs the next one.
+3. **Change the procedures (done).** The skill explains when to ask, what to say and how to record a no. “Update it” accepts one yes for the files without local edits. The keeper and the curator pass the line on in their final answer, because an agent in the background can be the first to search that day. The setup guide, the README, the schema and the changelog state the daily request, what GitHub receives and the command that turns it off. The project page and the release notes follow with the release.
 4. **Try it and release it.** Run the manual checks of the story in Claude Code and Codex. Existing commands keep their meaning and notes need no migration, so the change fits a minor version. The daily request is new behaviour for everyone, so the changelog and the release notes name it first. An owner installs that version by hand. The first notice can only concern the release after it.
 
 ## Limits
@@ -67,5 +67,5 @@ Stop or redesign if an agent installs a release without a yes, if it asks about 
 ## Decided by the owner
 
 - 26 December 2026: the agent proposes a new release and installs it only after a yes.
-- 26 December 2026: one yes to the version covers the files of the journal that match the installed release. The agent shows a difference and asks again only for a file with local edits, for the owner's instruction files and for client settings. [Update it](../../skills/journal/SETUP.md#update-it) asks before it replaces the script today, so step 3 changes that procedure too.
+- 26 December 2026: one yes to the version covers the files of the journal that match the installed release. The agent shows a difference and asks again only for a file with local edits, for the owner's instruction files and for client settings. [Update it](../../skills/journal/SETUP.md#update-it) asked before it replaced the script, so step 3 changed that procedure too.
 - 26 December 2026: the check is on by default, in new and in existing journals. One command turns it off.
