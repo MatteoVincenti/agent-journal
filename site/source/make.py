@@ -214,7 +214,7 @@ def build(root):
         "card.html": fill("card.html"),
         "llms.txt": summary(source, known),
         "sitemap.xml": '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        f"  <url><loc>{SITE}</loc></url>\n</urlset>\n",
+        f"  <url><loc>{SITE}</loc><lastmod>{known['day']}</lastmod></url>\n</urlset>\n",
         **{name: (root / "assets" / name).read_text(encoding="utf-8") for name in LOGO},
     }
 

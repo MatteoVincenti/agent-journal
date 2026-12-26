@@ -555,20 +555,22 @@ test("the address that people share leads to the page and its image", async ({ p
       address: read('meta[property="og:url"]'),
       image: read('meta[property="og:image"]'),
       texts: ['meta[name="description"]', 'meta[property="og:title"]', 'meta[property="og:description"]', 'meta[property="og:image:alt"]'].map((query) => read(query)),
-      types: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)["@graph"].map((node) => node["@type"]),
+      nodes: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)["@graph"],
       lost: [...document.querySelectorAll('a[href^="#"]')].map((link) => link.hash.slice(1)).filter((id) => !document.getElementById(id)),
     };
   });
   expect(head.address).toBe(head.home);
   expect(head.texts.filter((text) => !text)).toEqual([]);
-  expect(head.types).toEqual(["WebPage", "SoftwareApplication", "SoftwareSourceCode"]);
+  expect(head.nodes.map((node) => node["@type"])).toEqual(["WebPage", "SoftwareApplication", "SoftwareSourceCode"]);
   expect(head.lost).toEqual([]);
   expect(head.image.startsWith(head.home)).toBe(true);
   const image = await page.request.get(`./${head.image.slice(head.home.length)}`);
   expect(image.headers()["content-type"]).toBe("image/png");
   const picture = await image.body();
   expect([picture.readUInt32BE(16), picture.readUInt32BE(20)]).toEqual([1200, 630]);
-  expect(await (await page.request.get("./sitemap.xml")).text()).toContain(`<loc>${head.home}</loc>`);
+  const { dateModified } = head.nodes.find((node) => node["@type"] === "SoftwareApplication");
+  expect(dateModified).toMatch(/^\d{4}-\d\d-\d\d$/);
+  expect(await (await page.request.get("./sitemap.xml")).text()).toContain(`<loc>${head.home}</loc><lastmod>${dateModified}</lastmod>`);
   expect(await (await page.request.get("./llms.txt")).text()).toMatch(/^# Agent journal\n/);
 });
 
