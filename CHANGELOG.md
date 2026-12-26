@@ -15,6 +15,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - The skill says that Claude Code finds a generated skill only through a link in `~/.claude/skills/`.
 - The keeper's procedure lists the `CORRECTION:` line in its final answer, so the agent can always report the entry of a correction.
+- The setup guide names the temporary files that can remain after a removal, and says that the prompt hook compares a question with the keeper's examples first. The schema no longer describes diagrams, log lines and fields that the tool does not use.
 
 ## [1.10.0] - 2026-12-25
 

@@ -1,6 +1,6 @@
 # Development journal schema
 
-This file is the schema of the development journal. It tells an agent how the vault is shaped and how to keep it. The procedures for importing briefs and consolidating a domain live in the `journal` skill, in `references/keeper.md` and `references/curator.md`. Those files follow this schema. They do not restate it.
+This file is the schema of the development journal. It tells an agent how the vault is shaped and how to keep it. The procedures for importing briefs and consolidating a domain live in the `journal` skill, in `references/keeper.md` and `references/curator.md`. Those files follow this schema.
 
 The vault is the folder `{{VAULT}}`, which the owner chose at setup. Any folder of Markdown files works: the owner can open it with Obsidian, another editor, or nothing, and manage it as they like. The tool needs no Git and no other app. Keep the vault outside every project repository: do not commit it to a project and do not copy a page into a project file. If the owner keeps copies of the vault, such as version control, a backup or a synchronised service, a deleted project stays in those copies: `purge` cannot reach them.
 
@@ -12,7 +12,7 @@ Agents use `tools/journal.py`: `find` and `read` to look something up, `add` to 
 
 Raw sources live in `raw/`. A raw note is written once, when a finding is first imported, and is never modified, except by the deletion of a project (see Operations). It is the source of truth for what was recorded that day.
 
-The wiki lives in `wiki/`. The agents own it. They create notes, update them when a new source arrives, maintain cross-references, and keep the index and the log. A reader uses the wiki. The raw layer is opened only to check a claim against what was originally recorded.
+The wiki lives in `wiki/`. The agents own it. They create notes, update them when a new source arrives and append to the log. The tool completes the links between notes and keeps the index. A reader uses the wiki. The raw layer is opened only to check a claim against what was originally recorded.
 
 ## Note names
 
@@ -64,7 +64,6 @@ summary: "One sentence a reader can act on."
 keywords: "timeout, macOS, loop"
 applies_when: "A script must not wait forever on macOS."
 raw: "[[JRN-34]]"
-consolidated_into: "[[Guideline — Git and branches]]"
 tools:
   - "bash 3.2"
 checked: 2026-12-18
@@ -129,11 +128,11 @@ A topic hub and a project hub link back to every entry that names them.
 
 ## Diagrams
 
-Each wiki note has one diagram in a `## Diagram` section, in a `mermaid` fence. Obsidian renders the fence. Do not add a Mermaid library. Raw notes have no diagram.
+Each wiki note has one diagram in a `## Diagram` section, in a `mermaid` fence. The tool draws it: do not write it by hand. Obsidian renders the fence. Raw notes have no diagram.
 
 The diagram draws the same relations as `## Links`, with the kind of relation as the edge label. It does not replace the wikilinks: the graph is built from the links, and the diagram is for the person reading the note. A hub whose Links list is longer than 40 notes draws the first 40 in the diagram and keeps the full list in Links.
 
-Use `flowchart LR`. Node ids are letters and digits only. Put any label that contains punctuation, spaces, or parentheses in double quotes. Open the fence's first line with a `%% Title:` comment. Keep the diagram to the note's own links. Do not draw the whole vault on one note.
+The fence starts with a `%% Title:` comment and holds a `flowchart LR` of the note's own links.
 
 ```mermaid
 %% Title: What this entry connects to
@@ -143,7 +142,7 @@ flowchart LR
   entry -->|"consolidated into"| guideline["Guideline — Git and branches"]
 ```
 
-The tool draws the diagram; do not write it by hand. On a consolidated entry the only body edits allowed are the links, the diagram, and `status` plus `consolidated_into` in the frontmatter.
+On a consolidated entry the only body edits allowed are the links, the diagram, and `status` plus `consolidated_into` in the frontmatter.
 
 ## Body of an entry
 
@@ -192,7 +191,7 @@ A rule built only from Observed entries carries `(Observed)` after its title. Ci
 
 `wiki/index.md` opens with lookup instructions, followed by the complete catalog grouped into Guidelines, Entries, Domains, Topics, and Projects. Each row has a wikilink, a summary of at most 180 characters, and a status where applicable. The tool updates the catalog. Agents do not read it: it grows with the journal.
 
-`wiki/log.md` is append-only. Each entry starts with `## [YYYY-MM-DD] ingest | title`, `## [YYYY-MM-DD] query | title`, or `## [YYYY-MM-DD] lint | title`, so `grep "^## \[" wiki/log.md` lists them. Append a line for every ingest, consolidation, and lint. Never rewrite an older line, except to remove the name of a project the owner has deleted and confirmed.
+`wiki/log.md` is append-only. Each entry starts with `## [YYYY-MM-DD] ingest | title` for an import or `## [YYYY-MM-DD] lint | title` for a consolidation or a lint, so `grep "^## \[" wiki/log.md` lists them. Append a line for every ingest, consolidation, and lint. Never rewrite an older line, except to remove the name of a project the owner has deleted and confirmed.
 
 ## Domains and topics
 
@@ -280,7 +279,7 @@ Compare rules with the same source evidence before discarding weak candidates. D
 
 **Examples for existing advice.** A line such as `Examples TST-14 1234567890abcdef en: {"asks":[…],"others":[…],"effect":[…],"names":[…],"tools":[…]}` belongs to one eligible ID, revision and language. The keeper writes `asks` (8–16 messages from people with this problem), `others` (6–16 requests about the same tool and object that need different advice), `effect` (4–32 short expressions of the symptom or outcome) and `names` (up to 8 other names of the required tool). The script adds the recorded tool names in `tools`. A line `Everyday en: […]` holds 48 ordinary messages of a language. The first examples in a language require it and it never changes afterwards.
 
-For each question the hook applies the project, date, approval and tool checks first. A name from `names` satisfies the tool check of its own item only. The hook then compares the question with the examples of every remaining item. The comparison is a linear classifier fitted from the lines above: parts of words of four or five characters, or one to three in continuous scripts, weighted by how rare they are in the everyday messages. Tool names supply no evidence. The hook suggests the single item with the highest score above a fixed limit. Items that require a tool come before items that need none, which have a stricter limit. Examples describe the whole task, so an `Operation` line does not filter them. When the examples of an item reject a question, the checks below cannot bring that item back. Without a current review, with a language that lacks everyday messages, or with a language outside the review, those checks apply as before. Fitting and scoring run locally in the script. They call no language model and read no question log.
+For each question the hook applies the project, date, approval and tool checks first. A name from `names` satisfies the tool check of its own item only. The hook then compares the question with the examples of every remaining item. The comparison is a linear classifier fitted from the lines above: parts of words of four or five characters, or one to three in continuous scripts, weighted by how rare they are in the everyday messages. Tool names supply no evidence. The hook suggests the single item with the highest score above a fixed limit. Items that require a tool come before items that need none, which have a stricter limit. Examples describe the whole task, so an `Operation` line does not filter them. When the examples of an item reject a question, the checks below cannot bring that item back. Without a current review, or when none of its languages has everyday messages, those checks apply as before. Fitting and scoring run locally in the script. They call no language model and read no question log.
 
 **Expressions from earlier releases.** The keeper now writes examples. Existing `Cue` lines stay valid and work until the item has examples in a language. A line such as `Cue TST-14 1234567890abcdef en: archive, backup / corrupt, unreadable` belongs to one eligible ID, revision and language. The two comma-separated groups each contain 1–12 generic expressions or literal families. A single dash records a reviewed skip. The hook requires non-overlapping evidence from both groups in one language and applies the same project, date, approval and tool checks. A unique match takes priority over ordinary keyword matches. The groups never change shared synonyms.
 
