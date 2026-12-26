@@ -3435,6 +3435,22 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(("", plain), self.search())
         self.assertIn("tried", self.choices())
 
+    def test_a_python_that_cannot_ask_still_searches(self):
+        self.github()
+        self.release("1.11.0")
+        plain = self.run_tool("find", "quokka", "--project", "my-app").stdout
+        script = self.vault / "tools/journal.py"
+        clean = script.read_text(encoding="utf-8")
+        for old, new, reason in (("    import ssl\n", "    raise ImportError\n", "This Python cannot make the request."),
+                                 ("        thread.start()\n", "        raise RuntimeError\n", "The system refused to start the request.")):
+            with self.subTest(reason=reason):
+                self.assertEqual(1, clean.count(old))
+                script.write_text(clean.replace(old, new), encoding="utf-8")
+                self.save_choices()
+                self.assertEqual(("", plain), self.search())
+                found = self.update()
+                self.assertEqual((1, reason + "\n"), (found.returncode, found.stderr))
+
     def test_the_guides_turn_the_check_off_before_the_first_search(self):
         self.github()
         self.release("1.11.0")

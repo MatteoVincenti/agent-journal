@@ -5595,10 +5595,15 @@ def latest_release():
             result.append(ask_github())
         except NoAnswer as error:
             result.append(error)
+        except Exception:  # For example a Python without ssl. A search must not end or print a trace because of this request.
+            result.append(NoAnswer("This Python cannot make the request."))
 
     # The lookup of a name has no time limit of its own, and a slow answer can restart the limit of a connection.
     thread = threading.Thread(target=ask, daemon=True)
-    thread.start()
+    try:
+        thread.start()
+    except RuntimeError:
+        raise NoAnswer("The system refused to start the request.") from None
     thread.join(REQUEST_SECONDS)
     if not result:
         raise NoAnswer(f"GitHub did not answer within {REQUEST_SECONDS:g} seconds.")
