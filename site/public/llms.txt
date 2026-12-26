@@ -2,14 +2,14 @@
 
 > Agent journal gives Claude Code, Codex and GitHub Copilot CLI one shared memory in plain Markdown. Agents propose what they learned. You approve the rules.
 
-Release 1.11.0, 26 December 2026. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti](https://matteovincenti.com).
+Release 1.11.1, 26 December 2026. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti](https://matteovincenti.com).
 
 ## Install
 
 Run this command, then give the prompt to the agent.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.11.0 --skill journal -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.11.1 --skill journal -g -a claude-code -a codex
 ```
 
 ```text
@@ -30,8 +30,8 @@ Finish with the report of step 7.
 
 ## Documentation
 
-- [User guide](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.0/README.md): what it does, setup, hooks and updates
-- [Setup](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.0/skills/journal/SETUP.md): the steps an agent follows, and how to remove it
-- [Procedures](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.0/skills/journal/SKILL.md): how agents search, record and import
-- [Format](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.0/skills/journal/SCHEMA.md): notes, rules and thresholds
-- [Changes](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.0/CHANGELOG.md): what each release changed
+- [User guide](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.1/README.md): what it does, setup, hooks and updates
+- [Setup](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.1/skills/journal/SETUP.md): the steps an agent follows, and how to remove it
+- [Procedures](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.1/skills/journal/SKILL.md): how agents search, record and import
+- [Format](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.1/skills/journal/SCHEMA.md): notes, rules and thresholds
+- [Changes](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.1/CHANGELOG.md): what each release changed
