@@ -119,7 +119,7 @@
 
 <section class="folder" id="files">
   <div class="mid"><h2>It is a folder of Markdown files</h2>
-    <p>It lives on your computer, outside your repositories. There is no server and no database to run. Open it in Obsidian or any editor, copy it, back it up.<span class="needs"> Pick a row to find it in the drawing.</span></p>
+    <p>It lives on your computer, outside your repositories. There is no server and no database to run. Once a day the journal asks GitHub for the number of the latest release, and <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#hear-about-a-new-release">one command turns this off</a>. Open it in Obsidian or any editor, copy it, back it up.<span class="needs"> Pick a row to find it in the drawing.</span></p>
     <dl class="tree">
       <div data-kind="inbox"><dt>inbox/</dt><dd>briefs that wait</dd></div>
       <div data-kind="entries"><dt>wiki/entries/</dt><dd>notes with their evidence</dd></div>
@@ -195,7 +195,7 @@ Dry run for harbor-web. Nothing was changed.
       <div class="cmd"><code id="cmd-prompt" data-fact="prompt">{{prompt}}</code><button class="solid" type="button" data-copy="cmd-prompt"><span class="was">Copy<span class="vh"> the setup prompt</span></span><span class="now">Copied</span>{{copy}}</button></div>
       <p>Use the agent you already have. It creates the journal folder and copies the script into it.</p></li>
     <li data-layer="2"><h3>Answer its questions</h3>
-      <p>It asks where the journal lives, which agents use it, which languages you ask in and when the keeper files waiting briefs. It shows every change to your global files before it makes it.</p>
+      <p>It asks where the journal lives, which agents use it, which languages you ask in, when the keeper files waiting briefs and whether to look for a new release once a day. It shows every change to your global files before it makes it.</p>
       <p>It also asks which optional hooks you want. These small scripts suggest advice when you ask a question, check the quotes in a brief and remind you to close a long session.</p>
       <p>It ends with a test on an invented project and a report: where the journal is, which files changed and what it did not test. For daily use, <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#what-do-you-want-to-do">read the user guide</a>.</p></li>
   </ol>
@@ -221,7 +221,7 @@ Dry run for harbor-web. Nothing was changed.
     <div class="cmd"><code class="one" id="cmd-again">{{install}}</code><button class="solid" type="button" data-copy="cmd-again"><span class="was">Copy<span class="vh"> the update command</span></span><span class="now">Copied</span>{{copy}}</button></div>
     <p class="to">Then, to your agent</p>
     <div class="cmd"><code id="cmd-update">{{update}}</code><button class="solid" type="button" data-copy="cmd-update"><span class="was">Copy<span class="vh"> the update prompt</span></span><span class="now">Copied</span>{{copy}}</button></div>
-    <p>Waiting briefs stay in the inbox, your import settings stay as they are, and the agent shows you the differences before it changes a file of the journal or of a client. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#update-an-existing-journal">Read the update steps</a></p></div></details>
+    <p>Waiting briefs stay in the inbox, your import settings stay as they are, and the agent shows you the differences before it changes a file of the journal or of a client. Later, your agent tells you when a newer release exists and installs it only after your yes. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#update-an-existing-journal">Read the update steps</a></p></div></details>
   <details class="fold"><summary><b>Remove it</b></summary><div>
     <p>Paste this prompt. It takes out the hooks, the section in your global files, the skill, and the keeper and the curator. Your notes go only if you say so.</p>
     <div class="cmd"><code id="cmd-remove">Read ~/.agents/skills/journal/SETUP.md and follow "Remove it".
@@ -260,7 +260,7 @@ Ask me before you delete the journal folder.</code><button class="solid" type="b
     <p class="ends"><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md">Read the user guide</a><a href="https://github.com/MatteoVincenti/agent-journal">See it on GitHub</a></p></div>
   <dl class="cell"><dt>Release</dt><dd><span data-fact="version">{{version}}</span>, <span data-fact="release-date">{{date}}</span></dd></dl>
   <dl class="cell"><dt>License</dt><dd><a href="https://github.com/MatteoVincenti/agent-journal/blob/main/LICENSE">MIT</a></dd></dl>
-  <div class="cell wide"><p class="label"><data data-fact="changes" value="1.10.1">Recent changes</data></p><ul role="list"><li>When a file cannot be written, every note stays as it was. Before, repeating the command could add a second copy of a note.</li><li>When a note or rule shapes an answer, the agent is told to name it in a last line that starts with “Journal:” and to say why it fits. For this, replace the journal section in your global files.</li><li>When you correct an agent and say yes, later sessions in that project can get the correction for 30 days, marked as not verified.</li><li>Existing journals need no migration.</li></ul><p><a href="https://github.com/MatteoVincenti/agent-journal/blob/main/CHANGELOG.md">Read the changelog</a></p></div>
+  <div class="cell wide"><p class="label"><data data-fact="changes" value="1.11.0">Recent changes</data></p><ul role="list"><li>Once a day the first search asks GitHub for the latest release. Your agent tells you about a newer one and installs it only after your yes. You can turn this off.</li><li>When a file cannot be written, every note stays as it was. Before, repeating the command could add a second copy of a note.</li><li>When a note or rule shapes an answer, the agent is told to name it in a last line that starts with “Journal:” and to say why it fits. For this, replace the journal section in your global files.</li><li>Existing journals need no migration.</li></ul><p><a href="https://github.com/MatteoVincenti/agent-journal/blob/main/CHANGELOG.md">Read the changelog</a></p></div>
 </footer>
 <p class="vh" id="said" role="status"></p>
 </body>
