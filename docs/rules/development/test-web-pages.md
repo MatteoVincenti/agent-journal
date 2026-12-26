@@ -7,7 +7,7 @@ tags: [testing, website, playwright]
 requires: [rules/design/start-from-a-user-story.md, rules/development/packages.md]
 related: [rules/development/test-the-stories.md]
 applies_to: [site/**]
-verified: 2026-12-25
+verified: 2026-12-26
 stale_after: 2027-03-25
 ---
 
@@ -15,7 +15,7 @@ stale_after: 2027-03-25
 
 Each result in the story of a page becomes a [Playwright](https://playwright.dev/docs/best-practices) test that uses the page like a visitor. The [Python rule](test-the-stories.md) covers the tool and the vault.
 
-The tests of the project page are in [site/tests](../../../site/tests/). They ran on 25 December 2026 with version 1.66.1 on Google Chrome and on the WebKit build of Playwright. Each one also failed on a copy of the page with the defect that it has to find.
+The tests of the project page are in [site/tests](../../../site/tests/). They ran on 26 December 2026 with version 1.66.1 on Google Chrome and on the WebKit build of Playwright. Each one also failed on a copy of the page with the defect that it has to find.
 
 ## Keep the tools in one folder
 
@@ -35,7 +35,9 @@ Name the file after the story, ending in `.spec.js`, and the test after the resu
 - Open the page with `./`. A path that starts with `/` leaves the project folder.
 - Find elements with `getByRole` and their visible name. Wait with `await expect(...)` and never with a pause.
 - To move with the keyboard press `Tab`. The WebKit project on macOS needs `Alt+Tab`, because `Tab` alone skips links there, as in Safari.
-- Set the theme, reduced motion and forced colours with `page.emulateMedia`. At 320 pixels compare `scrollWidth` with the width of the window.
+- Set the theme, reduced motion and forced colours with `page.emulateMedia`.
+- Check every width from 240 pixels to 8K. In [page.js](../../../site/tests/page.js), `outside` lists what leaves the window and `unreadable` lists text that is covered or cut. Repeat with text at 200% and with the text spacing of WCAG 2.2.
+- Check the controls with a finger on phones and on tablets, upright and sideways. `hard` lists the targets below 44 pixels.
 - Never reach a real service. Answer with `page.route`.
 - Test movement by comparing the drawing over several frames, as [page.js](../../../site/tests/page.js) does. A list of running animations misses what a script draws.
 - An option that starts the browser, such as the default text size, needs its own file. The [large text test](../../../site/tests/large-text.spec.js) runs only in Chrome.

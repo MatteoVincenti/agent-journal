@@ -51,7 +51,7 @@ Check these on the running page, with the tools the target already has:
 | Check | How |
 | --- | --- |
 | Light, dark, reduced motion and forced colours | `page.emulateMedia` in a test, or `set-color-scheme`, `set-reduced-motion` and `set-forced-colors` in `playwright-cli` |
-| A narrow screen and large text | 320 pixels of width, then a root font size of 200% |
+| Every screen and large text | Widths from 240 to 7680 pixels, low windows, a finger and a mouse, then a root font size of 200% |
 | Keyboard | `Tab`, `Enter` and `Escape`, with a capture of each focused control. WebKit on macOS needs `Alt+Tab` to reach links |
 | Failed or external requests | The network list and the console |
 | Speed | A trace compared with the version before the change on the same computer. It does not measure the visitors' devices |

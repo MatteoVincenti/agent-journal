@@ -83,4 +83,4 @@ A `Content-Security-Policy` in a `meta` element makes the browser refuse any oth
 
 ## Check
 
-Run the [browser tests](../development/test-web-pages.md). Then look at the page in both themes, with reduced motion, with forced colours, with the keyboard, at 320 pixels of width and with text at 200%. Repeat each view after a correction.
+Run the [browser tests](../development/test-web-pages.md). Then look at the page in both themes, with reduced motion, with forced colours, with the keyboard, at widths from 240 pixels to 8K, with a mouse and with a finger, and with text at 200%. Repeat each view after a correction.
