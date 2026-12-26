@@ -2259,6 +2259,8 @@ ENTRY_NEEDED = ("title", "summary", "keywords", "applies_when", "entry_type", "a
 
 def check_entry(data, needed):
     """Refuse a draft on its own values, before the journal is locked. The keeper reads the first problem only."""
+    if not isinstance(data, dict):
+        die("Entry refused: send one JSON object with the fields of one entry.")
     missing = [key for key in needed if not data.get(key) or not str(data[key]).strip()]
     if missing:
         die("Entry refused: missing " + ", ".join(missing) + ".")

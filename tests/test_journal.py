@@ -4907,6 +4907,11 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(3, secret.returncode)
         self.assertIn("looks like a credential", secret.stderr)
         self.assertIn("not valid JSON", self.run_tool("new", text="{").stderr)
+        for text in (f"[{self.draft()}]", "[]", '"an entry"', "3", "true", "null"):
+            with self.subTest(text=text[:20]):
+                result = self.run_tool("new", text=text)
+                self.assertEqual((2, "", "Entry refused: send one JSON object with the fields of one entry.\n"),
+                                 (result.returncode, result.stdout, result.stderr))
         self.assertIn("no page 'Topic — rockets'", self.run_tool("new", text=self.draft(topics=["rockets"])).stderr)
         self.assertEqual(before, self.tree())
 
