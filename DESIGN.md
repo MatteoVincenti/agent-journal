@@ -261,7 +261,7 @@ The spacing scale is 8, 16, 24, 40, 64 and 104px. Sections use 104px above and b
 
 - **Header, 60rem of content:** the links go into a menu. At 25rem the Install link loses the release number, at 18rem the pause button loses its word, and at 9.75rem the Install link stays only in the menu.
 - **Five columns, 54.875rem:** from this width they stand side by side. Below it they are rows.
-- **Plant, 30rem, and phone plant, 14.75rem:** at or below this width the labels become a list under the drawing.
+- **Plant, 30rem, and phone plant, 18rem:** at or below this width the labels become a list under the drawing.
 
 These units follow the default text size, so enlarged text also moves the page to the simpler layout.
 
@@ -424,7 +424,7 @@ The plant is drawn from separate clocks for each movement, so the same time alwa
 - The current stage changes the ground of its label, and an approved rule also carries a tick, so colour is never the only sign of approval.
 - With forced colours, buttons keep a border, the current label, column and row gain a 3px outline in the system highlight colour, checkboxes are native, the moving band is removed and the drawings keep their own colours on white.
 - No request goes to another site to load the page, and its content security policy refuses one.
-- With text at 200% the page fits windows from 320px to 1440px wide.
+- With text at 200% the page fits windows from 320px to 1440px wide. With the text spacing of WCAG 2.2 the labels of the drawing take a second line.
 
 ## Do's and Don'ts
 
@@ -441,7 +441,7 @@ The plant is drawn from separate clocks for each movement, so the same time alwa
 - **Do** make everything that the pointer shows available with the keyboard, on focus or with Enter.
 - **Do** keep text, links and drawings complete without the script.
 - **Do** show real commands and real output formats with invented data, and say that the data is invented.
-- **Do** check a change at 320px, 375px, near 1000px and at 1440px, on a short window and with text at 200%.
+- **Do** check a change at every width from 240px to 1400px and on screens up to 8K, with a mouse and with a finger, on a short window and with text at 200%.
 
 ### Don't:
 
