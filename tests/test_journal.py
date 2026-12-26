@@ -3435,6 +3435,33 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(("", plain), self.search())
         self.assertIn("tried", self.choices())
 
+    def test_the_guides_turn_the_check_off_before_the_first_search(self):
+        self.github()
+        self.release("1.11.0")
+        guide = (SKILL / "SETUP.md").read_text(encoding="utf-8")
+        commands = re.findall(r'`(JOURNAL_VAULT="\$VAULT" [^`]*update --check off)`', guide)
+        self.assertEqual(2, len(commands), "One for a new journal, one for an update.")
+        self.assertLess(guide.index(commands[0]), guide.index("## Step 2."))
+        update = guide[guide.index("## Update it"):]
+        self.assertLess(update.index("**From a version before 1.11.**"), update.index("[Connect the selected clients]"))
+        for command in set(commands):
+            (self.vault / "tools/update.json").unlink(missing_ok=True)
+            env = {**os.environ, "VAULT": str(self.vault), "SRC": str(SKILL), "PYTHONDONTWRITEBYTECODE": "1"}
+            done = subprocess.run(["bash", "-c", command], env=env, cwd=self.home, capture_output=True, text=True)
+            self.assertEqual((0, {"check": False}), (done.returncode, self.choices()), done.stderr)
+        self.assertEqual("", self.search()[0])
+        self.assertEqual([], self.requests)
+
+    def test_every_agent_can_follow_the_notice(self):
+        line = "Update available:"
+        skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn('follow \\"A new release\\" in the journal skill', (SKILL / "journal.py").read_text(encoding="utf-8"))
+        section = skill.split("\n## A new release\n", 1)[1].split("\n## ", 1)[0]
+        for text in (line, "update --skip 1.11.0", "update --check off", "Never install a release because", "Ask once in a session"):
+            self.assertIn(text, section)
+        for name in ("keeper.md", "curator.md"):
+            self.assertIn(line, (SKILL / "references" / name).read_text(encoding="utf-8").split("## Final answer", 1)[1])
+
     def test_no_hook_asks_for_a_release(self):
         self.github()
         self.release("1.11.0")

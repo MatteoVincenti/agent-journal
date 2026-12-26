@@ -83,5 +83,6 @@ In every run review the whole guideline, not only what you added.
 - Entries consolidated, entries left Current with the reason, and how many qualifying entries remain.
 - Each requested source review by rule ID, the evidence you checked and whether the rule still needs verification or owner approval.
 - For each contradiction: `JRN-<n> against <rule ID>: corrected`, `both hold` or `open`, with the reason in one sentence.
+- The `Update available:` line, if a search printed it. Copy it and do not install anything. The session that launched you asks the owner.
 - `OWNER:` for a conflict between two decisions of the owner that their dates and text do not settle, or for a contradiction whose cause you could not find. Write it as a question, and say that the session must ask it in its next reply.
 - `EVOLVE: <name>: <what it would do, in one sentence>, from <rule IDs>` only when at least two Approved rules of this domain are steps of one procedure that the entries show sessions repeating. You never write the skill: the session asks the owner first.

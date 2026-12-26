@@ -9,7 +9,7 @@ related: [decisions/propose-updates.md, stories/update-an-existing-journal.md]
 
 # Hear about a new release and decide
 
-This story is partly built. The commands and the daily notice exist. The procedures of the agents do not exist yet. The [draft decision](../decisions/propose-updates.md) explains the design and the order of work.
+The commands, the daily notice and the procedures of the agents exist. The manual checks below are not done yet. The [draft decision](../decisions/propose-updates.md) explains the design and the order of work.
 
 As a journal owner, I want my agent to tell me when a new release exists and ask whether to install it, so that I do not have to watch the releases page. I decide each time. Nothing is installed without my yes, and I can turn the check off.
 
@@ -44,7 +44,7 @@ flowchart TD
 
 ## Automated checks
 
-The first three rows cover the command and the next five the daily notice. The others protect behaviour that the change must keep.
+The first three rows cover the command and the next seven the daily notice and its procedures. The others protect behaviour that the change must keep.
 
 | Expected result | Test |
 | --- | --- |
@@ -56,6 +56,8 @@ The first three rows cover the command and the next five the daily notice. The o
 | The line appears once a day until the release is installed or skipped. A short output limit does not cut it. | `test_find_shows_a_new_release_once_a_day_until_it_is_installed_or_skipped` |
 | A search gives the same result without an answer, without a place to write and while another command holds the lock. | `test_find_gives_the_same_result_when_the_request_fails_or_times_out` |
 | No hook makes a request or prints the line, and neither do `read`, `context`, `check` and `stats`. | `test_no_hook_asks_for_a_release` |
+| Setup and update name the command that turns the check off before the first search, and it works in both. | `test_the_guides_turn_the_check_off_before_the_first_search` |
+| The skill explains the line, and the two background agents pass it on. | `test_every_agent_can_follow_the_notice` |
 | Two simulated reinstalls keep the thresholds and the waiting briefs and restore the path of the vault. | `test_reinstalling_the_skill_restores_the_vault_path_without_claiming_briefs` |
 | An update from a clone leaves locally edited files and the inbox untouched. | `test_update_from_a_clone_preserves_custom_files_and_pending_briefs` |
 | Reading the thresholds changes nothing in the vault, also when an import is due. | `test_the_guide_checks_thresholds_without_claiming_a_due_inbox` |

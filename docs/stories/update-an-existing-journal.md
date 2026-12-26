@@ -15,7 +15,7 @@ As a journal owner, I want my chosen import and consolidation thresholds and any
 
 1. The owner can change a single limit or all three with [the threshold command](../../README.md#configure-thresholds). Before the update, the agent identifies the vault, selected clients, active script version and any environment overrides. A user who changed defaults in an older script gets a one-time transfer to vault settings.
 2. The owner installs the chosen tag. The new skill may still contain path placeholders. The clients continue to use the previous vault script until it is updated.
-3. The agent follows [Update it](../../skills/journal/SETUP.md#update-it), shows differences and gets approval before replacing existing files. It skips the first installation demo because that demo claims waiting briefs.
+3. The agent follows [Update it](../../skills/journal/SETUP.md#update-it), shows differences and gets approval before replacing existing files. If the owner has already said yes to this version, that yes covers the script and the skill files without local edits, as in [Hear about a new release](propose-an-update.md). It skips the first installation demo because that demo claims waiting briefs.
 4. The agent reports both versions, the active thresholds and the result of `check`. The brief is still waiting. Repeating the update leaves it there.
 
 ```mermaid
