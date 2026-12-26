@@ -416,7 +416,7 @@ To test two languages with shared vocabulary, include a form unique to each one.
 | `skills/journal/instructions.md` | The lines for your global instruction file |
 | `docs/references/obsidian-or-notion.md` | Reading and sharing options for a private journal |
 | `docs/` and `AGENTS.md` | Contributor rules, user stories, guides and the generated documentation map |
-| `vendor/skills/` | Optional design, browser and 3D procedures for contributors, outside the installed skill |
+| `vendor/skills/` | Optional design and browser procedures for contributors, outside the installed skill |
 | `site/` | The [project page](site/README.md), its source and its browser tests |
 | `tests/` | Tests of the tool on an invented journal, and of the documents, images and page |
 

@@ -41,7 +41,6 @@ Run `python3 scripts/docs.py --write` to refresh this table. Keep [user stories]
 | --- | --- | --- | --- |
 | [caveats/what-the-checks-prove.md](docs/caveats/what-the-checks-prove.md) | caveat | A local check passes but the commit, installation or client behaves differently | — |
 | [decisions/suggest-owner-corrections.md](docs/decisions/suggest-owner-corrections.md) | decision (draft) | Building or reviewing suggestions from owner corrections | — |
-| [guides/design/blender.md](docs/guides/design/blender.md) | guide (draft) | Modelling, rendering or saving a Blender scene for a page or an image | [rules/design/images.md](docs/rules/design/images.md) |
 | [guides/design/choose-design-tools.md](docs/guides/design/choose-design-tools.md) | guide | Choosing a tool for an explicit visual, prototype or browser task | — |
 | [guides/design/design-logo.md](docs/guides/design/design-logo.md) | guide | Designing or reviewing a logo, a wordmark or custom letters | [rules/design/keep-approved-designs.md](docs/rules/design/keep-approved-designs.md) |
 | [guides/design/draw-page-assets.md](docs/guides/design/draw-page-assets.md) | guide | Drawing a screen, an icon, an illustration or a photo for a page | [rules/design/images.md](docs/rules/design/images.md) |
