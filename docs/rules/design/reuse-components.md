@@ -12,6 +12,8 @@ related: [guides/design/draw-page-assets.md, rules/design/write-web-pages.md]
 
 A button, a command with its copy control or a row of the folder appears in several places. If each place has its own version, a correction reaches only one of them. Keep each part once in the code and once in the design file, and use it everywhere.
 
+The design file is still a draft on the maintainer's computer and is not in this repository. Until the owner approves it, only the parts of this rule about the code can be checked here.
+
 ## Choose a part
 
 Take the first line that solves the case:
