@@ -249,7 +249,7 @@ This is a small statistical comparison in the script. It does not understand mea
 
 When the keeper saves examples, the script names the words that count against the advice because they appear mostly in the nearby requests. The keeper can then rewrite those examples in the same session.
 
-The sections below describe expressions that earlier releases saved. They keep working for each item until the keeper adds examples.
+The next three sections describe expressions that earlier releases saved. They keep working for each item until the keeper adds examples.
 
 ### Paraphrases and compound words
 
@@ -416,8 +416,9 @@ To test two languages with shared vocabulary, include a form unique to each one.
 | `skills/journal/instructions.md` | The lines for your global instruction file |
 | `docs/references/obsidian-or-notion.md` | Reading and sharing options for a private journal |
 | `docs/` and `AGENTS.md` | Contributor rules, user stories, guides and the generated documentation map |
-| `vendor/skills/` | Optional design procedures for contributors, outside the installed skill |
-| `tests/` | Tests on an invented journal |
+| `vendor/skills/` | Optional design, browser and 3D procedures for contributors, outside the installed skill |
+| `site/` | The [project page](site/README.md), its source and its browser tests |
+| `tests/` | Tests of the tool on an invented journal, and of the documents, images and page |
 
 ## Tests
 
