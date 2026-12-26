@@ -1,5 +1,6 @@
 """Tests for journal.py on an invented journal. Run: python3 -m unittest discover -s tests"""
 import argparse
+import concurrent.futures
 import contextlib
 import datetime as dt
 import fcntl
@@ -3434,6 +3435,23 @@ class JournalTest(unittest.TestCase):
         server.server_close()
         self.assertEqual(("", plain), self.search())
         self.assertIn("tried", self.choices())
+
+    def test_searches_at_the_same_time_make_one_request_and_show_one_line(self):
+        self.github()
+        self.release("1.11.0")
+        for saved in ({}, {"answered": self.moment(), "latest": "1.11.0"}):
+            with self.subTest(saved=saved):
+                self.requests.clear()
+                self.save_choices(**saved)
+                with concurrent.futures.ThreadPoolExecutor(6) as pool:
+                    lines = [line for line, _ in pool.map(lambda _: self.search(), range(6)) if line]
+                if saved:
+                    # Several can meet at the lock. None waits, so the line can also come with the next search.
+                    self.assertEqual([], self.requests)
+                else:
+                    self.assertEqual(1, len(self.requests))
+                lines += [line for line in (self.search()[0], self.search()[0]) if line]
+                self.assertEqual(1, len(lines))
 
     def test_a_python_that_cannot_ask_still_searches(self):
         self.github()
