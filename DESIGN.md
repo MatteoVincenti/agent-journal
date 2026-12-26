@@ -242,9 +242,11 @@ Both fonts are WOFF2 files served by the page, with `font-display: swap`. Host G
 
 ## Layout
 
-Two vertical rules hold the page and one horizontal rule opens each section. The page margin is the largest of 20px, 5vw and half of what remains after 1312px, so the frame is at most 1312px wide. Text starts one inner margin inside the frame: 16px to 40px, following 2.6vw. The horizontal rules cross the whole window.
+Two vertical rules hold the page and one horizontal rule opens each section. The page margin is the largest of 20px, 5vw and half of what remains after 1312px, so the frame is at most 1312px wide up to a window of 2560 by 1440px. Text starts one inner margin inside the frame: 16px to 40px, following 2.6vw. The horizontal rules cross the whole window.
 
 The spacing scale is 8, 16, 24, 40, 64 and 104px. Sections use 104px above and below. Below 61em, `s4`, `s5` and `s7` become 28, 40 and 72px, the page margin becomes 12px and the inner margin 16px. The header is 64px high, and 56px below 61em.
+
+**Large screens.** From 2560 by 1440px the root text size follows the smaller of the width and the height of the window, up to 2.5 times the size that the reader set. The frame, the spacing, the controls and the drawings are in rem there, so a 4K screen shows the composition of 1440p at one and a half times the size. A wide and low window, such as 5120 by 1440px, keeps the usual size. On a 4K screen without system scaling, the zoom of the browser enlarges the text only from 150%, when the window measures less than 2560px.
 
 **Opening.** The page scrolls normally from the first line. Under the title, the lead stands on the left and the installation in two steps on the right. The whole plant follows under both. From 61em its width also depends on the height of the window, so at 1440 by 900px and 1280 by 720px it ends inside the first view.
 

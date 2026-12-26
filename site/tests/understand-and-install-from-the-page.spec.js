@@ -426,6 +426,22 @@ test("the page fits every width without scrolling sideways", async ({ page }) =>
   expect(wrong).toEqual({});
 });
 
+test("the page grows on a screen larger than 2560 by 1440", async ({ page }) => {
+  const share = () => page.getByRole("heading", { level: 1 }).evaluate((el) => el.offsetWidth / innerWidth);
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto("./");
+  const usual = await share();
+  for (const [width, height] of [[3840, 2160], [5120, 2880]]) {
+    await page.setViewportSize({ width, height });
+    expect(await share(), `${width} pixels`).toBeCloseTo(usual, 1);
+    await expect(page.locator(".plant").first()).toBeInViewport({ ratio: 1 });
+    expect([...await outside(page, width), ...await unreadable(page)]).toEqual([]);
+  }
+  // A wide and low window has no room for larger text.
+  await page.setViewportSize({ width: 5120, height: 1440 });
+  await expect(page.locator("html")).toHaveCSS("font-size", "16px");
+});
+
 test("a finger finds every control on a phone and on a tablet", async ({ page, hasTouch }) => {
   test.skip(!hasTouch, "a mouse is more precise than a finger");
   await page.emulateMedia({ reducedMotion: "reduce" });
