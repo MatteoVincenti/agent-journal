@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Fixed
 
 - `new` stopped with a Python error when its input was valid JSON but not an object, such as an entry inside a list. It now refuses the input and says what to send.
+- `vocabulary --save` no longer names ordinary words, such as “how” or “per”, among the words that count against the advice. In a comparison on invented questions, using them in more examples changed no answer. A word is ordinary when at least three of the 48 everyday messages contain it.
 
 ## [1.11.0] - 2026-12-26
 

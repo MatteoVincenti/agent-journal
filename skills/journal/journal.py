@@ -57,6 +57,7 @@ CUE = re.compile(r"^Cue ([A-Z]+-\d+) ([0-9a-f]{16}) ([a-z]{2,3}): (.+)$")
 EXAMPLES = re.compile(r"^Examples ([A-Z]+-\d+) ([0-9a-f]{16}) ([a-z]{2,3}): (\{.+\})$")
 EVERYDAY = re.compile(r"^Everyday ([a-z]{2,3}): (\[.+\])$")
 EVERYDAY_MESSAGES = 48  # A fixed number keeps the scores of different vaults on the same scale.
+ORDINARY_WORD = 3  # A word in this many everyday messages, such as "how", says nothing about a subject.
 EXAMPLE_LIMITS = {"asks": (8, 16), "others": (6, 16), "effect": (4, 32), "names": (0, 8)}
 EXAMPLE_BUCKETS = 1 << 15
 SCOPED_SCORE = 0.3  # The question names a tool of the advice.
@@ -3864,13 +3865,18 @@ def example_model(value, background):
     return FittedReview(bias, typical, PartTable.of(values, "f"), language)
 
 
+def texts_with_word(texts):
+    """Count in how many texts each word appears."""
+    return collections.Counter(word for text in texts for word in set(re.findall(r"[^\W\d_]{3,}", folded(text))))
+
+
 def outweighed_words(value, background):
     """List the words that count against the advice because the nearby requests use them far more often than its own."""
     review = json.loads(value)
     names = {word for name in (*review["names"], *review["tools"]) for word in re.findall(r"\w+", name)}
-    asks, others = (collections.Counter(word for text in review[key] for word in set(re.findall(r"[^\W\d_]{3,}", folded(text))))
-                    for key in ("asks", "others"))
-    frequent = [word for word, count in others.most_common() if count >= 3 and count > 2 * asks[word] and word not in names]
+    asks, others, everyday = map(texts_with_word, (review["asks"], review["others"], json.loads(background)))
+    frequent = [word for word, count in others.most_common()
+                if count >= 3 and count > 2 * asks[word] and word not in names and everyday[word] < ORDINARY_WORD]
     if not frequent:
         return []
     table = example_model(value, background).table

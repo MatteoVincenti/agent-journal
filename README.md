@@ -260,7 +260,7 @@ The comparison looks at parts of words, so it copes with inflections, compounds,
 
 This is a small statistical comparison in the script. It does not understand meaning. A question far from every example can still be missed, and a nearby request that the keeper did not foresee can still match. If that happens, ask the keeper for “Vocabulary only, revise existing vocabulary” with the ID and describe the kind of request, without pasting your question.
 
-When the keeper saves examples, the script names the words that count against the advice because they appear mostly in the nearby requests. The keeper can then rewrite those examples in the same session.
+When the keeper saves examples, the script names the words that count against the advice because they appear mostly in the nearby requests. It leaves out ordinary words, such as “how”, that at least three of the 48 everyday messages contain. The keeper can then rewrite those examples in the same session.
 
 The next three sections describe expressions that earlier releases saved. They keep working for each item until the keeper adds examples.
 
