@@ -1445,18 +1445,18 @@ def valid_threshold(value):
     return type(value) is int and 1 <= value <= 999_999_999
 
 
-def read_threshold_file():
-    """Read one complete revision. A damaged file must never silently change when a batch is claimed."""
+def read_choices(path, valid):
+    """Read one complete revision of the owner's choices. A damaged file raises ValueError, because a guess could undo a choice."""
     def unique_keys(pairs):
         fields = dict(pairs)
         if len(fields) != len(pairs):
             raise ValueError
         return fields
 
-    if THRESHOLDS.is_symlink() or not THRESHOLDS.parent.resolve().is_relative_to(VAULT):
+    if path.is_symlink() or not path.parent.resolve().is_relative_to(VAULT):
         raise ValueError
     try:
-        fd = os.open(THRESHOLDS, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         return {}
     with os.fdopen(fd, "rb") as stream:
@@ -1465,16 +1465,24 @@ def read_threshold_file():
         data = stream.read(4097)
     if len(data) > 4096:
         raise ValueError
-    saved = json.loads(data.decode("utf-8"), object_pairs_hook=unique_keys)
-    if not isinstance(saved, dict) or any(k not in LIMITS or not valid_threshold(v) for k, v in saved.items()):
+    try:
+        saved = json.loads(data.decode("utf-8"), object_pairs_hook=unique_keys)
+    except RecursionError:
+        raise ValueError from None
+    if not isinstance(saved, dict) or not all(valid(key, value) for key, value in saved.items()):
         raise ValueError
     return saved
+
+
+def read_threshold_file():
+    """A damaged file must never silently change when a batch is claimed."""
+    return read_choices(THRESHOLDS, lambda key, value: key in LIMITS and valid_threshold(value))
 
 
 def saved_thresholds():
     try:
         return read_threshold_file()
-    except (ValueError, RecursionError):
+    except ValueError:
         die("Invalid tools/thresholds.json. Check the names and positive integers in SETUP.md before retrying.")
 
 
@@ -2542,7 +2550,7 @@ def inspect(args):
     found = [("unreadable", path) for path in unreadable]
     try:
         read_threshold_file()
-    except (ValueError, RecursionError, OSError):
+    except (ValueError, OSError):
         found.append(("invalid-thresholds", "tools/thresholds.json"))
     entries, guides = ([note for note in notes.values() if note.kind == kind] for kind in ("entries", "guidelines"))
     numbers = [rule for guide in guides for rule, _, _ in rules(guide)]
