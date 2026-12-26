@@ -9,7 +9,7 @@ related: [guides/verify-client-setup.md]
 
 # Propose a new release, never install it alone
 
-The owner has made the decisions listed at the end. No code implements the proposal yet. The [story](../stories/propose-an-update.md) describes what the owner would see.
+The owner has made the decisions listed at the end. Step 1 is implemented. No command makes a request by itself yet. The [story](../stories/propose-an-update.md) describes what the owner would see.
 
 ## Why a notice is missing today
 
@@ -47,12 +47,9 @@ On 26 December 2026 the request took 149 ms (median of five, maximum 318 ms) fro
 
 ## Build order
 
-Each step works on its own. The names of the tests are proposals. The tests answer from a local server and change the address in an invented copy of the script, so they need no network and no new setting. All other tests turn the check off in their invented journal. Without that, each test that runs `find` could contact GitHub.
+The names of the tests are proposals. The tests answer from a local server and change the address in an invented copy of the script, so they need no network and no new setting. All other tests turn the check off in their invented journal. Without that, each test that runs `find` could contact GitHub.
 
-1. **Ask on request.** Add `update`, `--check` and `--skip` with their file.
-   - `test_update_reports_the_latest_release_and_every_failure`
-   - `test_update_accepts_only_a_newer_release_of_this_repository`
-   - `test_the_check_is_on_by_default_and_a_new_script_keeps_the_choice`
+1. **Ask on request (done).** `update`, `--check` and `--skip` exist with their file. The [story](../stories/propose-an-update.md#automated-checks) lists the tests. Do not release this step without the next one, because `update` already names the daily check.
 2. **Show the notice.** Add the daily request and the line to `find`, also in its JSON output.
    - `test_find_makes_no_request_while_the_check_is_off_or_its_file_is_damaged`
    - `test_find_asks_once_a_day_and_waits_an_hour_after_a_failure`
