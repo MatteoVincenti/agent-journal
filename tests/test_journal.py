@@ -4557,6 +4557,79 @@ raw: "[[JRN-4]]\"""", front)
                       (self.vault / "raw/entries/JRN-4.md").read_text(encoding="utf-8"))
         self.assertIn("all checks passed", self.run_tool("check").stdout)
 
+    def test_check_names_every_kind_of_damage_in_a_fixed_order(self):
+        for n in range(4, 9):
+            self.assertEqual(0, self.create(title=f"Lesson {n}").returncode)
+        self.assertEqual(0, self.create(title="Lesson 9", projects=["All projects"], confidence="Unverified").returncode)
+        for key, old, damaged in (
+                ("JRN-4", 'summary: "Do it."\n', ""),
+                ("JRN-4", "entry_id: JRN-4", "entry_id: JRN-40"),
+                ("JRN-4", "confidence: Verified", "confidence: Sure"),
+                ("JRN-4", "date: 2026-12-18", "date: 2026-12-18\nchecked: soon\nconfirmed: many"),
+                ("JRN-5", "status: Current", "status: Old"),
+                ("JRN-5", "domain: Testing\n", ""),
+                ("JRN-5", "A run of Lesson 5.", "token ghp_" + "a1B2" * 9),
+                ("JRN-6", "status: Current", "status: Consolidated"),
+                ("JRN-6", "A run of Lesson 6.", "A run of Lesson 7."),
+                ("JRN-7", "  - testing\n", "  - testing\n  - rockets\n"),
+                ("JRN-8", "status: Current", 'status: Consolidated\nconsolidated_into: "[[Guideline — Testing]]"'),
+                ("JRN-8", "## Diagram", "- Related: [[JRN-99 Gone]]\n\n## Diagram")):
+            self.edit(key, old, damaged)
+        (self.vault / "raw/entries/JRN-7.md").rename(self.vault / "raw/entries/JRN-70.md")
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        text = page.read_text(encoding="utf-8").replace("status: Approved", "status: Per-rule")
+        page.write_text(text.replace("## Evidence", "### TST-1 Repeat a number\n- Do: a\n- Sources: [[JRN-7 Lesson 7]], [[JRN-9 Lesson 9]], [[JRN-98 Lost]]\n\n"
+                                     "### JRN-2 Borrow a number\n- Do: a\n- Why: b\n- Check: c\n\n## Evidence", 1), encoding="utf-8")
+        hub, index = self.vault / "wiki/projects/Project — other-app.md", self.vault / "wiki/index.md"
+        hub.write_text(hub.read_text(encoding="utf-8").replace("## Links\n", "## Links\n- [[JRN-1 Pin the quokka linter]]\n"), encoding="utf-8")
+        index.write_text(re.sub(r"(?m)^## Topics$|^- \[\[Topic — .*\n", "", index.read_text(encoding="utf-8")), encoding="utf-8")
+        decisions = self.vault / "raw/decisions"
+        decisions.mkdir(exist_ok=True)
+        (decisions / "decisions-1.md").write_text("# Decisions\n", encoding="utf-8")
+        (self.vault / "tools/thresholds.json").write_text("[", encoding="utf-8")
+        self.inbox.write_bytes(self.inbox.read_bytes() + b"\xff\n")
+        (self.vault / "wiki/topics/Topic — lost.md").symlink_to(self.vault / "nowhere.md")
+        expected = {
+            "unreadable": ["wiki/topics/Topic — lost.md: No such file or directory"],
+            "invalid-thresholds": ["tools/thresholds.json"],
+            "missing-field": ["JRN-4: summary", "JRN-6: consolidated_into"],
+            "wrong-id": ["JRN-4: entry_id is JRN-40"],
+            "bad-confidence": ["JRN-4"],
+            "bad-confirmed": ["JRN-4: confirmed is a whole number from 1, or absent"],
+            "bad-date": ["JRN-4: checked must be YYYY-MM-DD"],
+            "bad-status": ["JRN-5: Old"],
+            "no-domain": ["JRN-5"],
+            "missing-raw": ["JRN-7"],
+            "moved-rule": ["JRN-8: no rule of Guideline — Testing cites it. Run consolidate with the page that does"],
+            "duplicate": ["JRN-6, JRN-7"],
+            "orphan-raw": ["JRN-70"],
+            "duplicate-rule": ["TST-1"],
+            "ambiguous-id": ["JRN-2"],
+            "bad-approvals": ["Guideline — Testing"],
+            "incomplete-rule": ["TST-1: Why, Check", "JRN-2: Source"],
+            "private-source": ["TST-1 cites JRN-7 Lesson 7"],
+            "invalid-source": ["TST-1 cites JRN-9 Lesson 9"],
+            "missing-source": ["TST-1 cites JRN-98 Lost", "JRN-2 has no linked entry"],
+            "bad-decisions": ["decisions-1.md"],
+            "possible-secret": ["wiki/entries/JRN-5 Lesson 5.md"],
+            "not-utf-8": ["inbox/inbox.md"],
+            "missing-hub": ["JRN-7 names Topic — rockets, which has no page"],
+            "broken-link": ["JRN-7 links to JRN-7, which does not exist", "JRN-8 links to JRN-99 Gone, which does not exist"],
+            "unfinished-consolidation": ["JRN-7 is cited by Guideline — Testing but is Current",
+                                         "JRN-9 is cited by Guideline — Testing but is Current"],
+            "extra-hub-link": ["Project — other-app lists JRN-1, which does not name it"],
+            "index": ["no ## Topics section in the index"],
+            "links-out-of-date": ["Guideline — Testing", "JRN-8", "Project — other-app"],
+            "index-out-of-date": ["run links --write"]}
+        before = self.tree()
+        found = self.run_tool("check", "--json")
+        self.assertEqual((1, ""), (found.returncode, found.stderr))
+        self.assertEqual(list(expected.items()), list(json.loads(found.stdout).items()))
+        shown = self.run_tool("check", "--show", "1").stdout.splitlines()
+        self.assertEqual([f"{kind}: {len(items)} ({items[0]})" for kind, items in expected.items()], shown[:-1])
+        self.assertEqual("9 entries, 3 rules: problems found.", shown[-1])
+        self.assertEqual(before, self.tree())
+
     def test_a_failed_write_leaves_every_file_of_the_command_unchanged(self):
         # An entry without its pages used to stay in the journal, and the repeated command added a second copy.
         page = self.vault / "wiki/guidelines/Guideline — Testing.md"
