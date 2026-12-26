@@ -58,7 +58,7 @@ Each step works on its own. The names of the tests are proposals. The tests answ
    - `test_find_shows_a_new_release_once_a_day_until_it_is_installed_or_skipped`
    - `test_find_gives_the_same_result_when_the_request_fails_or_times_out`
    - `test_no_hook_asks_for_a_release`
-3. **Change the procedures.** The skill explains when to ask, what to say and how to record a no. The keeper and the curator pass the line on in their final answer, because an agent in the background can be the first to search that day. Update the setup questions, “What the tool touches”, the README, the schema, the project page and the changelog.
+3. **Change the procedures.** The skill explains when to ask, what to say and how to record a no. “Update it” accepts one yes for the files without local edits. The keeper and the curator pass the line on in their final answer, because an agent in the background can be the first to search that day. Update the setup questions, “What the tool touches”, the README, the schema, the project page and the changelog.
 4. **Try it and release it.** Run the manual checks of the story in Claude Code and Codex. The new command and option are optional and notes need no migration, so the change fits a minor version. An owner installs that version by hand. The first notice can only concern the release after it.
 
 ## Limits
@@ -71,11 +71,11 @@ Each step works on its own. The names of the tests are proposals. The tests answ
 
 Stop or redesign if an agent installs a release without a yes, if it asks about the same version twice in one day, or if `find` returns a different result because of the check.
 
-## Open decisions
+## Open decision
 
-1. **How far does one yes go?** Today [Update it](../../skills/journal/SETUP.md#update-it) shows the differences and asks before it replaces the script. Proposal: the yes to the version covers the files of the journal that match the installed release. The agent shows a difference and asks again only for a file with local edits, for the owner's instruction files and for client settings.
-2. **Is the check off by default?** Proposal: yes, with a question during setup, because owners installed a tool that makes no request by itself.
+**Is the check off by default?** Proposal: yes, with a question during setup, because owners installed a tool that makes no request by itself.
 
 ## Decided by the owner
 
 - 26 December 2026: the agent proposes a new release and installs it only after a yes.
+- 26 December 2026: one yes to the version covers the files of the journal that match the installed release. The agent shows a difference and asks again only for a file with local edits, for the owner's instruction files and for client settings. [Update it](../../skills/journal/SETUP.md#update-it) asks before it replaces the script today, so step 3 changes that procedure too.
