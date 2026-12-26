@@ -9,7 +9,7 @@ related: [decisions/propose-updates.md, stories/update-an-existing-journal.md]
 
 # Hear about a new release and decide
 
-The commands, the daily notice and the procedures of the agents exist. The manual checks below are not done yet. The [draft decision](../decisions/propose-updates.md) explains the design and the order of work.
+The commands, the daily notice and the procedures of the agents exist. The [results](#results-on-26-december-2026) say which manual checks were done. The [draft decision](../decisions/propose-updates.md) explains the design and the order of work.
 
 As a journal owner, I want my agent to tell me when a new release exists and ask whether to install it, so that I do not have to watch the releases page. I decide each time. Nothing is installed without my yes, and I can turn the check off.
 
@@ -57,7 +57,7 @@ The first three rows cover the command and the next seven the daily notice and i
 | A search gives the same result without an answer, without a place to write and while another command holds the lock. | `test_find_gives_the_same_result_when_the_request_fails_or_times_out` |
 | No hook makes a request or prints the line, and neither do `read`, `context`, `check` and `stats`. | `test_no_hook_asks_for_a_release` |
 | Setup and update name the command that turns the check off before the first search, and it works in both. | `test_the_guides_turn_the_check_off_before_the_first_search` |
-| The skill explains the line, and the two background agents pass it on. | `test_every_agent_can_follow_the_notice` |
+| The skill and the global instructions explain the line, and the two background agents pass it on. | `test_every_agent_can_follow_the_notice` |
 | Two simulated reinstalls keep the thresholds and the waiting briefs and restore the path of the vault. | `test_reinstalling_the_skill_restores_the_vault_path_without_claiming_briefs` |
 | An update from a clone leaves locally edited files and the inbox untouched. | `test_update_from_a_clone_preserves_custom_files_and_pending_briefs` |
 | Reading the thresholds changes nothing in the vault, also when an import is due. | `test_the_guide_checks_thresholds_without_claiming_a_due_inbox` |
@@ -73,3 +73,11 @@ Use an [isolated installation](../../DEVELOPMENT.md#check-the-installer-or-a-liv
 - Turn the check off and record the network requests of the script during a search. There must be none. Update the journal and look again: the check must still be off.
 - Follow the setup and the update as a new reader. Both must name the daily request and the command that turns it off before the first search.
 - Repeat the first check in Codex, whose sandbox can block the network. Record whether the line appears. A missing line is acceptable, an error is not.
+
+### Results on 26 December 2026
+
+One Mac, an invented journal whose script called itself 1.10.0, the real release 1.10.1 and questions in Italian. Each agent could run the script and had no permission to install.
+
+- **Claude Code.** It answered the question first, then named both versions, said what 1.10.1 changes, linked it and asked once. After “not now” the line appeared again in the same session, and the agent did not ask again. After “I do not want it” it ran `update --skip 1.10.1`. When a second agent made the search, the first one told the owner about the release.
+- **Codex, without a network.** The search worked as before, with no line and no error.
+- **Codex, with an answer saved by another client.** It asked in 5 of 7 sessions. In the other two it saw the line and did not mention it. With one more line in the project's copy of the global instructions, it asked in 6 of 6. For this reason the instructions now name the line. A forgotten line comes back on the next day.

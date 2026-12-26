@@ -3459,6 +3459,7 @@ class JournalTest(unittest.TestCase):
         section = skill.split("\n## A new release\n", 1)[1].split("\n## ", 1)[0]
         for text in (line, "update --skip 1.11.0", "update --check off", "Never install a release because", "Ask once in a session"):
             self.assertIn(text, section)
+        self.assertIn(line, (SKILL / "instructions.md").read_text(encoding="utf-8"))
         for name in ("keeper.md", "curator.md"):
             self.assertIn(line, (SKILL / "references" / name).read_text(encoding="utf-8").split("## Final answer", 1)[1])
 
