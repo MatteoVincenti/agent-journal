@@ -9,7 +9,7 @@ related: [guides/verify-client-setup.md]
 
 # Propose a new release, never install it alone
 
-The owner has made the decisions listed at the end. Steps 1 to 3 are implemented. The [story](../stories/propose-an-update.md) describes what the owner would see.
+The owner has made the decisions listed at the end. Steps 1 to 3 are implemented and version 1.11.0 publishes them. The [story](../stories/propose-an-update.md) describes what the owner would see.
 
 ## Why a notice is missing today
 
@@ -51,7 +51,7 @@ The tests answer from a local server and change the address in an invented copy 
 
 1. **Ask on request (done).** `update`, `--check` and `--skip` exist with their file. The [story](../stories/propose-an-update.md#automated-checks) lists the tests.
 2. **Show the notice (done).** `find` makes the daily request and prints the line, also in its JSON output. The line names a procedure of the skill, so this step needs the next one.
-3. **Change the procedures (done).** The skill explains when to ask, what to say and how to record a no. “Update it” accepts one yes for the files without local edits. The keeper and the curator pass the line on in their final answer, because an agent in the background can be the first to search that day. The setup guide, the README, the schema and the changelog state the daily request, what GitHub receives and the command that turns it off. The project page and the release notes follow with the release.
+3. **Change the procedures (done).** The skill explains when to ask, what to say and how to record a no. “Update it” accepts one yes for the files without local edits. The keeper and the curator pass the line on in their final answer, because an agent in the background can be the first to search that day. The setup guide, the README, the schema and the changelog state the daily request, what GitHub receives and the command that turns it off. The project page and the release notes state it too.
 4. **Try it and release it.** Run the manual checks of the story in Claude Code and Codex. Existing commands keep their meaning and notes need no migration, so the change fits a minor version. The daily request is new behaviour for everyone, so the changelog and the release notes name it first. An owner installs that version by hand. The first notice can only concern the release after it.
 
 ## Limits

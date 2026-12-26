@@ -21,10 +21,10 @@ The [project page](https://matteovincenti.github.io/agent-journal/) follows one 
 
 If you already have a journal, follow [Update an existing journal](#update-an-existing-journal).
 
-For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.10.1`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
+For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.11.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.10.1 --skill journal -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.11.0 --skill journal -g -a claude-code -a codex
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
@@ -59,7 +59,7 @@ Report the installed version, the active thresholds and the result of the check 
 
 If an update appears incomplete, use the [diagnostic checklist](skills/journal/SETUP.md#diagnose-an-incomplete-update). Check the shared files, the vault script and the selected clients separately. A configured hook still needs a client check. If Claude Code points to a different copy, confirm the destination before changing either copy.
 
-**Upgrading to 1.10.1** requires no note migration or forced import. If you previously edited thresholds in `journal.py`, the [update procedure](skills/journal/SETUP.md#update-it) moves those choices into a separate file once. Future updates leave that file alone. Existing environment overrides still work. To receive the new instructions on short questions, corrections and the “Journal:” line, also replace the journal section in your global instruction files. Setup prints `EXISTS` for a file that already has the section and leaves it alone.
+**Upgrading to 1.11.0** requires no note migration or forced import. From this version the first search of the day asks GitHub for the latest release. You can [turn it off](#hear-about-a-new-release). If you previously edited thresholds in `journal.py`, the [update procedure](skills/journal/SETUP.md#update-it) moves those choices into a separate file once. Future updates leave that file alone. Existing environment overrides still work. To receive the new instructions on short questions, corrections, the “Journal:” line and new releases, also replace the journal section in your global instruction files. Setup prints `EXISTS` for a file that already has the section and leaves it alone.
 
 If you use Claude Code, verify that its link points to the shared skill directory after the update. Follow the [cleanup checks](skills/journal/SETUP.md#check-for-leftover-files) before removing old files. Check the installed skill and the script the clients run. Replace the example vault path with your own.
 
@@ -72,7 +72,7 @@ env -u JOURNAL_VAULT python3 "$J" check
 env -u JOURNAL_VAULT python3 "$J" vocabulary --coverage
 ```
 
-Both version checks should print `journal.py 1.10.1`. Confirm the saved and effective thresholds for this vault. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
+Both version checks should print `journal.py 1.11.0`. Confirm the saved and effective thresholds for this vault. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
 
 ### Hear about a new release
 
