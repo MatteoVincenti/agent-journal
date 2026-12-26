@@ -446,7 +446,7 @@ test("a finger finds every control on a phone and on a tablet", async ({ page, h
   test.skip(!hasTouch, "a mouse is more precise than a finger");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("./");
-  for (const [width, height] of [[280, 653], [320, 568], [390, 844], [844, 390], [820, 1180], [1180, 820], [1366, 1024]]) {
+  for (const [width, height] of [[240, 640], [280, 653], [320, 568], [390, 844], [844, 390], [820, 1180], [1180, 820], [1366, 1024]]) {
     await page.setViewportSize({ width, height });
     expect(await hard(page), `${width} by ${height} pixels`).toEqual([]);
   }
