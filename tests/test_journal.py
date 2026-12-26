@@ -4790,6 +4790,32 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(pending, self.inbox.read_bytes())
         self.assertEqual(0, self.run_tool("check").returncode)
 
+    def test_the_guide_shows_local_edits_before_the_installer_replaces_them(self):
+        home = self.home / "edited installation"
+        skill = home / ".agents/skills/journal"
+        shutil.copytree(SKILL, skill)
+        # A local repository answers in place of GitHub, with a tag for this version.
+        source, tag = home / "source", "v" + self.run_tool("--version").stdout.split()[1]
+        shutil.copytree(SKILL, source / "skills/journal")
+        git = ("git", "-C", str(source), "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false")
+        for command in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "Release"), ("tag", "--no-sign", tag)):
+            subprocess.run([*git, *command], check=True, capture_output=True)
+        local = {"HOME": str(home), "TMPDIR": str(home), "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.file://{source}.insteadOf",
+                 "GIT_CONFIG_VALUE_0": "https://github.com/MatteoVincenti/agent-journal"}
+        self.follow("<<'FILL'", self.vault, HOME=str(home))
+        self.follow("put() {", self.vault, HOME=str(home))
+        self.assertNotIn("{{VAULT}}", (skill / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual(f"0 local edits since {tag}.\n", self.follow("<<'EDITS'", self.vault, **local))
+        (skill / "SKILL.md").write_text((skill / "SKILL.md").read_text(encoding="utf-8") + "Keep this local edit.\n", encoding="utf-8")
+        (skill / "mine.md").write_text("My own notes.", encoding="utf-8")
+        (skill / "references/curator.md").unlink()
+        before = {path: path.read_bytes() for path in home.rglob("*") if path.is_file()}, self.tree()
+        shown = self.follow("<<'EDITS'", self.vault, **local)
+        for text in (f"EDITED: {skill}/SKILL.md", "+Keep this local edit.", f"ADDED: {skill}/mine.md", f"MISSING: {skill}/references/curator.md", f"2 local edits since {tag}."):
+            self.assertIn(text, shown)
+        self.assertNotIn("keeper.md", shown)
+        self.assertEqual(before, ({path: path.read_bytes() for path in home.rglob("*") if path.is_file()}, self.tree()), "It only reads.")
+
     def test_the_guide_run_twice_says_where_to_go(self):
         env = {**os.environ, "HOME": str(self.home), "VAULT": str(self.vault), "SRC": str(SKILL)}
         blocks = re.findall(r"(?ms)^```bash\n(.*?)^```", (SKILL / "SETUP.md").read_text(encoding="utf-8"))

@@ -408,7 +408,7 @@ JOURNAL_VAULT="${VAULT:?}" python3 "${SRC:?}/journal.py" thresholds --briefs 20 
 ## Update it
 
 1. Recover `VAULT` and the selected clients from the existing global instructions. Skip step 3 and the demo in step 6. The demo would claim pending briefs. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. [Check the active thresholds](#check-the-active-thresholds) in each available client. For versions before 1.6, use the [older script check](#upgrading-from-a-script-without-the-thresholds-command) instead.
-2. Compare `$VAULT/tools/journal.py` with `skills/journal/journal.py` from the **tag matching the vault version**. A freshly downloaded skill may already be newer. Record any local edits to the script. Environment settings still apply after an update if the client keeps passing them. If you still need to run `npx`, save custom edits to the skill outside its installation folder first.
+2. Compare `$VAULT/tools/journal.py` with `skills/journal/journal.py` from the **tag matching the vault version**. A freshly downloaded skill may already be newer. [Find local edits](#find-local-edits) does it for the script and the skill. Record what it shows. Environment settings still apply after an update if the client keeps passing them. If you still need to run `npx`, save custom edits to the skill outside its installation folder first.
 3. Use the target release already downloaded with `npx` or Git. If you still need it, choose a [published tag](https://github.com/MatteoVincenti/agent-journal/releases) with the owner and run the README install command with that tag. Set `SRC` as in [Get the files](#step-2-get-the-files). Read the new guide and the files it lists. Compare `python3 "$SRC/journal.py" --version` with the vault version. Confirm any downgrade with the owner.
 4. [Fill in the paths](#step-4-fill-in-the-paths) even if the versions match. The installer may have restored the placeholders. Reapply any agreed skill edits to the prepared files in `$VAULT/setup`. Compare them with their destinations. A file is without local edits when it matches the version of the installed release with the same paths filled in.
    - If the owner has already said yes to this version, for example after an `Update available:` line, that yes covers the script and the skill files without local edits. Replace those and list them in the report.
@@ -431,6 +431,45 @@ When upgrading from a version before 1.3, check that the vault's `SCHEMA.md` sti
 When upgrading from 1.1 to 1.2 or later, expect step 5 to print `EXISTS` for the agent files and for the section in each global instruction file. The profiles now allow web search and MCP tools for limited evidence checks. The global instructions are shorter. Show each difference to the owner and replace files only after approval. Offer the optional hooks described in step 5. Existing entries and briefs stay valid without migration. The fields `confirmed`, `models`, `valid_until` and `Grounding:` are optional.
 
 From 1.0 to 1.1 the procedures move from `~/.claude/agents` to the skill, and the agent files become short pointers without a model. Step 5 prints `EXISTS` for the old profiles. Replace them after the user agrees. Entries and briefs stay valid.
+
+### Find local edits
+
+`npx` replaces the whole skill folder. Run this block before it. It downloads the installed release into a temporary folder, compares it with the vault script and the skill, shows each difference and changes nothing.
+
+```bash
+(
+set -eu
+: "${VAULT:?}"
+CLEAN="$(mktemp -d)"; trap 'rm -rf "$CLEAN"' EXIT
+RELEASE="v$(python3 "$VAULT/tools/journal.py" --version | cut -d' ' -f2)"
+git -c advice.detachedHead=false clone -q --depth 1 --branch "$RELEASE" https://github.com/MatteoVincenti/agent-journal "$CLEAN/release"
+python3 - "$CLEAN/release/skills/journal" "$VAULT" "$RELEASE" <<'EDITS'
+import difflib, re, sys
+from pathlib import Path
+release, vault, tag = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+skill = Path.home() / ".agents" / "skills" / "journal"
+def lines(path):
+    text = re.sub(r"If this file still holds .*\n\n", "", path.read_text(encoding="utf-8"))
+    return text.replace("{{VAULT}}", str(vault)).splitlines()
+def files(folder):
+    return {str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file() and "__pycache__" not in path.parts}
+pairs = [(vault / "tools/journal.py", release / "journal.py")] + [(skill / name, release / name) for name in sorted(files(release))]
+edits = 0
+for mine, clean in pairs:
+    if not mine.is_file():
+        print(f"MISSING: {mine}")
+    elif lines(mine) != lines(clean):
+        edits += 1
+        print(f"EDITED: {mine}", *difflib.unified_diff(lines(clean), lines(mine), tag, "installed", n=1, lineterm=""), sep="\n")
+for name in sorted(files(skill) - files(release)):
+    edits += 1
+    print(f"ADDED: {skill / name}")
+print(f"{edits} local edits since {tag}.")
+EDITS
+)
+```
+
+If the installer has already replaced the skill, only the line about the vault script counts. A `MISSING` line is normal for a client that does not use the shared folder.
 
 ### Diagnose an incomplete update
 
