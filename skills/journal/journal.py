@@ -2195,33 +2195,33 @@ def owner_words(briefs):
     return found
 
 
-def new(args):
-    """Create one entry from JSON on stdin: raw note, wiki note, links, hubs, index."""
-    try:
-        data = json.load(sys.stdin)
-    except ValueError as error:
-        die(f"Entry refused: not valid JSON ({error}).")
-    body = ("what_to_do", "what_happened", "context", "evidence", "history")
-    needed = ("title", "summary", "keywords", "applies_when", "entry_type", "author", "date", "confidence", "topics", "projects", "briefs", *body)
-    if args.require_domain:
-        needed += ("domain",)
+ENTRY_LISTS = ("topics", "projects", "briefs", "related", "tools", "models")
+ENTRY_SECTIONS = {"what_to_do": "What to do", "what_happened": "What happened", "context": "Context",
+                  "evidence": "Evidence", "history": "History"}
+ENTRY_NEEDED = ("title", "summary", "keywords", "applies_when", "entry_type", "author", "date", "confidence",
+                "topics", "projects", "briefs", *ENTRY_SECTIONS)
+
+
+def check_entry(data, needed):
+    """Refuse a draft on its own values, before the journal is locked. The keeper reads the first problem only."""
     missing = [key for key in needed if not data.get(key) or not str(data[key]).strip()]
     if missing:
         die("Entry refused: missing " + ", ".join(missing) + ".")
     if data["entry_type"] not in TYPES or data["confidence"] not in ("Verified", "Observed", "Unverified"):
         die("Entry refused: unknown entry_type or confidence.")
-    lists = ("topics", "projects", "briefs", "related", "tools", "models")
-    texts = [item for key, value in data.items() for item in (value if key in lists and isinstance(value, list) else [value])]
-    wrong = [key for key in lists if key in data and not isinstance(data[key], list)]
+    wrong = [key for key in ENTRY_LISTS if key in data and not isinstance(data[key], list)]
+    texts = [item for key, value in data.items()
+             for item in (value if key in ENTRY_LISTS and isinstance(value, list) else [value])]
     if wrong or not all(isinstance(item, str) for item in texts):
-        die(f"Entry refused: {', '.join(lists)} are lists of strings, and every other value is a string.")
-    if not re.fullmatch(AUTHOR, str(data["author"])) or not all(valid_date(data[key]) for key in ("date", "checked") if data.get(key)):
+        die(f"Entry refused: {', '.join(ENTRY_LISTS)} are lists of strings, and every other value is a string.")
+    dates = [data[key] for key in ("date", "checked") if data.get(key)]
+    if not re.fullmatch(AUTHOR, data["author"]) or not all(map(valid_date, dates)):
         die("Entry refused: author is one capitalised word, such as Claude, Codex, Copilot or Owner, and dates are YYYY-MM-DD.")
     if "valid_until" in data and not valid_date(data["valid_until"]):
         die("Entry refused: valid_until must be a calendar date in YYYY-MM-DD format.")
     if "owner_said" in data:
         die("Entry refused: owner_said is copied from a claimed brief that add --correction recorded.")
-    if not all(len(item) <= 60 and re.fullmatch(NAME_OF_MODEL, item) for item in data.get("models") or []):
+    if not all(len(item) <= 60 and re.fullmatch(NAME_OF_MODEL, item) for item in data.get("models", [])):
         die("Entry refused: models are names of models in letters, digits and . _ : / + -, at most 60 characters each.")
     if any(UNFIT.search(item) for item in [*as_list(data.get("domain")), *data["topics"], *data["projects"]]):
         die(f"Entry refused: a domain, topic or project name {UNFIT_TEXT}")
@@ -2229,82 +2229,128 @@ def new(args):
         die("Entry refused: the title holds a control character.")
     if any(SECRETS.search(item) for item in texts):
         die("Entry refused: it holds text that looks like a credential.", 3)
-    briefs = data["briefs"]
-    if not isinstance(briefs, list) or not all(BRIEF.match(brief) for brief in briefs):
+    if not all(BRIEF.match(brief) for brief in data["briefs"]):
         die("Entry refused: briefs must be a list of complete briefs, header line included.")
+
+
+def check_registered_domain(name):
+    _, _, _, rows = domain_table()
+    row = rows.get(folded(name))
+    if not row or name != row[0]:
+        die("Use the exact domain name in SCHEMA.md. Register a missing subject with journal.py domain.")
+
+
+def ensure_hubs(notes, data, create):
+    """The domain and each topic and project need a page. Add a missing one only when the keeper asked for it."""
+    for label, names in (("Domain", as_list(data.get("domain"))), ("Topic", data["topics"]), ("Project", data["projects"])):
+        for value in names:
+            page = f"{label} — {value}"
+            if page in notes:
+                continue
+            twin = next((name for name in notes if name.casefold() == page.casefold()), None)
+            if twin:
+                die(f"Entry refused: the page is named {twin!r}. Use that spelling.")
+            if not create:
+                die(f"Entry refused: no page {page!r}. Check the name, or repeat with --create-hubs.")
+            notes[page] = hub_page(label, value)
+
+
+def correction_date(notes, data):
+    """The latest day of the owner's corrections in these briefs, or "". Until Verified, the entry stays in their projects."""
+    said = owner_words(data["briefs"])
+    if said and data["confidence"] != "Verified":
+        own = {current_project(notes, name)[0] for name in said}
+        if {name.casefold() for name in data["projects"]} - {name.casefold() for name in own}:
+            die(f"Entry refused: until this correction is Verified, list {', '.join(sorted(own))} only under projects.")
+    return max(said.values(), default="")
+
+
+def related_names(notes, keys):
+    found = []
+    for key in keys:
+        target = next((name for name in notes if short(name) == key and notes[name].kind == "entries"), None)
+        if not target:
+            die(f"Entry refused: related note {key} does not exist.")
+        found.append(target)
+    return found
+
+
+def entry_name(key, title):
+    """The file name without its extension. An editor adds a suffix to its temporary file, and a name holds 255 bytes."""
+    safe = re.sub(r"\s+", " ", re.sub(r"[\\/:#^\[\]|]", " - ", title)).strip(" .")
+    while len(f"{key} {safe}.md".encode()) > 200:
+        safe = safe[:-1].rstrip(" .")
+    return f"{key} {safe}"
+
+
+def quoted(text):
+    return json.dumps(text, ensure_ascii=False)
+
+
+def entry_text(key, title, data, said):
+    """Write the frontmatter and the sections. The links and the diagram come later, from the frontmatter."""
+    def plain(item):
+        return item if re.fullmatch(r"[A-Za-z][\w .@/+()-]*[\w)]", item) else quoted(item)
+
+    front = ["type: entry", f"entry_id: {key}", f"title: {quoted(title)}", "status: Current"]
+    front += [f"{field}: {data[field]}" for field in ("confidence", "entry_type", "author", "date")]
+    if data.get("domain"):
+        front.append(f"domain: {plain(data['domain'])}")
+    for field in ("topics", "projects", "tools", "models"):
+        if data.get(field):
+            front += [f"{field}:", *(f"  - {plain(item)}" for item in data[field])]
+    front += [f"{field}: {data[field]}" for field in ("checked", "valid_until") if data.get(field)]
+    if said:
+        front.append(f"owner_said: {said}")
+    front += [f"{field}: {quoted(' '.join(data[field].split()))}" for field in ("summary", "keywords", "applies_when")]
+    front.append(f'raw: "[[{key}]]"')
+    body = "".join(f"\n## {heading}\n{data[field].strip()}\n" for field, heading in ENTRY_SECTIONS.items())
+    return "---\n" + "\n".join(front) + f"\n---\n\n# {title}\n{body}\n## Links\n\n## Diagram\n"
+
+
+def raw_text(key, data):
+    """Keep the briefs as they were recorded. The entry can be rewritten, this note cannot."""
+    headers = "\n".join(f"  - {quoted(brief.splitlines()[0][3:])}" for brief in data["briefs"])
+    briefs = "\n\n".join(brief.strip() for brief in data["briefs"])
+    return f"---\ntype: raw\nentry_id: {key}\nauthor: {data['author']}\ndate: {data['date']}\nbriefs:\n{headers}\n---\n\n{briefs}\n"
+
+
+def new(args):
+    """Create one entry from JSON on stdin: raw note, wiki note, links, hubs, index."""
+    try:
+        data = json.load(sys.stdin)
+    except ValueError as error:
+        die(f"Entry refused: not valid JSON ({error}).")
+    check_entry(data, (*ENTRY_NEEDED, "domain") if args.require_domain else ENTRY_NEEDED)
     title = " ".join(data["title"].split())
     with locked() as lock:
         if args.require_domain:
-            _, _, _, rows = domain_table()
-            row = rows.get(folded(data["domain"]))
-            if not row or data["domain"] != row[0]:
-                die("Use the exact domain name in SCHEMA.md. Register a missing subject with journal.py domain.")
+            check_registered_domain(data["domain"])
         notes = load_wiki()
-        for label, names in (("Domain", as_list(data.get("domain"))), ("Topic", data["topics"]), ("Project", data["projects"])):
-            for value in names:
-                page = f"{label} — {value}"
-                if page not in notes:
-                    twin = next((name for name in notes if name.casefold() == page.casefold()), None)
-                    if twin:
-                        die(f"Entry refused: the page is named {twin!r}. Use that spelling.")
-                    if not args.create_hubs:
-                        die(f"Entry refused: no page {page!r}. Check the name, or repeat with --create-hubs.")
-                    notes[page] = hub_page(label, value)
-        said = owner_words(briefs)
-        if said and data["confidence"] != "Verified":
-            own = {current_project(notes, name)[0] for name in said}
-            if {name.casefold() for name in data["projects"]} - {name.casefold() for name in own}:
-                die(f"Entry refused: until this correction is Verified, list {', '.join(sorted(own))} only under projects.")
-        related = []
-        for key in as_list(data.get("related")):
-            target = next((name for name in notes if short(name) == key and notes[name].kind == "entries"), None)
-            if not target:
-                die(f"Entry refused: related note {key} does not exist.")
-            related.append(target)
+        ensure_hubs(notes, data, args.create_hubs)
+        said = correction_date(notes, data)
+        related = related_names(notes, data.get("related", []))
         key = f"JRN-{highest(lock) + 1}"
-        safe = re.sub(r"\s+", " ", re.sub(r"[\\/:#^\[\]|]", " - ", title)).strip(" .")
-        while len(f"{key} {safe}.md".encode()) > 200:  # An editor adds a suffix to its temporary file, and a name holds 255 bytes.
-            safe = safe[:-1].rstrip(" .")
-        name = f"{key} {safe}"
-
-        def value(item):
-            return json.dumps(item, ensure_ascii=False)
-
-        def plain(item):
-            return item if re.fullmatch(r"[A-Za-z][\w .@/+()-]*[\w)]", item) else value(item)
-
-        front = ["---", "type: entry", f"entry_id: {key}", f"title: {value(title)}", "status: Current",
-                 *(f"{field}: {data[field]}" for field in ("confidence", "entry_type", "author", "date"))]
-        front += [f"domain: {plain(data['domain'])}"] if data.get("domain") else []
-        for field in ("topics", "projects", "tools", "models"):
-            front += [f"{field}:", *(f"  - {plain(item)}" for item in data[field])] if data.get(field) else []
-        front += [f"{field}: {data[field]}" for field in ("checked", "valid_until") if data.get(field)]
-        front += [f"owner_said: {max(said.values())}"] if said else []
-        front += [f"{field}: {value(' '.join(data[field].split()))}" for field in ("summary", "keywords", "applies_when")]
-        front += [f'raw: "[[{key}]]"', "---"]
-        headings = ("What to do", "What happened", "Context", "Evidence", "History")
-        text = "\n".join(front) + f"\n\n# {title}\n" + "".join(f"\n## {h}\n{data[k].strip()}\n" for h, k in zip(headings, body)) + "\n## Links\n\n## Diagram\n"
-        notes[name] = Note(inside(WIKI / "entries" / f"{name}.md"), text)
-        links = [(label, target, "") for label, target in expected_links(notes[name])]
-        set_links(notes[name], links + [("Related", target, "") for target in related])
-        headers = "\n".join(f"  - {value(brief.splitlines()[0][3:])}" for brief in briefs)
-        raw = f"---\ntype: raw\nentry_id: {key}\nauthor: {data['author']}\ndate: {data['date']}\nbriefs:\n{headers}\n---\n\n" + "\n\n".join(b.strip() for b in briefs) + "\n"
-        index = load(WIKI / "index.md")
-        before = {n: (WIKI / note.kind / f"{n}.md").exists() for n, note in notes.items()}
-        changed, index, problems = sync(notes, index)
-        # The entry comes before the hubs that point to it, and every path is checked before the first write.
-        todo = sorted(changed | {n for n, exists in before.items() if not exists}, key=lambda n: (n != name, n))
-        for path in (RAW / f"{key}.md", WIKI / "index.md", *(notes[item].path for item in todo)):
+        name = entry_name(key, title)
+        note = notes[name] = Note(inside(WIKI / "entries" / f"{name}.md"), entry_text(key, title, data, said))
+        links = [*expected_links(note), *(("Related", target) for target in related)]
+        set_links(note, [(label, target, "") for label, target in links])
+        changed, index, _ = sync(notes, load(WIKI / "index.md"))
+        # Every path is checked before the first write. The entry comes before the hubs that point to it.
+        changed |= {item for item, page in notes.items() if not page.path.exists()}
+        others = [notes[item] for item in sorted(changed - {name})]
+        raw = RAW / f"{key}.md"
+        for path in (raw, WIKI / "index.md", note.path, *(page.path for page in others)):
             inside(path)
         remember(lock, number(key))
-        write(RAW / f"{key}.md", raw)
+        write(raw, raw_text(key, data))
         try:
-            write(notes[name].path, notes[name].text)
+            write(note.path, note.text)
         except OSError:
-            (RAW / f"{key}.md").unlink(missing_ok=True)
+            raw.unlink(missing_ok=True)
             raise
-        for item in todo[1:]:
-            write(notes[item].path, notes[item].text)
+        for page in others:
+            write(page.path, page.text)
         write(WIKI / "index.md", index)
     print(f"Created {name}")
 
