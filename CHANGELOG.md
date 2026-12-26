@@ -9,6 +9,7 @@ All notable changes to this project are documented in this file. The format is b
 - The word in the project logo is thinner and centred on the symbol, in the README and in its versions for dark and coloured backgrounds. The symbol is unchanged.
 - Contributor documentation now covers GitHub Pages limits, publishing, search and shared links, page styles and browser tests. The checkout includes pinned Modern Web Guidance, Playwright and Blender skills, and `scripts/check_page.py` compares the facts on a project page with the repository. The installed skill is unchanged.
 - The source of a project page, its browser tests and a CI job that runs them in Chrome are in `site/`. A merge that changes the page publishes it at <https://matteovincenti.github.io/agent-journal/>, and the README links to it. The page is not part of the installed skill.
+- The project page grows with the window on screens larger than 2560 by 1440, gives each control 44 pixels on touch screens of any width, and no longer scrolls sideways or cuts a label at some widths. Its sitemap gives the date of the release.
 
 ## [1.10.0] - 2026-12-25
 
