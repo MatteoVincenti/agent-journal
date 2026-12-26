@@ -106,6 +106,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) |
 | Trace a version change or expired source to shared rules | [`journal.py review --impact`](#which-rules-need-review) |
 | Set import and consolidation thresholds for all clients using a vault | [`journal.py thresholds`](#configure-thresholds) |
+| See whether a newer release exists | `journal.py update` asks GitHub and installs nothing |
 
 Use `find --retry` only for a second, more specific search. `stats` separates retries from first searches and reports local timings and approximate output tokens. A search hit can still be irrelevant. The journal stores no queries or session text in its usage log.
 

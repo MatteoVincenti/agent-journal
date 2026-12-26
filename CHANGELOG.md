@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `journal.py update` asks GitHub for the latest release and compares it with the installed script. It installs nothing. `update --skip VERSION` records that you do not want that release.
+
 ## [1.10.1] - 2026-12-26
 
 ### Changed

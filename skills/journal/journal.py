@@ -76,6 +76,10 @@ LIMITS = {
     "hours": ("JOURNAL_IMPORT_HOURS", 72),
     "entries_per_domain": ("JOURNAL_CONSOLIDATE_ENTRIES", 20),
 }
+UPDATE = VAULT / "tools" / "update.json"
+RELEASES = "https://github.com/MatteoVincenti/agent-journal/releases"
+RELEASE = re.compile(r"([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})")
+REQUEST_SECONDS = 2.0
 
 
 def setting(name, default):
@@ -2552,6 +2556,10 @@ def inspect(args):
         read_threshold_file()
     except (ValueError, OSError):
         found.append(("invalid-thresholds", "tools/thresholds.json"))
+    try:
+        read_update_file()
+    except (ValueError, OSError):
+        found.append(("invalid-update", "tools/update.json"))
     entries, guides = ([note for note in notes.values() if note.kind == kind] for kind in ("entries", "guidelines"))
     numbers = [rule for guide in guides for rule, _, _ in rules(guide)]
     for note in entries:
@@ -5449,6 +5457,134 @@ def stats(args):
               f"{size} output characters (~{round(size / 4)} tokens total){timing}")
 
 
+# ---------- new releases ----------
+
+def release_order(version):
+    """Compare releases by number. A pre-release comes before the release with the same numbers."""
+    match = RELEASE.match(version)
+    return *map(int, match.groups()), match.end() == len(version)
+
+
+def valid_update_choice(key, value):
+    if key == "check":
+        return type(value) is bool
+    if key == "answered":
+        return isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z", value) is not None
+    return key in ("latest", "skipped") and isinstance(value, str) and RELEASE.fullmatch(value) is not None
+
+
+def read_update_file():
+    return read_choices(UPDATE, valid_update_choice)
+
+
+def save_update_file(fields, *, repair=False):
+    """Change these fields and keep the others. Only a new choice about the check can replace a damaged file."""
+    with locked():
+        try:
+            saved = read_update_file()
+        except ValueError:
+            if not repair:
+                die("Invalid tools/update.json. Write it again with update --check on or update --check off.")
+            saved = {}
+        changed = {**saved, **fields}
+        if changed != saved:
+            write(UPDATE, json.dumps(changed, indent=2, sort_keys=True) + "\n")
+    return changed
+
+
+class NoAnswer(Exception):
+    """Why the latest release is unknown, in our words. Text from the network never reaches an agent."""
+
+
+def ask_github():
+    """Return the status and the address of the latest release. GitHub sends it as a redirect, which is not followed."""
+    import http.client
+    import ssl
+    import urllib.error
+    import urllib.request
+
+    class Stay(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *_):
+            return None
+
+    request = urllib.request.Request(f"{RELEASES}/latest", method="HEAD", headers={"User-Agent": "agent-journal"})
+    try:
+        with urllib.request.build_opener(Stay).open(request, timeout=REQUEST_SECONDS) as reply:
+            return reply.status, ""
+    except urllib.error.HTTPError as reply:
+        with reply:
+            return reply.code, reply.headers.get("Location", "")
+    except (OSError, http.client.HTTPException, ValueError) as error:
+        if isinstance(getattr(error, "reason", error), ssl.SSLError):
+            raise NoAnswer("The secure connection to GitHub failed. Check the certificates of this Python.") from None
+        raise NoAnswer("GitHub cannot be reached from here.") from None
+
+
+def latest_release():
+    """Return the numbers of the latest release within the time limit, or raise NoAnswer."""
+    import threading
+
+    result = []
+
+    def ask():
+        try:
+            result.append(ask_github())
+        except NoAnswer as error:
+            result.append(error)
+
+    # The lookup of a name has no time limit of its own, and a slow answer can restart the limit of a connection.
+    thread = threading.Thread(target=ask, daemon=True)
+    thread.start()
+    thread.join(REQUEST_SECONDS)
+    if not result:
+        raise NoAnswer(f"GitHub did not answer within {REQUEST_SECONDS:g} seconds.")
+    if isinstance(result[0], NoAnswer):
+        raise result[0]
+    status, address = result[0]
+    match = re.fullmatch(re.escape(f"{RELEASES}/tag/v") + f"({RELEASE.pattern})", address)
+    if not match:
+        raise NoAnswer(f"GitHub did not name a release of this project (status {status}).")
+    return match[1]
+
+
+def update_lines(state):
+    """Say what the owner can decide, from the saved answer and choices."""
+    latest = state.get("latest")
+    lines = [f"Installed: {VERSION}", f"Latest release: {latest}, read {state.get('answered', 'at an unknown time')}" if latest else "Latest release: unknown"]
+    if latest and release_order(latest) > release_order(VERSION):
+        lines += [f"{RELEASES}/tag/v{latest}",
+                  "A newer release exists. Tell the owner what it changes and ask before installing it. Then follow \"Update it\" in SETUP.md."]
+        if state.get("skipped") == latest:
+            lines.append(f"The owner chose to skip {latest}.")
+    elif latest:
+        lines.append("There is nothing to install.")
+    lines.append("Daily check: on. Turn it off with update --check off." if state.get("check", True) else
+                 "Daily check: off. Turn it on with update --check on.")
+    return lines
+
+
+def update(args):
+    """Ask for the latest release now, or save a choice without any request."""
+    problem = ""
+    if args.check:
+        state = save_update_file({"check": args.check == "on"}, repair=True)
+    elif args.skip:
+        latest = save_update_file({}).get("latest")
+        if args.skip != latest or release_order(latest) <= release_order(VERSION):
+            die("Only the newer release that update shows can be skipped. Run update first.")
+        state = save_update_file({"skipped": latest})
+    else:
+        state = save_update_file({})
+        try:
+            latest = latest_release()
+            state = save_update_file({"latest": latest, "answered": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")})
+        except NoAnswer as error:
+            problem = str(error)
+    print("\n".join(update_lines(state)))
+    if problem:
+        die(problem, 1)
+
+
 # ---------- command line ----------
 
 class OtherCommand:
@@ -5585,6 +5721,10 @@ def command_parser(requested=None):
     sub.add_argument("--entries-per-domain", type=int, help="shared Current entries before consolidation is due")
     sub.add_argument("--reset", action="store_true", help="clear all three saved values, leaving environment overrides in effect")
     sub.add_argument("--json", action="store_true", help="print saved values, effective values and environment variable names")
+    sub = command("update", update, "ask GitHub for the latest release and compare it with this script; nothing is installed")
+    mode = sub.add_mutually_exclusive_group()
+    mode.add_argument("--check", choices=("on", "off"), help="save whether the journal may ask once a day; makes no request")
+    mode.add_argument("--skip", metavar="VERSION", help="stop proposing this release until a later one exists; makes no request")
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
     sub.add_argument("--impact", action="store_true", help="group sources needing review by eligible shared rule")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
