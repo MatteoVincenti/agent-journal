@@ -2695,7 +2695,7 @@ def everything():
 def traces(files, named, ids):
     """Yield (path, line number, line) for each mention. An id in SCHEMA.md or in the tools is an example, not a reference."""
     for path, text in files.items():
-        if text is None or path.parent == VAULT / "tools" and path.name in ("journal.py", ".journal.lock"):
+        if text is None or path.parent == VAULT / "tools" and path.name in ("journal.py", ".journal.lock", "update.json"):
             continue
         if named.search(path.name):
             yield path, 0, "the file name"

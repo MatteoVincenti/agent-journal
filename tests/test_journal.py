@@ -5098,6 +5098,9 @@ raw: "[[JRN-4]]\"""", front)
         # The guide also names the release without the `v`, in the output to expect and in the note on upgrading.
         named = re.findall(r"`journal\.py (\d[^\s`]*)`|\*\*Upgrading to (\d[^\s*]*)\*\*", (root / "README.md").read_text(encoding="utf-8"))
         self.assertEqual(2, len(named))
+        self.save_choices(check=True, latest="1.11.0")
+        self.create(title="Keep the newest build", projects=["latest"])
+        self.assertNotIn("tools/update.json", self.run_tool("purge", "--project", "latest").stdout)
         self.assertLessEqual({"".join(pair) for pair in named}, {stable, version})
 
 
