@@ -471,6 +471,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 /* A finger needs 44 pixels, on a narrow screen and on a tablet of any width */
 @media (max-width: 43.75em), (pointer: coarse) {
+  .menu summary { min-width: 44px; justify-content: center; }
   .peek summary, .cmd .solid, .mine label, .plain, .get { min-height: 44px; } .get { display: inline-flex; align-items: center; gap: .3em; }
   .top .name, .plate a:not(.solid) { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; }
   .top > nav a { min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; background-position: 0 calc(50% + 1em); }
