@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-26
+
 ### Changed
 
 - The word in the project logo is thinner and centred on the symbol, in the README and in its versions for dark and coloured backgrounds. The symbol is unchanged.
@@ -274,7 +276,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.10.1...HEAD
+[1.10.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.7.0...v1.8.0
