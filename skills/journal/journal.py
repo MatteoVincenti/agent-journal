@@ -5473,6 +5473,10 @@ def release_order(version):
     return *map(int, match.groups()), match.end() == len(version)
 
 
+def newer(version):
+    return bool(version) and release_order(version) > release_order(VERSION)
+
+
 def valid_update_choice(key, value):
     if key == "check":
         return type(value) is bool
@@ -5527,8 +5531,7 @@ def request_due(state, now):
 def notice_due(state, now):
     """Name a newer release once a day, unless the owner turned the check off or does not want that release."""
     latest = state.get("latest")
-    return bool(state.get("check", True) and latest and latest != state.get("skipped")
-                and state.get("shown", "")[:10] != now[:10] and release_order(latest) > release_order(VERSION))
+    return state.get("check", True) and newer(latest) and latest != state.get("skipped") and state.get("shown", "")[:10] != now[:10]
 
 
 def claim_turn(due, field, now):
@@ -5616,15 +5619,16 @@ def latest_release():
     return match[1]
 
 
-def update_lines(state):
-    """Say what the owner can decide, from the saved answer and choices."""
+def update_lines(state, choice=False):
+    """Say what is installed and what the owner chose. After a choice, do not tell the agent to ask again."""
     latest = state.get("latest")
     lines = [f"Installed: {VERSION}", f"Latest release: {latest}, read {state.get('answered', 'at an unknown time')}" if latest else "Latest release: unknown"]
-    if latest and release_order(latest) > release_order(VERSION):
-        lines += [f"{RELEASES}/tag/v{latest}",
-                  "A newer release exists. Tell the owner what it changes and ask before installing it. Then follow \"Update it\" in SETUP.md."]
+    if newer(latest):
+        lines.append(f"{RELEASES}/tag/v{latest}")
         if state.get("skipped") == latest:
             lines.append(f"The owner chose to skip {latest}.")
+        elif not choice:
+            lines.append("A newer release exists. Follow \"A new release\" in the journal skill: say what it changes and ask before installing it.")
     elif latest:
         lines.append("There is nothing to install.")
     lines.append("Daily check: on. Turn it off with update --check off." if state.get("check", True) else
@@ -5637,18 +5641,20 @@ def update(args):
     problem = ""
     if args.check:
         state = choose({"check": args.check == "on"}, repair=True)
-    elif args.skip:
+    elif args.skip is not None:
         latest = choose({}).get("latest")
-        if args.skip != latest or release_order(latest) <= release_order(VERSION):
+        if args.skip != latest or not newer(latest):
             die("Only the newer release that update shows can be skipped. Run update first.")
         state = choose({"skipped": latest})
     else:
         state = choose({})
         try:
-            state = choose({"latest": latest_release(), "answered": utc_now()})
+            latest, now = latest_release(), utc_now()
+            # The owner hears about it now, so no search repeats it today.
+            state = choose({"latest": latest, "answered": now, **({"shown": now} if newer(latest) else {})})
         except NoAnswer as error:
             problem = str(error)
-    print("\n".join(update_lines(state)))
+    print("\n".join(update_lines(state, choice=args.check is not None or args.skip is not None)))
     if problem:
         die(problem, 1)
 

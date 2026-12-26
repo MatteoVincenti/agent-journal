@@ -3247,9 +3247,10 @@ class JournalTest(unittest.TestCase):
         found = self.update()
         self.assertEqual((0, ""), (found.returncode, found.stderr))
         self.assertIn("Installed: 1.10.1\nLatest release: 1.11.0, read ", found.stdout)
-        self.assertIn(f"{self.releases}/tag/v1.11.0\nA newer release exists. Tell the owner", found.stdout)
+        self.assertIn(f"{self.releases}/tag/v1.11.0\nA newer release exists. Follow \"A new release\"", found.stdout)
         saved = self.choices()
-        self.assertEqual({"latest", "answered"}, set(saved))
+        self.assertEqual({"latest", "answered", "shown"}, set(saved))
+        self.assertEqual("", self.search()[0], "The owner has just heard about it.")
         # The answer is an address, never opened. The request says nothing about the journal.
         (method, path, headers), = self.requests
         self.assertEqual(("HEAD", "/releases/latest", "agent-journal"), (method, path, headers.pop("User-Agent")))
@@ -3294,7 +3295,10 @@ class JournalTest(unittest.TestCase):
         asked = len(self.requests)
         refused = self.update("--skip", "11.0.0")
         self.assertEqual((2, "Only the newer release that update shows can be skipped. Run update first.\n"), (refused.returncode, refused.stderr))
-        self.assertIn("The owner chose to skip 1.10.2.", self.update("--skip", "1.10.2").stdout)
+        self.assertEqual(2, self.update("--skip", "").returncode)
+        skipped = self.update("--skip", "1.10.2").stdout
+        self.assertIn("The owner chose to skip 1.10.2.", skipped)
+        self.assertNotIn("ask before installing", skipped + self.update("--check", "on").stdout, "The owner has already answered.")
         self.assertEqual("1.10.2", self.choices()["skipped"])
         self.assertEqual(asked, len(self.requests), "A choice makes no request.")
         self.release("1.10.3")
@@ -3307,7 +3311,9 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(2, self.update("--skip", "1.11.0").returncode)
         self.assertFalse(path.exists())
         self.assertIn("Daily check: on.", self.update().stdout)
-        self.assertIn("Daily check: off.", self.update("--check", "off").stdout)
+        off = self.update("--check", "off").stdout
+        self.assertIn("Daily check: off.", off)
+        self.assertNotIn("ask before installing", off)
         self.install("1.11.0")
         self.assertIn("Daily check: off.", self.update().stdout)
         self.assertEqual({"check": False, "latest": "1.11.0"}, {key: self.choices()[key] for key in ("check", "latest")})
@@ -5092,6 +5098,9 @@ raw: "[[JRN-4]]\"""", front)
     def test_purge_does_not_stop_at_the_words_of_the_tool(self):
         self.create(title="Keep the docs short", projects=["docs"])
         self.assertNotIn("tools/journal.py", self.run_tool("purge", "--project", "docs").stdout)
+        self.save_choices(check=True, latest="1.11.0")
+        self.create(title="Keep the newest build", projects=["latest"])
+        self.assertNotIn("tools/update.json", self.run_tool("purge", "--project", "latest").stdout)
 
     def test_check_names_a_note_that_is_not_utf_8(self):
         note = next((self.vault / "wiki/entries").glob("JRN-1 *"))
@@ -5144,9 +5153,6 @@ raw: "[[JRN-4]]\"""", front)
         # The guide also names the release without the `v`, in the output to expect and in the note on upgrading.
         named = re.findall(r"`journal\.py (\d[^\s`]*)`|\*\*Upgrading to (\d[^\s*]*)\*\*", (root / "README.md").read_text(encoding="utf-8"))
         self.assertEqual(2, len(named))
-        self.save_choices(check=True, latest="1.11.0")
-        self.create(title="Keep the newest build", projects=["latest"])
-        self.assertNotIn("tools/update.json", self.run_tool("purge", "--project", "latest").stdout)
         self.assertLessEqual({"".join(pair) for pair in named}, {stable, version})
 
 
