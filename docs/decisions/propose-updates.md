@@ -15,7 +15,7 @@ The owner has made the decisions listed at the end. Steps 1 to 3 are implemented
 
 - The README installs a tag. The installer keeps that tag as the reference. On 26 December 2026, with 1.10.0 installed in an isolated home and 1.10.1 published, `npx skills check journal -g --json` answered `up_to_date`.
 - A download alone does not update a journal. It replaces the skill and restores the placeholders of the paths. The script in the vault stays old until the agent follows [Update it](../../skills/journal/SETUP.md#update-it).
-- The script uses the network only for `projects --refresh`, as the [setup guide](../../skills/journal/SETUP.md#what-the-tool-touches) says. This would be its first request that nobody asks for at that moment, so the owner must hear about it before it happens and be able to turn it off.
+- Up to 1.10.1 the script used the network only for `projects --refresh`. The [setup guide](../../skills/journal/SETUP.md#what-the-tool-touches) lists what it does today. The daily check is its first request that nobody asks for at that moment, so the owner must hear about it before it happens and be able to turn it off.
 
 ## Proposed choice
 
