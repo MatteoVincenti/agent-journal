@@ -41,7 +41,7 @@ Google reads the main heading when it [chooses the title of a result](https://de
 | Open Graph | The [four required properties](https://ogp.me/) with a description, site name, locale and the size and text of the image. |
 | `twitter:card` | `summary_large_image`. The documentation of X refused the request, so its use of the other Open Graph values is unverified. |
 | `keywords` | Left out. Google [ignores it](https://developers.google.com/search/docs/crawling-indexing/special-tags). |
-| Icon | Empty until the project has a mark. Google shows [one icon for each host](https://developers.google.com/search/docs/appearance/favicon-in-search), so a project page cannot have its own there. |
+| Icon | The symbol of the logo at 16 pixels, for the browser tab. Google shows [one icon for each host](https://developers.google.com/search/docs/appearance/favicon-in-search), so a project page cannot have its own there. |
 
 The social image is a PNG of 1200 by 630 pixels, drawn from the art of the page. LinkedIn asks for [at least 1200 by 627](https://www.linkedin.com/help/linkedin/answer/a521928). It names no release, so it stays true after one.
 
@@ -59,7 +59,7 @@ Google says that its AI results need [no special markup, no `llms.txt` and no te
 
 A [2024 study](https://arxiv.org/abs/2311.09735) found that sources, quotations and figures made a text more visible in generated answers, and that repeated keywords did not. It used an engine built by the authors and Perplexity. For this page the useful part is to show real commands, versions, thresholds and limits, which it already does.
 
-The build also writes a short [`llms.txt`](https://llmstxt.org/) beside the page. The proposal allows a file for one path. No search engine above says that it reads it. It gives an agent a text of 2 KB instead of a page of 500 KB. Remove it if keeping it current ever costs work.
+The build also writes a short [`llms.txt`](https://llmstxt.org/) beside the page. The proposal allows a file for one path. No search engine above says that it reads it. It gives an agent a text of 2 KB instead of a page of 600 KB. Remove it if keeping it current ever costs work.
 
 ## What GitHub Pages prevents
 
