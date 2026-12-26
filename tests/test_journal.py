@@ -4848,6 +4848,18 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         for text in (f"EDITED: {skill}/SKILL.md", "+Keep this local edit.", f"ADDED: {skill}/mine.md", f"MISSING: {skill}/references/curator.md", f"2 local edits since {tag}."):
             self.assertIn(text, shown)
         self.assertNotIn("keeper.md", shown)
+        # Claude Code can have a copy of its own in place of the link.
+        claude = home / ".claude/skills/journal"
+        self.assertNotIn(str(claude), shown)
+        claude.unlink()
+        shutil.copytree(SKILL, claude)
+        self.assertIn(f"2 local edits since {tag}.", self.follow("<<'EDITS'", self.vault, **local))
+        (claude / "SKILL.md").write_text("Another copy.", encoding="utf-8")
+        apart = self.follow("<<'EDITS'", self.vault, **local)
+        self.assertIn(f"EDITED: {claude}/SKILL.md", apart)
+        self.assertIn(f"3 local edits since {tag}.", apart)
+        shutil.rmtree(claude)
+        claude.symlink_to(skill)
         self.assertEqual(before, ({path: path.read_bytes() for path in home.rglob("*") if path.is_file()}, self.tree()), "It only reads.")
 
     def test_the_guide_run_twice_says_where_to_go(self):

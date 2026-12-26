@@ -447,13 +447,14 @@ python3 - "$CLEAN/release/skills/journal" "$VAULT" "$RELEASE" <<'EDITS'
 import difflib, re, sys
 from pathlib import Path
 release, vault, tag = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
-skill = Path.home() / ".agents" / "skills" / "journal"
+skill, claude = (Path.home() / folder / "skills" / "journal" for folder in (".agents", ".claude"))
+installed = [skill] + [claude] * (claude.is_dir() and claude.resolve() != skill.resolve())  # Claude Code can have a copy of its own.
 def lines(path):
     text = re.sub(r"If this file still holds .*\n\n", "", path.read_text(encoding="utf-8"))
     return text.replace("{{VAULT}}", str(vault)).splitlines()
 def files(folder):
     return {str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file() and "__pycache__" not in path.parts}
-pairs = [(vault / "tools/journal.py", release / "journal.py")] + [(skill / name, release / name) for name in sorted(files(release))]
+pairs = [(vault / "tools/journal.py", release / "journal.py")] + [(folder / name, release / name) for folder in installed for name in sorted(files(release))]
 edits = 0
 for mine, clean in pairs:
     if not mine.is_file():
@@ -461,9 +462,9 @@ for mine, clean in pairs:
     elif lines(mine) != lines(clean):
         edits += 1
         print(f"EDITED: {mine}", *difflib.unified_diff(lines(clean), lines(mine), tag, "installed", n=1, lineterm=""), sep="\n")
-for name in sorted(files(skill) - files(release)):
+for path in (folder / name for folder in installed for name in sorted(files(folder) - files(release))):
     edits += 1
-    print(f"ADDED: {skill / name}")
+    print(f"ADDED: {path}")
 print(f"{edits} local edits since {tag}.")
 EDITS
 )
