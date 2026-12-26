@@ -54,6 +54,7 @@ Releases follow [Semantic Versioning](https://semver.org/) and have a tag such a
 To publish a version, the maintainer:
 
 1. opens a pull request that sets `VERSION` in `skills/journal/journal.py`, moves the "Unreleased" lines of `CHANGELOG.md` under the new version, and updates the version in `README.md` and `SETUP.md`. A test fails if the four differ. The same pull request [updates the project page](docs/rules/content/keep-project-page-current.md), and another test fails if it does not;
-2. merges it after the checks pass, then creates the release `vX.Y.Z` on that commit of `main`. The merge also publishes the project page, whose command names the new tag, so the release follows at once.
+2. merges it after the checks pass, then creates the release `vX.Y.Z` on that commit of `main`. The merge also publishes the project page, whose command names the new tag, so the release follows at once;
+3. [compares the online page](docs/guides/publish-project-page.md#check-it-after-a-release) with the repository.
 
 A published release is immutable: its tag cannot be moved. A mistake is corrected with a new patch version.
