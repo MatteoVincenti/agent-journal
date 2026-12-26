@@ -19,10 +19,11 @@ The page is in [site/](../../../site/README.md). A merge into `main` that change
 
 | What changed | Review on the page |
 | --- | --- |
-| A release | Version, date, installation command, links to the tag and the short list of changes |
+| A release | Version, date, installation command, links to the tag and the list “Recent changes” in the footer |
 | A command, an option or its output | Every command and every sample output. Run the sample again in an invented journal. |
 | The import limits | The sentence that says when an import runs |
 | The setup questions or the agent prompt | The installation steps |
+| What the tool sends or receives | Every sentence about servers, the network and anonymous reports |
 | A client, a hook or a requirement | The list of clients, what each one does by itself and what the visitor needs |
 | Who approves what | The path from a brief to a rule |
 | A limit that is fixed or found | The list of limits. Remove one only with a test that shows the new behaviour. |
@@ -39,6 +40,7 @@ Put `data-fact` on the element that shows a fact, so that the check can compare 
 | --- | --- |
 | `version`, `release-date` | The newest stable release in `CHANGELOG.md` |
 | `install`, `prompt` | The blocks in `README.md` |
+| `changes` | The newest stable release in `CHANGELOG.md`. Write the number by hand in `value`, after you have read “Recent changes” again and corrected it. |
 | `python` | The command in `SETUP.md` that tests Python and SQLite FTS5 |
 | `briefs`, `hours`, `entries` | The defaults in `journal.py`. Write the number in `value` when the text says it in another way, as in `<data data-fact="hours" value="72">three days</data>`. |
 | `command` | The help of `journal.py`, for a command written without the name of the script |
@@ -47,7 +49,7 @@ In the head, the check compares the version and the date of the structured data 
 
 ## Build and check
 
-Edit the text in `site/source/page.html`. The script takes the version, the date, the install command and the prompts from the repository. The list of news in the footer is written by hand.
+Edit the text in `site/source/page.html`. The script takes the version, the date, the install command and the prompts from the repository. The list “Recent changes” is written by hand. Its number stays at the old release until you change it, so the check stops a release that forgets the list.
 
 ```sh
 python3 site/source/make.py
@@ -56,4 +58,4 @@ python3 -m scripts.check_page
 
 The check reads `site/public/index.html`, or the file that you name after it. Each stale fact gives one line and the exit code is 1. The [page test](../../../tests/test_page.py) runs the same comparison in CI and builds the page again, so a release that leaves it behind cannot pass.
 
-The check cannot tell whether a sentence is still true, whether a sample output is still what the tool prints or whether a new feature deserves a place. Use the first table for that. Then run the [browser tests](../../../DEVELOPMENT.md#test-the-project-page).
+The check cannot tell whether a sentence is still true, whether a sample output is still what the tool prints or whether a new feature deserves a place. Use the first table for that. Then run the [browser tests](../../../DEVELOPMENT.md#test-the-project-page). After the release, [compare the online page](../../guides/publish-project-page.md#check-it-after-a-release) with the repository.

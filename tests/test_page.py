@@ -23,6 +23,7 @@ class PageTest(unittest.TestCase):
 <data data-fact="hours" value="{hours}">three days</data>, then after <data data-fact="entries" value="{entries}">many notes</data>.</p>
 <pre><b>journal.py review --tool "Playwright=1.70" --impact</b>
 Shared rules to review: 1</pre><code data-fact="command">purge</code>
+<data data-fact="changes" value="{changes}">Recent changes</data>
 <a href="{site}/blob/v{version}/README.md#update-an-existing-journal">Update</a>
 <a href="{site}/releases/tag/v{version}">Release</a>""".format(site=SITE, **self.facts)
 
@@ -39,6 +40,7 @@ Shared rules to review: 1</pre><code data-fact="command">purge</code>
             f'value="{self.facts["briefs"]}"': ('value="7"', "briefs: the page says"),
             f'value="{self.facts["hours"]}"': ('value="7"', "hours: the page says"),
             f'entries" value="{self.facts["entries"]}"': ('entries" value="7"', "entries: the page says"),
+            f'"changes" value="{self.facts["changes"]}"': ('"changes" value="0.0.1"', 'changes: the page says "0.0.1"'),
             "journal.py review": ("journal.py revise", "no command `revise`"),
             "--impact": ("--effect", "no option `--effect`"),
             '"command">purge': ('"command">erase', "no command `erase`"),

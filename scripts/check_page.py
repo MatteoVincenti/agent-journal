@@ -81,6 +81,7 @@ def expected(root):
         "version": [[version]],
         "release-date": [f"{day.day} {day:%B %Y}".split()],
         "release-day": [[date]],
+        "changes": [[version]],  # Written by hand on the page: it says for which release someone read the list again.
         "install": [block for block in blocks if block[:3] == ["npx", "skills", "add"]],
         "prompt": [block for block in blocks if block[:3] == ["Set", "up", "a"]],
         "python": [block.split() for block in guide if block.startswith("python3 -c")],
