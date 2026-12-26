@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { moves, outside } from "./page.js";
+import { moves, outside, unreadable } from "./page.js";
 
 const CODE = "https://github.com/MatteoVincenti/agent-journal";
 const DRAFT = "Suggests nothing yet: TST-12 is a draft. A search finds it, marked as a draft.";
@@ -410,11 +410,30 @@ test.describe("without JavaScript", () => {
   });
 });
 
+// Between two common sizes a line can break in another place, so the test goes through all of them, from a watch to an 8K screen.
+const WIDTHS = [...Array.from({ length: 146 }, (_, i) => 240 + 8 * i), 1536, 1728, 1920, 2560, 3440, 3840, 5120, 7680];
+
 test("the page fits every width without scrolling sideways", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("./");
-  for (const width of [320, 360, 430, 700, 768, 976, 1024, 1130, 1280, 1920]) {
+  const wrong = {};
+  for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 });
-    expect(await outside(page, width), `${width} pixels`).toEqual([]);
+    const found = [...await outside(page, width), ...await unreadable(page)];
+    if (found.length) wrong[width] = found;
+  }
+  expect(wrong).toEqual({});
+});
+
+test("text with wider spacing stays readable", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("./");
+  // The values of WCAG 2.2, criterion 1.4.12.
+  await page.addStyleTag({ content: "* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; } p { margin-bottom: 2em !important; }" });
+  for (const width of [320, 344, 360, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect([...await outside(page, width), ...await unreadable(page)], `${width} pixels`).toEqual([]);
   }
 });
 

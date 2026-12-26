@@ -102,7 +102,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .id { white-space: nowrap; }
 .do { color: var(--quiet); margin-bottom: 10px; } .do b { font-weight: 500; margin-right: .3em; } .second { margin-top: var(--s3); }
 /* On a wide screen the notice stands under the text, beside the second step, so that the drawing keeps its place. The command needs the space beside the button: a version with one more digit would add a line. */
-@media (min-width: 72em) { .pitch { row-gap: 14px; } .start { display: contents; } .one-step, .second { grid-column: 2; position: relative; z-index: 1; } .one-step { padding-top: .4em; } .one-step .cmd code.one { padding-right: 0; } .start .trust { grid-area: 2 / 1; margin-top: 14px; } .second { grid-row: 2; display: flex; align-items: flex-start; gap: 14px; margin-top: 0; } .second .do { margin: 14px 0 0; white-space: nowrap; } .second .cmd { flex: 1; min-width: 0; } .peek .shut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+@media (min-width: 72em) { .pitch { row-gap: 14px; } .start { display: contents; } .one-step, .second { grid-column: 2; position: relative; z-index: 1; } .one-step { padding-top: .4em; } .one-step .cmd code.one { padding-right: 0; } .start .trust { grid-area: 2 / 1; margin-top: 14px; } .second { grid-row: 2; display: flex; align-items: flex-start; gap: 14px; margin-top: 0; } .second .do { margin: 14px 0 0; white-space: nowrap; } .second .cmd { flex: 1; min-width: 0; } .peek summary { padding-right: 6px; } }
 .also, .trust, .start .bare { margin-top: 4px; color: var(--quiet); } .trust a { display: inline-block; }
 /* The prompt of the opening shows its first line and unfolds in place */
 .peek { flex: 999 1 12.5rem; min-width: 0; align-self: center; } .peek summary { list-style: none; cursor: pointer; padding: 10px 16px; display: flex; align-items: center; gap: 12px; font-size: 1rem; line-height: 1.4; color: var(--ink); } .peek summary::-webkit-details-marker { display: none; }
@@ -461,13 +461,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   /* The three labels are a list under the drawing, in its order from the top */
   .rigin { display: block; } .rig svg { width: min(100%, 300px); margin-inline: auto; } .rig .tag { padding: 0; margin-top: 14px; translate: none; } .rig .tag::before { display: none; }
 }
-@container short (max-width: 20.7rem) { .small-plant [data-tag="1"] { width: 6.9em; } .small-plant [data-tag="1"]::before { inset: -2px 0 -9px; } .small-plant [data-tag="2"] { transform: translate(-50%, calc(-100% - 25px)); } .small-plant [data-tag="2"]::before { inset: -9px 0 -2px; } .small-plant [data-tag="2"]::after { height: 26px; } .small-plant [data-tag="4"] { transform: translate(-20%, 14px); } .small-plant [data-tag="4"]::after { left: 20%; } }
+/* A reader can ask for more space between the letters. There a label takes a second line and stays inside the window. */
+@container short (max-width: 20.7rem) { .small-plant .tag { white-space: normal; width: max-content; max-width: 14.7em; } .small-plant [data-tag="1"] { width: 6.9em; } .small-plant [data-tag="2"] { max-width: 13.2em; } .small-plant [data-tag="4"] { max-width: 12.3em; } .small-plant [data-tag="1"]::before { inset: -2px 0 -9px; } .small-plant [data-tag="2"] { transform: translate(-50%, calc(-100% - 25px)); } .small-plant [data-tag="2"]::before { inset: -9px 0 -2px; } .small-plant [data-tag="2"]::after { height: 26px; } .small-plant [data-tag="4"] { transform: translate(-20%, 14px); } .small-plant [data-tag="4"]::after { left: 20%; } }
 @media (max-width: 17em) { .tree > div::before { inset-inline: 0; }
 }
 @container join (max-width: 14rem) { .join li a { grid-template-columns: minmax(0, 1fr); } .join li a :is(span, .i, .piece) { grid-area: auto; } .join li .i { display: none; } }
-/* With very large text the labels become a list under the drawing. The class makes them stronger than the places above. */
-@container short (max-width: 14.75rem) {
-  .stage .small-plant .tag { position: static; display: block; width: fit-content; transform: none; margin-top: 12px; white-space: normal; } .stage .small-plant .tag::after { display: none; }
+/* On the narrowest phones and with very large text the labels become a list under the drawing. The class makes them stronger than the places above. */
+@container short (max-width: 18rem) {
+  .stage .small-plant { margin-block: 0 var(--s2); }
+  .stage .small-plant .tag { position: static; display: block; width: fit-content; max-width: 100%; transform: none; margin-top: 8px; padding-block: 13px; white-space: normal; } .stage .small-plant .tag::before, .stage .small-plant .tag::after { display: none; }
 }
 .file pre i { font-style: inherit; }
 /* The steps print their file one word at a time. The script adds "prints", so that the text is there without it. */

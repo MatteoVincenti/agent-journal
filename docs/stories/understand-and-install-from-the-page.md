@@ -56,7 +56,8 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | The page remembers the pause at the next visit. | `a paused page is still paused at the next visit` |
 | With reduced motion every drawing is still and the approval works. | `nothing moves when the device asks for less motion` |
 | Without JavaScript every text, command and link stays. The buttons that need it leave. | `the page is complete without JavaScript` |
-| From 320 to 1920 pixels nothing leaves the window. | `the page fits every width without scrolling sideways` |
+| From 240 to 7680 pixels nothing leaves the window, no text covers another and no label is cut. | `the page fits every width without scrolling sideways` |
+| With more space between letters, words and lines the text stays readable. | `text with wider spacing stays readable` |
 | With text at 200% nothing leaves the window. | `text twice as large stays inside the page` |
 | The keyboard reaches every visible control in reading order. | `the keyboard reaches every control in the order of the page` |
 | The keyboard can jump over the opening drawing. | `the keyboard can jump over the drawing` |

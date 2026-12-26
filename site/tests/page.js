@@ -23,3 +23,25 @@ export const outside = (page, width) => page.evaluate((limit) => {
   const names = wrong.map((el) => `${el.tagName} ${el.textContent.trim().slice(0, 40)}`);
   return document.documentElement.scrollWidth > limit ? [`the page is ${document.documentElement.scrollWidth} pixels wide`, ...names] : names;
 }, width);
+
+/** The words that another text covers, or that a box cuts. The drawings have their own lettering, so they are left out. */
+export const unreadable = (page) => page.evaluate(() => {
+  const name = (el) => `"${el.textContent.trim().replace(/\s+/g, " ").slice(0, 40)}"`;
+  const lines = [], wrong = new Set(), words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()) {
+    const el = words.currentNode.parentElement, range = document.createRange();
+    if (!words.currentNode.textContent.trim() || el.closest("svg, script, .vh, .skip") || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    range.selectNodeContents(words.currentNode);
+    // The box of a line is taller than its letters.
+    for (const { left, right, top, bottom, height, width } of range.getClientRects()) if (width > 1) lines.push({ el, left, right, top: top + height * 0.18, bottom: bottom - height * 0.18 });
+    for (let box = el; box !== document.body; box = box.parentElement) if (getComputedStyle(box).textOverflow === "ellipsis" && box.scrollWidth > box.clientWidth) wrong.add(`${name(box)} is cut`);
+  }
+  lines.sort((a, b) => a.top - b.top);
+  lines.forEach((a, i) => {
+    for (let j = i + 1; j < lines.length && lines[j].top < a.bottom - 1.5; j += 1) {
+      const b = lines[j];
+      if (!a.el.contains(b.el) && !b.el.contains(a.el) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1.5) wrong.add(`${name(a.el)} meets ${name(b.el)}`);
+    }
+  });
+  return [...wrong];
+});
