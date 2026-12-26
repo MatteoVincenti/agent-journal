@@ -1978,19 +1978,34 @@ class JournalTest(unittest.TestCase):
         balanced = self.save_examples()
         self.assertEqual("Checked 2 vocabulary reviews.", balanced.stdout.strip())
         plain = {"asks": [text.replace("labels", "stickers") for text in LABELS["en"]["asks"]],
-                 "others": ["how do I add a logo to the labels", "change the font size on the labels", "print two copies of the labels",
-                            "export the labels as a pdf", "which paper fits my labels", "the labels print in the wrong order"]}
+                 "others": ["how do I add a logo to the labels", "how can I change the font size on the labels", "print two copies of the labels",
+                            "how do I export the labels as a pdf", "which paper fits my labels", "the labels print in the wrong order"]}
         review, = json.loads(self.run_tool("vocabulary", "JRN-4", "--revise").stdout)["items"]
         returned = json.loads(review["previous"]["en"])
         record = dict(id="JRN-4", revision=review["revision"], terms={"en": {**returned, **plain, "tools": ["rook"]}},
                       previous={"en": review["previous"]["en"]})
         saved = self.run_tool("vocabulary", "--save", text=json.dumps([record]))
         self.assertEqual(0, saved.returncode, saved.stderr)
-        self.assertRegex(saved.stdout, r"JRN-4 en: these words count against the advice: .*\blabels \(0 asks, 6 others\)")
+        # "how" is as one-sided as "labels", but half of the everyday messages contain it.
+        self.assertIn("JRN-4 en: these words count against the advice: labels (0 asks, 6 others).\n", saved.stdout)
         self.assertNotIn("JRN-4 it:", saved.stdout)
         kept, = json.loads(self.run_tool("vocabulary", "JRN-4", "--revise").stdout)["items"]
         self.assertEqual(returned["tools"], json.loads(kept["previous"]["en"])["tools"])
         self.assertEqual("", self.ask("Finch gives me labels with no text"))
+
+    def test_a_word_is_ordinary_when_three_everyday_messages_contain_it(self):
+        path = self.label_entry()
+        before = path.read_bytes()
+        terms = {"en": {**LABELS["en"], "asks": [text.replace("labels", "stickers") for text in LABELS["en"]["asks"]],
+                        "others": ["add a logo to the labels", "change the font size on the labels", "print two copies of the labels",
+                                   "export the labels as a pdf", "which paper fits my labels", "the labels print in the wrong order"]}}
+        for messages, reported in ((2, True), (3, False)):
+            with self.subTest(messages=messages):
+                path.write_bytes(before)
+                everyday = [f"{text} with labels" if i < messages else text for i, text in enumerate(EVERYDAY["en"])]
+                saved = self.save_examples(terms=terms, everyday={"en": everyday})
+                self.assertEqual(0, saved.returncode, saved.stderr)
+                self.assertEqual(reported, "labels (0 asks, 6 others)" in saved.stdout, saved.stdout)
 
     def test_examples_choose_between_competing_advice_for_the_same_tool(self):
         self.label_entry()
