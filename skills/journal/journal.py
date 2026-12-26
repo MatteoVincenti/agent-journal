@@ -80,6 +80,8 @@ UPDATE = VAULT / "tools" / "update.json"
 RELEASES = "https://github.com/MatteoVincenti/agent-journal/releases"
 RELEASE = re.compile(r"([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})")
 REQUEST_SECONDS = 2.0
+RETRY_HOURS = 1  # A client whose sandbox blocks the network must not use up the attempt of the others.
+MOMENT = "%Y-%m-%dT%H:%MZ"
 
 
 def setting(name, default):
@@ -1568,6 +1570,9 @@ def find(args):
     briefs = [{"brief": b["brief"], "file": b["file"], "id": b["id"], "text": cut(b["text"], 220),
                "matched_words": b["matched"], "query_words": b["words"]} for b in rank(pending, terms, args.limit, lookup)]
     count, oldest, due, waiting = import_notice(active_thresholds(saved_thresholds()))
+    before = time.perf_counter()
+    release = newer_release()
+    started += time.perf_counter() - before  # The statistics measure the search.
     if args.json:
         fields = ("id", "kind", "title", "status", "confidence", "date", "projects", "claim", "when")
         output = json.dumps({"project": project, "results": [{**{k: r[k] for k in fields}, "matched_words": r["matched"], "query_words": r["words"],
@@ -1575,7 +1580,8 @@ def find(args):
                                                                **({"owner_said": r["owner_said"]} if said_on(r) else {}),
                                                                **({"confirmed": int(r["confirmed"])} if r.get("confirmed", "").isdigit() else {})} for r in results],
                              "hidden_in_other_projects": len(elsewhere), "briefs": briefs,
-                             "inbox": {"briefs": count, "oldest_hours": round(oldest), "claim_due": due}}, ensure_ascii=False)
+                             "inbox": {"briefs": count, "oldest_hours": round(oldest), "claim_due": due},
+                             **({"update": {"available": release, "installed": VERSION}} if release else {})}, ensure_ascii=False)
     else:
         lines = []
         for r in results:
@@ -1599,8 +1605,10 @@ def find(args):
             hint = " (missed translation? see --suggest and --language in the skill)" if (
                 not args.all_projects and any(prompt_eligible(doc) for doc in results)) else ""
             lines.append("Open with: journal.py read ID" + hint)
+        # Keep the maintenance notices visible even if a long search result is clipped.
+        if release:
+            lines.insert(0, f"Update available: {release} (installed {VERSION}). Finish the task, then follow \"A new release\" in the journal skill.")
         if due:
-            # Keep the maintenance notice visible even if a long search result is clipped.
             lines.insert(0, f"Import due: {waiting}. Run: journal.py claim")
         output = "\n".join(lines)
     size = emit(output, None if args.json else args.chars)
@@ -5468,28 +5476,84 @@ def release_order(version):
 def valid_update_choice(key, value):
     if key == "check":
         return type(value) is bool
-    if key == "answered":
-        return isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z", value) is not None
-    return key in ("latest", "skipped") and isinstance(value, str) and RELEASE.fullmatch(value) is not None
+    if not isinstance(value, str):
+        return False
+    if key in ("answered", "tried", "shown"):
+        with contextlib.suppress(ValueError):
+            return dt.datetime.strptime(value, MOMENT).strftime(MOMENT) == value
+        return False
+    return key in ("latest", "skipped") and RELEASE.fullmatch(value) is not None
 
 
 def read_update_file():
     return read_choices(UPDATE, valid_update_choice)
 
 
-def save_update_file(fields, *, repair=False):
-    """Change these fields and keep the others. Only a new choice about the check can replace a damaged file."""
+def save_update_file(fields):
+    """Change these fields and keep the others. The caller holds the lock."""
+    saved = read_update_file()
+    changed = {**saved, **fields}
+    if changed != saved:
+        write(UPDATE, json.dumps(changed, indent=2, sort_keys=True) + "\n")
+    return changed
+
+
+def choose(fields, *, repair=False):
+    """Save what the owner decided or asked for. Only a new choice about the check can replace a damaged file."""
     with locked():
         try:
-            saved = read_update_file()
+            return save_update_file(fields)
         except ValueError:
-            if not repair:
+            if not repair or UPDATE.is_symlink():
                 die("Invalid tools/update.json. Write it again with update --check on or update --check off.")
-            saved = {}
-        changed = {**saved, **fields}
-        if changed != saved:
-            write(UPDATE, json.dumps(changed, indent=2, sort_keys=True) + "\n")
-    return changed
+            write(UPDATE, json.dumps(fields, indent=2, sort_keys=True) + "\n")
+            return fields
+
+
+def utc_now():
+    return dt.datetime.now(dt.timezone.utc).strftime(MOMENT)
+
+
+def request_due(state, now):
+    """A good answer lasts until the next day. A failed attempt waits, and one from the future does not count."""
+    if not state.get("check", True) or state.get("answered", "")[:10] == now[:10]:
+        return False
+    tried = state.get("tried")
+    if not tried or tried > now:
+        return True
+    return dt.datetime.strptime(now, MOMENT) - dt.datetime.strptime(tried, MOMENT) >= dt.timedelta(hours=RETRY_HOURS)
+
+
+def notice_due(state, now):
+    """Name a newer release once a day, unless the owner turned the check off or does not want that release."""
+    latest = state.get("latest")
+    return bool(state.get("check", True) and latest and latest != state.get("skipped")
+                and state.get("shown", "")[:10] != now[:10] and release_order(latest) > release_order(VERSION))
+
+
+def claim_turn(due, field, now):
+    """Write down that this command makes the request or shows the notice. False when another session was first."""
+    if not due(read_update_file(), now):
+        return False  # The usual case takes no lock.
+    with locked(blocking=False):
+        if not due(read_update_file(), now):
+            return False
+        save_update_file({field: now})
+        return True
+
+
+def newer_release():
+    """Return a release that the owner should hear about now, or "". A search must never fail or wait for this."""
+    now = utc_now()
+    with contextlib.suppress(ValueError, OSError, SystemExit):  # A damaged file, a vault that cannot be written or a link.
+        if claim_turn(request_due, "tried", now):
+            with contextlib.suppress(NoAnswer):
+                latest = latest_release()
+                with locked(blocking=False):
+                    save_update_file({"latest": latest, "answered": now})
+        if claim_turn(notice_due, "shown", now):
+            return read_update_file()["latest"]
+    return ""
 
 
 class NoAnswer(Exception):
@@ -5567,17 +5631,16 @@ def update(args):
     """Ask for the latest release now, or save a choice without any request."""
     problem = ""
     if args.check:
-        state = save_update_file({"check": args.check == "on"}, repair=True)
+        state = choose({"check": args.check == "on"}, repair=True)
     elif args.skip:
-        latest = save_update_file({}).get("latest")
+        latest = choose({}).get("latest")
         if args.skip != latest or release_order(latest) <= release_order(VERSION):
             die("Only the newer release that update shows can be skipped. Run update first.")
-        state = save_update_file({"skipped": latest})
+        state = choose({"skipped": latest})
     else:
-        state = save_update_file({})
+        state = choose({})
         try:
-            latest = latest_release()
-            state = save_update_file({"latest": latest, "answered": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")})
+            state = choose({"latest": latest_release(), "answered": utc_now()})
         except NoAnswer as error:
             problem = str(error)
     print("\n".join(update_lines(state)))

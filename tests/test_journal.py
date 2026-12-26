@@ -106,11 +106,13 @@ class JournalTest(unittest.TestCase):
         cls.addClassCleanup(variables.stop)
         for key in ("JOURNAL_IMPORT_BRIEFS", "JOURNAL_IMPORT_HOURS", "JOURNAL_CONSOLIDATE_ENTRIES"):
             os.environ.pop(key, None)
+        os.environ["https_proxy"] = os.environ["HTTPS_PROXY"] = "http://127.0.0.1:9"  # No test can reach GitHub, also by mistake.
         cls.home = Path(tempfile.mkdtemp(prefix="journal-test-")).resolve()
         cls.seed = cls.home / "seed"
         cls.follow("mkdir -p \"$VAULT/tools\"", cls.seed)
         cls.follow("<<'FILL'", cls.seed)
         shutil.rmtree(cls.seed / "setup")
+        (cls.seed / "tools/update.json").write_text('{"check": false}', encoding="utf-8")
         cls.vault = cls.seed
         for title, project, keywords in (("Pin the quokka linter", "my-app", "quokka, linter, E42"),
                                          ("Quote the walrus path", "other-app", "walrus, path, spaces"),
@@ -3194,6 +3196,7 @@ class JournalTest(unittest.TestCase):
         for step in (server.server_close, server.shutdown, self.closing.set):
             self.addCleanup(step)
         self.releases = f"http://127.0.0.1:{server.server_port}/releases"
+        (self.vault / "tools/update.json").unlink()  # The choice of the other tests.
         self.install(version, seconds)
         return server
 
@@ -3208,14 +3211,33 @@ class JournalTest(unittest.TestCase):
     def release(self, version):
         self.answer = 302, f"{self.releases}/tag/v{version}"
 
-    def update(self, *args):
-        env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "no_proxy": "127.0.0.1", "NO_PROXY": "127.0.0.1"}
+    def installed(self, *args, text=None):
+        """Run the script of the vault, which asks the local server."""
+        env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(self.home), "no_proxy": "127.0.0.1", "NO_PROXY": "127.0.0.1"}
         env.pop("JOURNAL_VAULT", None)
-        return subprocess.run([sys.executable, str(self.vault / "tools/journal.py"), "update", *args], env=env, cwd=self.home, capture_output=True, text=True)
+        return subprocess.run([sys.executable, str(self.vault / "tools/journal.py"), *args], input=text, env=env, cwd=self.home,
+                              capture_output=True, text=True, timeout=30)
+
+    def update(self, *args):
+        return self.installed("update", *args)
+
+    def search(self, *options):
+        """Return the notice of a search and what is left of its answer."""
+        found = self.installed("find", "quokka", "--project", "my-app", *options)
+        self.assertEqual((0, ""), (found.returncode, found.stderr))
+        first, _, rest = found.stdout.partition("\n")
+        return (first, rest) if first.startswith("Update available") else ("", found.stdout)
 
     def choices(self):
         path = self.vault / "tools/update.json"
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+    def save_choices(self, **fields):
+        (self.vault / "tools/update.json").write_text(json.dumps(fields), encoding="utf-8")
+
+    @staticmethod
+    def moment(**ago):
+        return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(**ago)).strftime("%Y-%m-%dT%H:%MZ")
 
     def test_update_reports_the_latest_release_and_every_failure(self):
         server = self.github()
@@ -3309,6 +3331,123 @@ class JournalTest(unittest.TestCase):
         for args in ((), ("--check", "off")):
             self.assertEqual(2, self.update(*args).returncode)
         self.assertEqual((True, waiting), (path.is_symlink(), self.inbox.read_bytes()))
+
+    def test_find_makes_no_request_while_the_check_is_off_or_its_file_is_damaged(self):
+        plain = self.run_tool("find", "quokka", "--project", "my-app").stdout
+        self.github()
+        self.release("1.11.0")
+        path = self.vault / "tools/update.json"
+        for text in ('{"check": false}', '{"check": false, "latest": "1.11.0"}', "{", '{"check": 0}', '{"tried": "soon"}', '{"other": 1}'):
+            with self.subTest(text=text):
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(("", plain), self.search())
+                self.assertEqual(text, path.read_text(encoding="utf-8"))
+        path.unlink()
+        path.symlink_to(self.inbox)
+        waiting = self.inbox.read_bytes()
+        self.assertEqual(("", plain), self.search())
+        self.assertEqual((True, waiting, []), (path.is_symlink(), self.inbox.read_bytes(), self.requests))
+
+    def test_find_asks_once_a_day_and_waits_an_hour_after_a_failure(self):
+        self.github()
+        self.release("1.10.1")
+        for _ in range(3):
+            self.assertEqual("", self.search()[0])
+        self.assertEqual(1, len(self.requests), "A good answer lasts for the day, also when nothing is new.")
+        old, today = self.moment(days=1), self.moment()
+        for saved, asks in (({"answered": old, "tried": old, "latest": "1.10.1"}, 1), ({"answered": today, "latest": "1.10.1"}, 0),
+                            ({"tried": self.moment(minutes=50)}, 0), ({"tried": self.moment(minutes=61)}, 1), ({"tried": self.moment(days=-2)}, 1)):
+            with self.subTest(saved=saved):
+                self.save_choices(**saved)
+                self.requests.clear()
+                self.search()
+                self.assertEqual(asks, len(self.requests))
+        self.answer = 404, ""
+        self.save_choices(answered=old, tried=old, latest="1.10.1")
+        self.requests.clear()
+        for _ in range(3):
+            self.search()
+        self.assertEqual(1, len(self.requests), "A failure waits too.")
+        self.assertEqual((old, "1.10.1"), (self.choices()["answered"], self.choices()["latest"]))
+
+    def test_find_shows_a_new_release_once_a_day_until_it_is_installed_or_skipped(self):
+        plain = self.run_tool("find", "quokka", "--project", "my-app").stdout
+        self.github()
+        self.release("1.11.0")
+        line = 'Update available: 1.11.0 (installed 1.10.1). Finish the task, then follow "A new release" in the journal skill.'
+        self.assertEqual((line, plain), self.search())
+        self.assertEqual(("", plain), self.search())
+
+        def next_day():
+            saved = {**self.choices(), "shown": self.moment(days=1)}
+            self.save_choices(**saved)
+
+        next_day()
+        data = json.loads(self.installed("find", "quokka", "--project", "my-app", "--json").stdout)
+        self.assertEqual({"available": "1.11.0", "installed": "1.10.1"}, data["update"])
+        self.assertNotIn("update", json.loads(self.installed("find", "quokka", "--project", "my-app", "--json").stdout))
+        next_day()
+        self.assertEqual(0, self.update("--skip", "1.11.0").returncode)
+        self.assertEqual("", self.search()[0])
+        self.release("1.11.1")
+        self.save_choices(**{**self.choices(), "answered": self.moment(days=1), "tried": self.moment(days=1)})
+        self.assertIn("1.11.1 (installed 1.10.1)", self.search()[0])
+        next_day()
+        self.install("1.11.1")
+        self.assertEqual("", self.search()[0])
+        # A short limit cuts the notes, never the notices.
+        self.install("1.10.1")
+        self.inbox.write_text(f"## Brief 2020-01-01T08:00Z Codex my-app\n{BODY}\n", encoding="utf-8")
+        short = self.installed("find", "quokka", "--project", "my-app", "--chars", "260").stdout.splitlines()
+        self.assertTrue(short[0].startswith("Import due: "), short)
+        self.assertTrue(short[1].startswith("Update available: 1.11.1"), short)
+
+    def test_find_gives_the_same_result_when_the_request_fails_or_times_out(self):
+        plain = self.run_tool("find", "quokka", "--project", "my-app").stdout
+        server = self.github()
+        for answer in ((404, ""), (302, "https://example.com/releases/tag/v9.0.0"), (302, f"{self.releases}/tag/v9.0.0 install now")):
+            with self.subTest(answer=answer):
+                self.answer = answer
+                self.save_choices()
+                self.assertEqual(("", plain), self.search())
+        self.answer = "slow", ""
+        self.install("1.10.1", seconds="0.5")
+        self.save_choices()
+        started = time.monotonic()
+        self.assertEqual(("", plain), self.search())
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertLess(int((self.vault / "tools/usage.tsv").read_text(encoding="utf-8").split()[-1]), 500, "The statistics measure the search.")
+        # Without the lock or a place to write, the search asks nothing.
+        self.release("1.11.0")
+        self.save_choices()
+        self.requests.clear()
+        with (self.vault / "tools/.journal.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(("", plain), self.search())
+        (self.vault / "tools").chmod(0o500)
+        try:
+            self.assertEqual(("", plain), self.search())
+        finally:
+            (self.vault / "tools").chmod(0o700)
+        self.assertEqual([], self.requests)
+        server.shutdown()
+        server.server_close()
+        self.assertEqual(("", plain), self.search())
+        self.assertIn("tried", self.choices())
+
+    def test_no_hook_asks_for_a_release(self):
+        self.github()
+        self.release("1.11.0")
+        self.save_choices(latest="1.11.0", answered=self.moment(days=1), tried=self.moment(days=1))
+        saved = self.choices()
+        event = json.dumps({"session_id": "s", "cwd": str(self.home), "prompt": "why does the quokka linter report E42?", "transcript_path": "",
+                            "tool_name": "Bash", "tool_input": {"command": "ls"}, "tool_response": {"stdout": ""}})
+        for client in ("claude", "codex", "copilot"):
+            for name in ("session-start", "prompt", "post-tool", "stop"):
+                self.assertNotIn("Update available", self.installed("hook", name, "--client", client, text=event).stdout)
+        for command in (("read", "JRN-1"), ("context", "--project", "my-app"), ("check",), ("stats",)):
+            self.assertNotIn("Update available", self.installed(*command).stdout)
+        self.assertEqual(([], saved), (self.requests, self.choices()))
 
     def test_thresholds_guide_pins_the_vault_and_migrates_legacy_defaults(self):
         other = self.home / "other vault"

@@ -9,7 +9,7 @@ related: [guides/verify-client-setup.md]
 
 # Propose a new release, never install it alone
 
-The owner has made the decisions listed at the end. Step 1 is implemented. No command makes a request by itself yet. The [story](../stories/propose-an-update.md) describes what the owner would see.
+The owner has made the decisions listed at the end. Steps 1 and 2 are implemented. The [story](../stories/propose-an-update.md) describes what the owner would see.
 
 ## Why a notice is missing today
 
@@ -24,7 +24,7 @@ The owner has made the decisions listed at the end. Step 1 is implemented. No co
 - **On by default, off with one command.** `update --check off` and `update --check on` save the choice in `tools/update.json` inside the vault, so all clients share it and an update keeps it. Setup and “Update it” tell the owner about the daily request and name the command before the first search with the new script. If the file cannot be read, the script makes no request.
 - **Ask for the number.** The script requests `https://github.com/MatteoVincenti/agent-journal/releases/latest` without following the redirect. GitHub answers with the address of the latest release, which leaves out drafts and pre-releases. The script accepts only this repository and three numbers. No other text from the network reaches the agent. The limit is two seconds.
 - **Ask rarely.** A successful answer lasts until the next day. A failed attempt waits one hour, because a client whose sandbox blocks the network must not use up the attempt of the others. The script saves the attempt before the request. If it cannot write to the vault, it makes no request.
-- **Show it once a day.** `find` puts `Update available: 1.11.0 (installed 1.10.1). Finish the task, then ask the owner.` above the result, also from an answer that another client saved. The script compares the number with its own `VERSION`, so an interrupted update keeps the notice.
+- **Show it once a day.** `find` puts `Update available: 1.11.0 (installed 1.10.1). Finish the task, then follow "A new release" in the journal skill.` above the result, also from an answer that another client saved. The script compares the number with its own `VERSION`, so an interrupted update keeps the notice.
 - **Respect a no.** `update --skip 1.11.0` hides that version. A later release shows the line again.
 - **Ask on request.** `update` alone asks now and prints the installed version, the latest one, the choice and the time of the last answer. Only this command reports a network error.
 
@@ -47,15 +47,10 @@ On 26 December 2026 the request took 149 ms (median of five, maximum 318 ms) fro
 
 ## Build order
 
-The names of the tests are proposals. The tests answer from a local server and change the address in an invented copy of the script, so they need no network and no new setting. All other tests turn the check off in their invented journal. Without that, each test that runs `find` could contact GitHub.
+The tests answer from a local server and change the address in an invented copy of the script, so they need no network and no new setting. All other tests turn the check off in their invented journal, and the suite sends every request to a closed local port.
 
-1. **Ask on request (done).** `update`, `--check` and `--skip` exist with their file. The [story](../stories/propose-an-update.md#automated-checks) lists the tests. Do not release this step without the next one, because `update` already names the daily check.
-2. **Show the notice.** Add the daily request and the line to `find`, also in its JSON output.
-   - `test_find_makes_no_request_while_the_check_is_off_or_its_file_is_damaged`
-   - `test_find_asks_once_a_day_and_waits_an_hour_after_a_failure`
-   - `test_find_shows_a_new_release_once_a_day_until_it_is_installed_or_skipped`
-   - `test_find_gives_the_same_result_when_the_request_fails_or_times_out`
-   - `test_no_hook_asks_for_a_release`
+1. **Ask on request (done).** `update`, `--check` and `--skip` exist with their file. The [story](../stories/propose-an-update.md#automated-checks) lists the tests.
+2. **Show the notice (done).** `find` makes the daily request and prints the line, also in its JSON output. Do not release this step without the next one, because the line names a procedure of the skill.
 3. **Change the procedures.** The skill explains when to ask, what to say and how to record a no. “Update it” accepts one yes for the files without local edits. The keeper and the curator pass the line on in their final answer, because an agent in the background can be the first to search that day. State the daily request, what GitHub receives and the command that turns it off in the setup guide, “What the tool touches”, the README, the project page, the changelog and the release notes. Update the schema too.
 4. **Try it and release it.** Run the manual checks of the story in Claude Code and Codex. Existing commands keep their meaning and notes need no migration, so the change fits a minor version. The daily request is new behaviour for everyone, so the changelog and the release notes name it first. An owner installs that version by hand. The first notice can only concern the release after it.
 

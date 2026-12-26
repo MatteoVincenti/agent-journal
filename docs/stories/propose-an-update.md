@@ -9,7 +9,7 @@ related: [decisions/propose-updates.md, stories/update-an-existing-journal.md]
 
 # Hear about a new release and decide
 
-This story is partly built. The owner can ask for the latest release with `update` and save both choices. The daily notice and the procedures of the agents do not exist yet. The [draft decision](../decisions/propose-updates.md) explains the design and the order of work.
+This story is partly built. The commands and the daily notice exist. The procedures of the agents do not exist yet. The [draft decision](../decisions/propose-updates.md) explains the design and the order of work.
 
 As a journal owner, I want my agent to tell me when a new release exists and ask whether to install it, so that I do not have to watch the releases page. I decide each time. Nothing is installed without my yes, and I can turn the check off.
 
@@ -44,13 +44,18 @@ flowchart TD
 
 ## Automated checks
 
-The first three rows cover the command. The others protect behaviour that the change must keep. The [draft decision](../decisions/propose-updates.md#build-order) lists the tests to add. Move each one here when it exists.
+The first three rows cover the command and the next five the daily notice. The others protect behaviour that the change must keep.
 
 | Expected result | Test |
 | --- | --- |
 | The command names both versions, sends nothing about the journal, stops after its time limit and says why an answer is missing. | `test_update_reports_the_latest_release_and_every_failure` |
 | Only a newer final release of this repository is proposed, and only that one can be skipped. | `test_update_accepts_only_a_newer_release_of_this_repository` |
 | The check is on by default. A new script keeps the choice, and a damaged file stops every request. | `test_the_check_is_on_by_default_and_a_new_script_keeps_the_choice` |
+| With the check off, or with a damaged file, a search makes no request and changes nothing. | `test_find_makes_no_request_while_the_check_is_off_or_its_file_is_damaged` |
+| One good answer lasts for the day. After a failure the next attempt waits an hour. | `test_find_asks_once_a_day_and_waits_an_hour_after_a_failure` |
+| The line appears once a day until the release is installed or skipped. A short output limit does not cut it. | `test_find_shows_a_new_release_once_a_day_until_it_is_installed_or_skipped` |
+| A search gives the same result without an answer, without a place to write and while another command holds the lock. | `test_find_gives_the_same_result_when_the_request_fails_or_times_out` |
+| No hook makes a request or prints the line, and neither do `read`, `context`, `check` and `stats`. | `test_no_hook_asks_for_a_release` |
 | Two simulated reinstalls keep the thresholds and the waiting briefs and restore the path of the vault. | `test_reinstalling_the_skill_restores_the_vault_path_without_claiming_briefs` |
 | An update from a clone leaves locally edited files and the inbox untouched. | `test_update_from_a_clone_preserves_custom_files_and_pending_briefs` |
 | Reading the thresholds changes nothing in the vault, also when an import is due. | `test_the_guide_checks_thresholds_without_claiming_a_due_inbox` |
