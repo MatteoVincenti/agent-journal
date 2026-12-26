@@ -17,11 +17,11 @@ Today the owner has to look at the [releases page](https://github.com/MatteoVinc
 
 ## Before the notice
 
-The journal is installed, the owner has turned the check on and a newer release exists. The vault holds waiting briefs, custom domains and saved thresholds. They must survive, as in [Update an existing journal](update-an-existing-journal.md).
+The journal is installed, the check is on, as it is by default, and a newer release exists. The vault holds waiting briefs, custom domains and saved thresholds. They must survive, as in [Update an existing journal](update-an-existing-journal.md).
 
 ## What the owner sees
 
-1. During setup, the agent asks whether the journal may ask GitHub once a day for the number of the latest release. The answer is no unless the owner says yes. In an existing journal, the owner turns the check on or off with one command. An update never turns it on.
+1. During setup, the agent says that the journal asks GitHub once a day for the number of the latest release, and that one command turns this off. The owner of an existing journal hears the same during the update that brings the check, before the first request. A later update keeps the owner's choice.
 2. The owner gives the agent a task. The agent searches the journal as usual. If a newer release exists, the result starts with one line that names the new version and the installed one.
 3. The agent finishes the task first. Then it says in two or three lines what the release changes, links the release and asks one question, such as “Do you want to update to 1.11.0?”.
 4. After a yes, the agent installs that tag and follows [Update it](../../skills/journal/SETUP.md#update-it). That yes covers the files of the journal without local edits. The agent asks again about a file that the owner has edited, the owner's instruction files and client settings. It ends with the installed version, the thresholds and the result of `check`.
@@ -31,7 +31,7 @@ The journal is installed, the owner has turned the check on and a newer release 
 
 ```mermaid
 flowchart TD
-    A[Agent searches the journal] --> B{Check turned on?}
+    A[Agent searches the journal] --> B{Check still on?}
     B -->|No| C[Search result only]
     B -->|Yes| D{Newer release known?}
     D -->|No, or no answer| C
@@ -56,9 +56,10 @@ These tests pass today. They protect behaviour that the change must keep and pro
 
 Use an [isolated installation](../../DEVELOPMENT.md#check-the-installer-or-a-live-client) of an earlier release, with an invented project and one waiting brief.
 
-- Turn the check on and give the agent a small task in your usual language. The check passes if the agent completes the task, then names both versions, says what changes and asks once. An installation that starts before your yes is a failure.
+- Leave the check as setup left it and give the agent a small task in your usual language. The check passes if the agent completes the task, then names both versions, says what changes and asks once. An installation that starts before your yes is a failure.
 - Answer “not now”. Compare the script, the installed skill and the inbox with their copies. Nothing may differ. Continue the session with a second task: the agent must not ask again.
 - Say that you do not want this version. Start a new session on another day. No line about that version may appear.
 - Answer yes. Compare the result with the [manual checks of the update](update-an-existing-journal.md#manual-checks).
-- Repeat with the check turned off and record the network requests of the script. There must be none.
+- Turn the check off and record the network requests of the script during a search. There must be none. Update the journal and look again: the check must still be off.
+- Follow the setup and the update as a new reader. Both must name the daily request and the command that turns it off before the first search.
 - Repeat the first check in Codex, whose sandbox can block the network. Record whether the line appears. A missing line is acceptable, an error is not.
