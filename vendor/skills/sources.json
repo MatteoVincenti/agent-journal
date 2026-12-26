@@ -6,20 +6,6 @@
     "skillPath": ".claude/skills/banner-design/SKILL.md",
     "source": "nextlevelbuilder/ui-ux-pro-max-skill"
   },
-  "blender-director": {
-    "commit": "7b6c2b12b00c9774d4e504f785db32ce9761f250",
-    "ref": "main",
-    "sha256": "fc06947c82cfe422c9db68ee7cf92ebedd3a517e025dcb96176cf531cd3d581f",
-    "skillPath": ".claude/skills/blender-director/SKILL.md",
-    "source": "arjun988/blender-skills"
-  },
-  "blender-modeler": {
-    "commit": "7b6c2b12b00c9774d4e504f785db32ce9761f250",
-    "ref": "main",
-    "sha256": "def6366c75f39e8fcb7d3bd45d54ed00cd00e190eb021fa36f9b69eec0fa62ab",
-    "skillPath": ".claude/skills/blender-modeler/SKILL.md",
-    "source": "arjun988/blender-skills"
-  },
   "brand": {
     "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
     "ref": "v2.15.0",
@@ -53,13 +39,6 @@
     "source": "pbakaus/impeccable",
     "version": "4.13.20"
   },
-  "meshy-3d": {
-    "commit": "7b6c2b12b00c9774d4e504f785db32ce9761f250",
-    "ref": "main",
-    "sha256": "0ab00f92319ff5dd2fed78d704c305ee20a220559779c29b1cfe21729aad21ea",
-    "skillPath": ".claude/skills/meshy-3d/SKILL.md",
-    "source": "arjun988/blender-skills"
-  },
   "modern-web-guidance": {
     "commit": "f86bda736bdb4cf7391e097b74adb0c2c8b700d0",
     "ref": "v1.0.5",
@@ -80,13 +59,6 @@
     "sha256": "0498a4652f00019b43a762ac36595b433e292a811e2915d789b66c89e66c9e60",
     "skillPath": "packages/playwright-core/src/tools/skills/playwright-trace/SKILL.md",
     "source": "microsoft/playwright"
-  },
-  "rendering": {
-    "commit": "7b6c2b12b00c9774d4e504f785db32ce9761f250",
-    "ref": "main",
-    "sha256": "40def0353e78aad3bb4be85dcb1ce8b7fa4662e315c51309bb8362a4f2013e76",
-    "skillPath": ".claude/skills/rendering/SKILL.md",
-    "source": "arjun988/blender-skills"
   },
   "slides": {
     "commit": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
