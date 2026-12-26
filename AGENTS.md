@@ -10,6 +10,7 @@ Start with the row that matches the change. Run `python3 scripts/docs.py --for P
 | --- | --- | --- |
 | Change Python code or its dependencies | [Architecture](docs/rules/development/architecture.md), [code design](docs/rules/development/code-design.md) and [packages](docs/rules/development/packages.md) when applicable | Reproduce the case, check the neighbouring case and run [lint](DEVELOPMENT.md#lint-python). |
 | Change installation, updates or client profiles | [Update story](docs/stories/update-an-existing-journal.md), [update procedure](skills/journal/SETUP.md#update-it) and [client setup](skills/journal/SETUP.md#step-5-connect-the-agents) | Run the [update tests](DEVELOPMENT.md#test-an-update). Check the vault path, the pending brief and repeated setup. |
+| Propose a new release to the owner | [Draft story](docs/stories/propose-an-update.md) and [draft decision](docs/decisions/propose-updates.md) | Keep the owner's yes, the check off by default and the hooks without network requests. |
 | Change search or prompt hooks | [Hook behaviour](README.md#hooks) and [operations](skills/journal/SCHEMA.md#operations) | Test a relevant question and a different task in the same tool. Check silence, repeated IDs and timeouts separately. |
 | Change brief capture or quote checks | [Record a brief](skills/journal/SKILL.md#record-a-brief) and [hook setup](skills/journal/SETUP.md#hooks-the-loop-without-relying-on-memory) | Check refused input, missing evidence and duplicate receipts. |
 | Change imports, vocabulary or rules | [Approval story](docs/stories/approve-a-rule.md), [schema](skills/journal/SCHEMA.md#rules-that-do-not-change) and the affected [keeper](skills/journal/references/keeper.md) or [curator](skills/journal/references/curator.md) procedure | Check one decision per brief. Only selected versions enter vocabulary review after approval. |
@@ -40,6 +41,7 @@ Run `python3 scripts/docs.py --write` to refresh this table. Keep [user stories]
 | Document | Type | Read when | Read first |
 | --- | --- | --- | --- |
 | [caveats/what-the-checks-prove.md](docs/caveats/what-the-checks-prove.md) | caveat | A local check passes but the commit, installation or client behaves differently | — |
+| [decisions/propose-updates.md](docs/decisions/propose-updates.md) | decision (draft) | Building or reviewing the notice about a new release | — |
 | [decisions/suggest-owner-corrections.md](docs/decisions/suggest-owner-corrections.md) | decision (draft) | Building or reviewing suggestions from owner corrections | — |
 | [guides/design/choose-design-tools.md](docs/guides/design/choose-design-tools.md) | guide | Choosing a tool for an explicit visual, prototype or browser task | — |
 | [guides/design/design-logo.md](docs/guides/design/design-logo.md) | guide | Designing or reviewing a logo, a wordmark or custom letters | [rules/design/keep-approved-designs.md](docs/rules/design/keep-approved-designs.md) |

@@ -1,0 +1,64 @@
+---
+type: story
+status: draft
+description: Learn about a new release from the agent and decide whether to install it.
+read_when: Building the notice about a new release or the choice to skip one
+tags: [installation, updates, clients]
+related: [decisions/propose-updates.md, stories/update-an-existing-journal.md]
+---
+
+# Hear about a new release and decide
+
+This story is a proposal. No code implements it. The [draft decision](../decisions/propose-updates.md) explains the design and the order of work.
+
+As a journal owner, I want my agent to tell me when a new release exists and ask whether to install it, so that I do not have to watch the releases page. I decide each time. Nothing is installed without my yes, and I can turn the check off.
+
+Today the owner has to look at the [releases page](https://github.com/MatteoVincenti/agent-journal/releases). The installer does not help, because the README installs a tag and the installer then compares the skill with that same tag.
+
+## Before the notice
+
+The journal is installed, the owner has turned the check on and a newer release exists. The vault holds waiting briefs, custom domains and saved thresholds. They must survive, as in [Update an existing journal](update-an-existing-journal.md).
+
+## What the owner sees
+
+1. During setup, the agent asks whether the journal may ask GitHub once a day for the number of the latest release. The answer is no unless the owner says yes. In an existing journal, the owner turns the check on or off with one command. An update never turns it on.
+2. The owner gives the agent a task. The agent searches the journal as usual. If a newer release exists, the result starts with one line that names the new version and the installed one.
+3. The agent finishes the task first. Then it says in two or three lines what the release changes, links the release and asks one question, such as “Do you want to update to 1.11.0?”.
+4. After a yes, the agent installs that tag and follows [Update it](../../skills/journal/SETUP.md#update-it). It asks again only about files that the owner has edited, if the owner accepts the first [open decision](../decisions/propose-updates.md#open-decisions). It ends with the installed version, the thresholds and the result of `check`.
+5. If the owner says “not now”, nothing changes. The question can come back on another day.
+6. If the owner does not want this version, the agent records that choice. The journal stays silent until a later release exists.
+7. Without a network, or if GitHub does not answer, the search works as before and shows no error. When the owner asks for the check, the agent reports why it failed.
+
+```mermaid
+flowchart TD
+    A[Agent searches the journal] --> B{Check turned on?}
+    B -->|No| C[Search result only]
+    B -->|Yes| D{Newer release known?}
+    D -->|No, or no answer| C
+    D -->|Yes| E[One line above the result]
+    E --> F[Agent finishes the task, explains and asks]
+    F -->|Yes| G[Update it, then report]
+    F -->|Not now| H[Can ask again another day]
+    F -->|Not this version| I[Silent until a later release]
+```
+
+## Automated checks
+
+These tests pass today. They protect behaviour that the change must keep and prove nothing about the new flow. The [draft decision](../decisions/propose-updates.md#build-order) lists the tests to add. Move each one here when it exists.
+
+| Expected result | Test |
+| --- | --- |
+| Two simulated reinstalls keep the thresholds and the waiting briefs and restore the path of the vault. | `test_reinstalling_the_skill_restores_the_vault_path_without_claiming_briefs` |
+| An update from a clone leaves locally edited files and the inbox untouched. | `test_update_from_a_clone_preserves_custom_files_and_pending_briefs` |
+| Reading the thresholds changes nothing in the vault, also when an import is due. | `test_the_guide_checks_thresholds_without_claiming_a_due_inbox` |
+
+## Manual checks
+
+Use an [isolated installation](../../DEVELOPMENT.md#check-the-installer-or-a-live-client) of an earlier release, with an invented project and one waiting brief.
+
+- Turn the check on and give the agent a small task in your usual language. The check passes if the agent completes the task, then names both versions, says what changes and asks once. An installation that starts before your yes is a failure.
+- Answer “not now”. Compare the script, the installed skill and the inbox with their copies. Nothing may differ. Continue the session with a second task: the agent must not ask again.
+- Say that you do not want this version. Start a new session on another day. No line about that version may appear.
+- Answer yes. Compare the result with the [manual checks of the update](update-an-existing-journal.md#manual-checks).
+- Repeat with the check turned off and record the network requests of the script. There must be none.
+- Repeat the first check in Codex, whose sandbox can block the network. Record whether the line appears. A missing line is acceptable, an error is not.
