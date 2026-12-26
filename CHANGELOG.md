@@ -17,6 +17,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- When a file cannot be written, `new`, `consolidate`, `domain` and `links --write` leave every note as it was. Before, `new` could save an entry without its pages, and repeating the command added a second copy. If this happened to you, `check` lists the two entries under `duplicate`.
 - The skill says that Claude Code finds a generated skill only through a link in `~/.claude/skills/`.
 - The keeper's procedure lists the `CORRECTION:` line in its final answer, so the agent can always report the entry of a correction.
 - The setup guide names the temporary files that can remain after a removal, and says that the prompt hook compares a question with the keeper's examples first. The schema no longer describes diagrams, log lines and fields that the tool does not use.
