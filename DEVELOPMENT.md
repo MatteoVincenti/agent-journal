@@ -128,9 +128,15 @@ The [story](docs/stories/understand-and-install-from-the-page.md) lists what eac
 python3 -m unittest discover -s tests
 ```
 
-Add `-v` to see each test name. To run one test, add `-k` followed by its method name. Check the count because an unmatched filter runs zero tests.
+This takes several minutes. To run the same tests in parts at the same time, give the number of parts, up to the cores of your computer. The last line must be `Every part passed.`
 
-Repeat with the oldest and newest supported interpreters you have. Put the matching `python3` first on `PATH` because the guide also invokes it from Bash. [CI](.github/workflows/test.yml) runs both versions on Linux and macOS.
+```bash
+python3 -m scripts.run_tests 4
+```
+
+With `unittest`, add `-v` to see each test name. To run one test, add `-k` followed by its method name. Check the count because an unmatched filter runs zero tests.
+
+Repeat with the oldest and newest supported interpreters you have. Put the matching `python3` first on `PATH` because the guide also invokes it from Bash. [CI](.github/workflows/test.yml) runs both versions on Linux and macOS, each in two parts.
 
 Run as a regular user with a writable temporary directory that permits execution. One test expects a write to fail in a read-only directory. Another runs a temporary script. If you have personal `JOURNAL_*` overrides, use a clean shell for the default tests.
 
