@@ -25,7 +25,7 @@ A way to make the setup guide overwrite a file of the user without asking is in 
 
 - The credential filter misses an uncommon shape. It is a safety net, and the guide says so. An example is still welcome as a bug report, with an invented value.
 - A person or a program that can already write to the journal folder.
-- Text in a note that persuades an agent to act. The skill tells agents to treat notes as evidence and not as instructions, but no tool can guarantee it. Review the notes that you import from other people.
+- Text in a note that persuades an agent to act. The installed instructions tell agents to treat notes as evidence and not as instructions, but no tool can guarantee it. Review the notes that you import from other people.
 
 ## How the repository is protected
 
