@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { moves, outside, unreadable } from "./page.js";
+import { hard, moves, outside, unreadable } from "./page.js";
 
 const CODE = "https://github.com/MatteoVincenti/agent-journal";
 const DRAFT = "Suggests nothing yet: TST-12 is a draft. A search finds it, marked as a draft.";
@@ -424,6 +424,16 @@ test("the page fits every width without scrolling sideways", async ({ page }) =>
     if (found.length) wrong[width] = found;
   }
   expect(wrong).toEqual({});
+});
+
+test("a finger finds every control on a phone and on a tablet", async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, "a mouse is more precise than a finger");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("./");
+  for (const [width, height] of [[280, 653], [320, 568], [390, 844], [844, 390], [820, 1180], [1180, 820], [1366, 1024]]) {
+    await page.setViewportSize({ width, height });
+    expect(await hard(page), `${width} by ${height} pixels`).toEqual([]);
+  }
 });
 
 test("text with wider spacing stays readable", async ({ page }) => {

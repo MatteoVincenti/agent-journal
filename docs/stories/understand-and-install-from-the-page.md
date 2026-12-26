@@ -57,6 +57,7 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | With reduced motion every drawing is still and the approval works. | `nothing moves when the device asks for less motion` |
 | Without JavaScript every text, command and link stays. The buttons that need it leave. | `the page is complete without JavaScript` |
 | From 240 to 7680 pixels nothing leaves the window, no text covers another and no label is cut. | `the page fits every width without scrolling sideways` |
+| On a phone and on a tablet each control outside a sentence has a target of 44 pixels. | `a finger finds every control on a phone and on a tablet` |
 | With more space between letters, words and lines the text stays readable. | `text with wider spacing stays readable` |
 | With text at 200% nothing leaves the window. | `text twice as large stays inside the page` |
 | The keyboard reaches every visible control in reading order. | `the keyboard reaches every control in the order of the page` |
