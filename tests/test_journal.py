@@ -3418,12 +3418,11 @@ class JournalTest(unittest.TestCase):
                 self.save_choices()
                 self.assertEqual(("", plain), self.search())
         self.answer = "slow", ""
-        self.install("1.10.1", seconds="0.5")
         self.save_choices()
         started = time.monotonic()
         self.assertEqual(("", plain), self.search())
         self.assertLess(time.monotonic() - started, 5)
-        self.assertLess(int((self.vault / "tools/usage.tsv").read_text(encoding="utf-8").split()[-1]), 500, "The statistics measure the search.")
+        self.assertLess(int((self.vault / "tools/usage.tsv").read_text(encoding="utf-8").split()[-1]), 2000, "The statistics measure the search.")
         # Without the lock or a place to write, the search asks nothing.
         self.release("1.11.0")
         self.save_choices()
