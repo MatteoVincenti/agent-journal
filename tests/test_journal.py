@@ -39,6 +39,24 @@ j.main()
 """
 
 
+FAIL = """
+import os, sys, tempfile
+sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
+import journal as j
+name, stop, done = sys.argv[2], int(sys.argv[3]), [0]
+module = tempfile if name == "mkstemp" else os
+real = getattr(module, name)
+def failing(*args, **kwargs):
+    done[0] += 1
+    if done[0] == stop:
+        raise OSError(28, "No space left on device")
+    return real(*args, **kwargs)
+setattr(module, name, failing)
+sys.argv = ["journal.py", *sys.argv[4:]]
+j.main()
+"""
+
+
 def guide(part):
     """The shell block of SETUP.md that holds this text, so that the guide itself is under test."""
     blocks = re.findall(r"(?ms)^```bash\n(.*?)^```", (SKILL / "SETUP.md").read_text(encoding="utf-8"))
@@ -4538,6 +4556,35 @@ raw: "[[JRN-4]]\"""", front)
         self.assertIn("\nbriefs:\n  - \"Brief 2026-12-18T08:00Z Codex zebra-tool\"\n---\n\n## Brief ",
                       (self.vault / "raw/entries/JRN-4.md").read_text(encoding="utf-8"))
         self.assertIn("all checks passed", self.run_tool("check").stdout)
+
+    def test_a_failed_write_leaves_every_file_of_the_command_unchanged(self):
+        # An entry without its pages used to stay in the journal, and the repeated command added a second copy.
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        self.assertEqual(0, self.create(title="Second wombat", projects=["All projects"]).returncode)
+        cited = "[[JRN-3 Match a whole word with the wombat filter]]"
+        page.write_text(page.read_text(encoding="utf-8").replace(cited, cited + ", [[JRN-4 Second wombat]]", 1), encoding="utf-8")
+        loose = self.note("JRN-1")
+        loose.write_text(loose.read_text(encoding="utf-8").split("## Links")[0] + "## Links\n\n## Diagram\n", encoding="utf-8")
+        ready, before = self.home / "ready", self.tree()
+        shutil.copytree(self.vault, ready)
+        self.addCleanup(shutil.rmtree, ready)
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault)}
+        for files, text, *command in (
+                (9, self.draft(topics=["rockets", "testing"], related=["JRN-1"]), "new", "--create-hubs"),
+                (3, None, "domain", "Networking", "--prefix", "NET", "--scope", "All projects", "--topics", "tcp"),
+                (4, None, "consolidate", "JRN-4", "--into", page.stem),
+                (2, None, "links", "--write")):
+            for call, stop in (("mkstemp", files), *(("replace", n) for n in range(1, files + 1)), ("replace", files + 1)):
+                with self.subTest(command=command[0], call=call, stop=stop):
+                    result = subprocess.run([sys.executable, "-c", FAIL, str(SKILL), call, str(stop), *command],
+                                            input=text, env=env, cwd=self.home, capture_output=True, text=True)
+                    if stop > files:
+                        self.assertEqual((0, ""), (result.returncode, result.stderr))
+                        continue
+                    self.assertIn("Stopped: ", result.stderr)
+                    self.assertEqual(before, self.tree())
+            shutil.rmtree(self.vault)
+            shutil.copytree(ready, self.vault)
 
     def test_an_entry_that_cannot_be_written_leaves_nothing_behind(self):
         refused = self.create(title="bad\x00title")

@@ -303,8 +303,8 @@ def remember(handle, value):
     os.fsync(handle.fileno())
 
 
-def replace_file(path, data, mode, *, durable=True):
-    """Put a complete file in place of another. A reader sees the old bytes or the new ones, never a part."""
+def complete_copy(path, data, mode, *, durable=True):
+    """Write a file beside the one that it will replace, so that no reader ever sees a part of it."""
     import tempfile
 
     handle, temporary = tempfile.mkstemp(prefix=".tmp-", dir=inside(path).parent)
@@ -315,15 +315,59 @@ def replace_file(path, data, mode, *, durable=True):
                 stream.flush()
                 os.fsync(stream.fileno())
         os.chmod(temporary, mode)
-        os.replace(temporary, path)
     except BaseException:
+        remove_copies([temporary])
+        raise
+    return temporary
+
+
+def remove_copies(copies):
+    for temporary in copies:
         with contextlib.suppress(OSError):
             os.unlink(temporary)
+
+
+def replace_file(path, data, mode, *, durable=True):
+    """Put a complete file in place of another. A reader sees the old bytes or the new ones, never a part."""
+    temporary = complete_copy(path, data, mode, durable=durable)
+    try:
+        os.replace(temporary, path)
+    except BaseException:
+        remove_copies([temporary])
         raise
 
 
+def encoded(path, text):
+    """The bytes and the mode for replace_file. A new note can be read by everyone, an old one keeps its mode."""
+    return text.encode("utf-8", "surrogateescape"), path.stat().st_mode & 0o777 if path.exists() else 0o644
+
+
 def write(path, text):
-    replace_file(path, text.encode("utf-8", "surrogateescape"), path.stat().st_mode & 0o777 if path.exists() else 0o644)
+    replace_file(path, *encoded(path, text))
+
+
+def write_together(texts):
+    """Write the files of one change, in this order. An error leaves all of them as they were.
+
+    Every copy is complete before the first file changes, so a full disk or a closed folder stops the command early.
+    Only a crash in the short time between two replacements can leave a part of the change.
+    """
+    copies, old = {}, {}
+    try:
+        for path, text in texts.items():
+            copies[path] = complete_copy(path, *encoded(path, text))
+        for path in texts:
+            old[path] = (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
+            os.replace(copies[path], path)
+    except BaseException:
+        remove_copies(copies.values())  # First, because they can hold the space that the old files need.
+        for path, saved in old.items():
+            with contextlib.suppress(OSError):
+                if saved:
+                    replace_file(path, *saved)
+                else:
+                    path.unlink()
+        raise
 
 
 def append(path, text):
@@ -2066,16 +2110,19 @@ def sync(notes, index):
     return changed, "\n".join(lines), problems
 
 
+def wiki_texts(notes, names, before, index):
+    """What write_together needs to save these notes, and the index if it changed."""
+    texts = {notes[name].path: notes[name].text for name in sorted(names)}
+    return {**texts, WIKI / "index.md": index} if index != before else texts
+
+
 def links_command(args):
     with locked() if args.write else contextlib.nullcontext():
         notes = load_wiki()
         before = load(WIKI / "index.md")
         changed, index, problems = sync(notes, before)
         if args.write:
-            for name in sorted(changed):
-                write(notes[name].path, notes[name].text)
-            if index != before:
-                write(WIKI / "index.md", index)
+            write_together(wiki_texts(notes, changed, before, index))
     print(f"{'Updated' if args.write else 'To update'}: {len(changed)} notes, index {'changed' if index != before else 'unchanged'}.")
     for name in sorted(changed)[:args.show]:
         print(f"  {cut(name, 100)}")
@@ -2151,7 +2198,6 @@ def register_domain(args):
                         for key, _, _ in rules(guide))
             if args.prefix in used:
                 die("Rule prefix already in use. Choose another prefix.")
-            original = "".join(lines)
             newline = "\r\n" if lines[pos - 1].endswith("\r\n") else "\n"
             if not lines[pos - 1].endswith("\n"):
                 lines[pos - 1] += newline
@@ -2166,20 +2212,8 @@ def register_domain(args):
             _, updated, problems = sync(notes, load(index))
             if any(kind == "index" for kind, _ in problems):
                 die("Cannot add a domain to the index. Run check.")
-        if not row:
-            write(path, "".join(lines))
-        if hub:
-            created = False
-            try:
-                write(hub.path, hub.text)
-                created = True
-                write(index, updated)
-            except OSError:
-                if created:
-                    hub.path.unlink()
-                if not row:
-                    write(path, original)
-                raise
+        table = {} if row else {path: "".join(lines)}
+        write_together({**table, hub.path: hub.text, index: updated} if hub else table)
     print(f"{'Reused' if row else 'Registered'} domain {name} ({(row or proposed)[1]}).")
 
 
@@ -2335,23 +2369,12 @@ def new(args):
         note = notes[name] = Note(inside(WIKI / "entries" / f"{name}.md"), entry_text(key, title, data, said))
         links = [*expected_links(note), *(("Related", target) for target in related)]
         set_links(note, [(label, target, "") for label, target in links])
-        changed, index, _ = sync(notes, load(WIKI / "index.md"))
-        # Every path is checked before the first write. The entry comes before the hubs that point to it.
+        before = load(WIKI / "index.md")
+        changed, index, _ = sync(notes, before)
         changed |= {item for item, page in notes.items() if not page.path.exists()}
-        others = [notes[item] for item in sorted(changed - {name})]
-        raw = RAW / f"{key}.md"
-        for path in (raw, WIKI / "index.md", note.path, *(page.path for page in others)):
-            inside(path)
         remember(lock, number(key))
-        write(raw, raw_text(key, data))
-        try:
-            write(note.path, note.text)
-        except OSError:
-            raw.unlink(missing_ok=True)
-            raise
-        for page in others:
-            write(page.path, page.text)
-        write(WIKI / "index.md", index)
+        # The entry comes before the hubs that point to it.
+        write_together({RAW / f"{key}.md": raw_text(key, data), note.path: note.text, **wiki_texts(notes, changed, before, index)})
     print(f"Created {name}")
 
 
@@ -2399,10 +2422,7 @@ def consolidate(args):
             note.refresh(head[:-4] + f"consolidated_into: {json.dumps(f'[[{args.into}]]', ensure_ascii=False)}\n---\n" + body)
         before = load(WIKI / "index.md")
         changed, index, _ = sync(notes, before)
-        for name in sorted(changed | moved | {note.name for note in chosen}):
-            write(notes[name].path, notes[name].text)
-        if index != before:
-            write(WIKI / "index.md", index)
+        write_together(wiki_texts(notes, changed | moved | {note.name for note in chosen}, before, index))
     print("\n".join([*stay, f"Consolidated {len(chosen)} entries into {args.into}."]))
 
 
