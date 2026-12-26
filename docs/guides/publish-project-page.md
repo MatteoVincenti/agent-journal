@@ -5,7 +5,7 @@ description: Prepare, publish, check and withdraw the project page on GitHub Pag
 read_when: Creating, publishing or withdrawing the project page
 tags: [github, hosting, website]
 requires: [references/github-pages.md, rules/design/write-web-pages.md, rules/development/test-web-pages.md]
-related: [rules/github/keep-github-files-current.md, rules/content/keep-project-page-current.md, research/content/search-and-sharing.md, research/design/page-references.md]
+related: [rules/github/keep-github-files-current.md, rules/content/keep-project-page-current.md, research/content/search-and-sharing.md]
 verified: 2026-12-25
 stale_after: 2027-03-25
 ---
@@ -21,7 +21,7 @@ The owner decides each one separately. For the project page, on 25 December 2026
 | Decision | State |
 | --- | --- |
 | The [story](../stories/understand-and-install-from-the-page.md): who opens the page and what that person can do there | Draft, waits for the owner |
-| The [design](../rules/design/keep-approved-designs.md), starting from the [visual references](../research/design/page-references.md) | [Approved](../../site/README.md#approval), with the later changes |
+| The [design](../rules/design/keep-approved-designs.md), described in [DESIGN.md](../../DESIGN.md) | [Approved](../../site/README.md#approval), with the later changes |
 | The [test package](../rules/development/test-web-pages.md#keep-the-tools-in-one-folder), which adds Node.js to one folder | Approved |
 | The publication | Approved. The critique had ended at 31 out of 40, and the owner chose to publish the page as it was |
 

@@ -63,7 +63,7 @@ The [file rule](images.md) covers size, metadata and approval. GitHub Pages does
 
 Take the time and curve from the [motion research](../../research/design/web-motion.md). Prefer CSS and move only `transform`, `translate`, `scale`, `rotate` and `opacity`. Name the property in the transition and never write `all`.
 
-Put movement inside `@media (prefers-reduced-motion: no-preference)`. Without it, keep changes of colour and opacity. Under the pointer, change colour and leave the text still. Write `:hover` and `:focus-visible` together, so that the keyboard shows the same information.
+Put movement inside `@media (prefers-reduced-motion: no-preference)`. Without it, keep changes of colour and opacity. Under the pointer, change colour and leave the text still. Write `:hover` and `:focus-visible` together, so that the keyboard shows the same information. Nothing may appear only that way, because a phone has no pointer.
 
 Movement that starts by itself, lasts more than five seconds and stands beside text needs a visible button that stops it. The system setting does not replace the button. End a repeated movement after a few rounds. In a selector, `:is()` ignores `::before` and `::after`, so name them on their own in the rule that stops everything.
 
