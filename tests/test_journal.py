@@ -4556,6 +4556,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             found = {tag.rstrip("`.,") for tag in re.findall(r"(?:agent-journal@|--branch |`)v(\d[^\s`]*)", (root / name).read_text(encoding="utf-8"))}
             self.assertIn(stable, found, name)
             self.assertLessEqual(found, {stable, version}, name)
+        # The guide also names the release without the `v`, in the output to expect and in the note on upgrading.
+        named = re.findall(r"`journal\.py (\d[^\s`]*)`|\*\*Upgrading to (\d[^\s*]*)\*\*", (root / "README.md").read_text(encoding="utf-8"))
+        self.assertEqual(2, len(named))
+        self.assertLessEqual({"".join(pair) for pair in named}, {stable, version})
 
 
 if __name__ == "__main__":
