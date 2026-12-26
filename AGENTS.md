@@ -51,7 +51,6 @@ Run `python3 scripts/docs.py --write` to refresh this table. Keep [user stories]
 | [references/github-pages.md](docs/references/github-pages.md) | reference | Deciding where to publish a page for this project or another product | — |
 | [references/obsidian-or-notion.md](docs/references/obsidian-or-notion.md) | reference | Choosing where to read, share or publish journal material | — |
 | [research/content/search-and-sharing.md](docs/research/content/search-and-sharing.md) | research (draft) | Choosing the title, description, tags or social image of the project page | [references/github-pages.md](docs/references/github-pages.md) |
-| [research/design/page-references.md](docs/research/design/page-references.md) | research (draft) | Planning or designing the project page | — |
 | [research/design/web-colour.md](docs/research/design/web-colour.md) | research | Choosing an accent colour or the surfaces of a light and a dark theme | — |
 | [research/design/web-motion.md](docs/research/design/web-motion.md) | research | Choosing the time, the curve or a library for an animation | — |
 | [rules/content/editorial-direction.md](docs/rules/content/editorial-direction.md) | rule | Writing user-facing guidance, messages or release notes | — |
