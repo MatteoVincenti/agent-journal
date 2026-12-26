@@ -84,3 +84,7 @@ One Mac, an invented journal whose script called itself 1.10.0, the real release
 - **Claude Code.** It answered the question first, then named both versions, said what 1.10.1 changes, linked it and asked once. After “not now” the line appeared again in the same session, and the agent did not ask again. After “I do not want it” it ran `update --skip 1.10.1`. When a second agent made the search, the first one told the owner about the release.
 - **Codex, without a network.** The search worked as before, with no line and no error.
 - **Codex, with an answer saved by another client.** It asked in 5 of 7 sessions. In the other two it saw the line and did not mention it. With one more line in the project's copy of the global instructions, it asked in 6 of 6. For this reason the instructions now name the line. A forgotten line comes back on the next day.
+- **Network requests.** A local proxy counted the connections. The first search of the day made one, to `github.com`, and the second none. With the check off, three searches made none, also after a new script. The prompt, post-tool and stop hooks of the three clients made none with the check on.
+- **Update.** In an isolated home, the published 1.10.1 was updated to this version by following the guide. The waiting brief and the thresholds stayed as they were, and the check could be turned off before the first search. “Find local edits” showed a line added to the keeper's procedure.
+
+Not checked: an agent that carries out the update after a yes, a refusal followed by a real later release, and Copilot CLI.
