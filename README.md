@@ -81,7 +81,7 @@ Once a day, the first search asks GitHub for the number of the latest release. W
 The request holds nothing about you or your journal. GitHub receives the network address of your computer, as for any visit. The hooks make no request, and a search without a network works as before. The check is on by default. This command turns it off for every client that uses the vault, and later updates keep the choice.
 
 ```bash
-python3 "/path/to/your/journal/tools/journal.py" update --check off
+env -u JOURNAL_VAULT python3 "/path/to/your/journal/tools/journal.py" update --check off
 ```
 
 Use `--check on` to turn it on again. `update` alone asks at once, also while the daily check is off. If you do not want one release, tell your agent. It stays silent until a later one.
