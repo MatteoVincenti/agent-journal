@@ -255,6 +255,7 @@ The spacing scale is 8, 16, 24, 40, 64 and 104px. Sections use 104px above and b
 - **61em wide:** the opening, the steps, the folder, the install steps and the limits use their wide layouts. Up to 78em, column titles and install labels are smaller.
 - **64em wide and at most 50em high:** the title goes on one line and the opening loses space, so that the plant stays in view.
 - **At most 43.75em wide:** the plant on two floors replaces the wide one, and the buttons, checkboxes and footer links are at least 44px high.
+- **Any width with a finger (`pointer: coarse`):** every control outside a sentence has a target of at least 44 by 44px. The labels of the opening drawing keep their size and take the finger in a larger area. In a low window the gaps of the installation become smaller to leave the plant in view.
 - **At most 23em wide:** the labels of the install layers become a list, and small lettering leaves the drawings.
 
 **Container queries.** A part that depends on its own width follows its container:

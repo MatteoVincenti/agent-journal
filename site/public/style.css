@@ -296,7 +296,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* The title block closes the drawing */
 .plate { margin-top: 0; padding: 0 calc(var(--m) + 1px) var(--s5) var(--m); display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.4fr) minmax(0, 1fr); }
 .cell { border: 1px solid var(--edge); margin: 0 -1px -1px 0; padding: 22px var(--in) 24px; background: var(--ground); }
-.cell :is(dt, .label) { font-size: 1rem; color: var(--quiet); } .cell dd { margin: 2px 0 0; color: var(--ink); } .cell dd a { display: inline-block; padding: 6px 12px 6px 0; margin: -6px 0; }
+.cell :is(dt, .label) { font-size: 1rem; color: var(--quiet); } .cell dd { margin: 2px 0 0; color: var(--ink); } .cell :is(dd, ul + p) a { display: inline-block; padding: 6px 12px 6px 0; margin: -6px 0; }
 .cell p { color: var(--ink); } .cell .by { margin-top: 10px; } .cell .name img { width: min(100%, 17rem); height: auto; margin-bottom: 14px; }
 .ends { display: flex; flex-wrap: wrap; gap: 4px var(--s3); margin-top: var(--s3); }
 
@@ -377,7 +377,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @container whole (max-width: 50rem) { .whole .tag { font-size: .75rem; } }
 @container whole (max-width: 40rem) { .whole .lean { white-space: normal; width: 9em; } }
 @container whole (max-width: 30rem) {
-  .stage .whole .tag { position: static; display: block; width: fit-content; transform: none; margin-top: 12px; white-space: normal; } .stage .whole .tag::after { display: none; }
+  .stage .whole .tag { position: static; display: block; width: fit-content; transform: none; margin-top: 8px; padding-block: 13px; white-space: normal; } .stage .whole .tag::before, .stage .whole .tag::after { display: none; }
 }
 /* A lit part: graphite ground, white lettering */
 .js .col { cursor: pointer; }
@@ -448,12 +448,20 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 @media (max-width: 43.75em) {
   .hero .panel { padding-top: 24px; } .pitch { margin-top: 20px; gap: 20px; } .lead { font-size: 1.125rem; line-height: 1.5; }
-  .small-plant .tag { font-size: .8125rem; padding: 4px 8px; } .peek summary { min-height: 44px; } :is(.sheet, .rig, .beside) .w { visibility: hidden; } .ring .w { font-size: 28.5px; } .ring .middle .w { font-size: 36px; }
-  .scene .floor { font-size: 36px; } .cmd code { padding: 14px; font-size: min(clamp(.8125rem, 3.55vw, .875rem), 5.7vw); } .cmd code.one { padding: 14px 6px 14px calc(14px + 1ch); } .cmd .one { text-indent: -1ch; } .cmd .one span { text-indent: 0; } .cmd .solid { min-height: 44px; } .mine label { min-height: 44px; }
+  .small-plant .tag { font-size: .8125rem; padding: 4px 8px; } :is(.sheet, .rig, .beside) .w { visibility: hidden; } .ring .w { font-size: 28.5px; } .ring .middle .w { font-size: 36px; }
+  .scene .floor { font-size: 36px; } .cmd code { padding: 14px; font-size: min(clamp(.8125rem, 3.55vw, .875rem), 5.7vw); } .cmd code.one { padding: 14px 6px 14px calc(14px + 1ch); } .cmd .one { text-indent: -1ch; } .cmd .one span { text-indent: 0; }
   .gate { column-gap: 14px; } .gate .approve { padding-inline: 20px; }
   .rigin { grid-template-columns: 56fr 44fr; } .rig .tag { font-size: .875rem; line-height: 1.3; }
-  .top .name { min-width: 44px; min-height: 44px; display: flex; align-items: center; } .plate a:not(.solid) { min-height: 44px; display: inline-flex; align-items: center; }
 }
+/* A finger needs 44 pixels, on a narrow screen and on a tablet of any width */
+@media (max-width: 43.75em), (pointer: coarse) {
+  .peek summary, .cmd .solid, .mine label, .plain, .get { min-height: 44px; } .get { display: inline-flex; align-items: center; gap: .3em; }
+  .top .name, .plate a:not(.solid) { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; }
+  .top > nav a { min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; background-position: 0 calc(50% + 1em); }
+  .whole .tag::before { content: ""; position: absolute; inset: 50% 0 auto; height: max(100%, 44px); translate: 0 -50%; }
+}
+/* On a low tablet the taller controls take their space from the gaps, so that the plant stays in view */
+@media (min-width: 64em) and (max-height: 50em) and (pointer: coarse) { .cmd + .mine { margin-top: 0; } .second { margin-top: 4px; } }
 @media (max-width: 23em) {
   /* Too small to read here. The rows under the drawing name the folders. */
   :is(.ring .file, .scene) .w:not(.floor) { visibility: hidden; }

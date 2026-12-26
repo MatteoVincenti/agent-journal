@@ -45,3 +45,17 @@ export const unreadable = (page) => page.evaluate(() => {
   });
   return [...wrong];
 });
+
+/** The controls that a finger can miss: their target is lower or narrower than 44 pixels. A link inside a sentence is as tall as its line. */
+export const hard = (page) => page.evaluate(() => {
+  const wrong = [];
+  for (const el of document.querySelectorAll("a[href], button, summary, label")) {
+    if (!el.checkVisibility({ visibilityProperty: true }) || el.closest(".vh, .skip") || el.matches("p a, dd a") && !el.closest(".cell")) continue;
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+    const box = el.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+    // A row of the folder and a column of the abilities take the finger for their button.
+    const whole = el.closest(".tree > div, .col") ?? el, hit = (dx, dy) => whole.contains(document.elementFromPoint(x + dx, y + dy));
+    if (![[0, -21], [0, 21], [-21, 0], [21, 0]].every(([dx, dy]) => hit(dx, dy))) wrong.push(`${el.textContent.trim().replace(/\s+/g, " ").slice(0, 40)} ${Math.round(box.width)} by ${Math.round(box.height)}`);
+  }
+  return wrong;
+});
