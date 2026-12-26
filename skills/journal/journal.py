@@ -95,6 +95,7 @@ TYPES = ("Lesson", "Reusable solution", "Research", "Experiment", "Decision", "M
 REQUIRED = ("entry_id", "title", "status", "confidence", "entry_type", "author", "date",
             "topics", "projects", "summary", "keywords", "applies_when", "raw")
 STATUSES = ("Current", "Superseded", "Consolidated")
+CONFIDENCES = ("Verified", "Observed", "Unverified")
 SECRETS = re.compile(
     r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|AKIA[0-9A-Z]{16}"
     r"|-----BEGIN [A-Z ]*PRIVATE KEY(?:.*?-----END[^\n]*|.*)"
@@ -2241,7 +2242,7 @@ def check_entry(data, needed):
     missing = [key for key in needed if not data.get(key) or not str(data[key]).strip()]
     if missing:
         die("Entry refused: missing " + ", ".join(missing) + ".")
-    if data["entry_type"] not in TYPES or data["confidence"] not in ("Verified", "Observed", "Unverified"):
+    if data["entry_type"] not in TYPES or data["confidence"] not in CONFIDENCES:
         die("Entry refused: unknown entry_type or confidence.")
     wrong = [key for key in ENTRY_LISTS if key in data and not isinstance(data[key], list)]
     texts = [item for key, value in data.items()
@@ -2433,7 +2434,108 @@ def check(args):
         inspect(args)
 
 
+def entry_problems(note, notes):
+    """Compare the fields of one entry with the schema and with the notes that it names."""
+    props, key = note.props, short(note.name)
+    for field in REQUIRED:
+        if not props.get(field):
+            yield "missing-field", f"{key}: {field}"
+    if props.get("entry_id") != key:
+        yield "wrong-id", f"{key}: entry_id is {props.get('entry_id')}"
+    if props.get("confidence") not in CONFIDENCES:
+        yield "bad-confidence", key
+    if props.get("status") not in STATUSES:
+        yield "bad-status", f"{key}: {props.get('status')}"
+    if props.get("status") == "Consolidated":
+        if not props.get("consolidated_into"):
+            yield "missing-field", f"{key}: consolidated_into"
+        elif home(note) in notes and note.name not in citations(notes[home(note)], retired=True):
+            yield "moved-rule", f"{key}: no rule of {home(note)} cites it. Run consolidate with the page that does"
+    if not (RAW / f"{key}.md").is_file():
+        yield "missing-raw", key
+    if not props.get("domain"):
+        yield "no-domain", key
+    if "confirmed" in props and not re.fullmatch(r"[1-9]\d{0,3}", str(props["confirmed"])):
+        yield "bad-confirmed", f"{key}: confirmed is a whole number from 1, or absent"
+    for field in ("checked", "valid_until", "owner_said"):
+        if field in props and not valid_date(props[field]):
+            yield "bad-date", f"{key}: {field} must be YYYY-MM-DD"
+
+
+def repeated_entries(entries):
+    """Two entries with the same number, or with the same text apart from the parts that the tool or the history adds."""
+    seen = {}
+    for note in entries:
+        seen.setdefault(short(note.name), []).append(note.name)
+        body = "".join(text for heading, text in blocks(note.text) if heading not in ("", "History", "Links", "Diagram"))
+        seen.setdefault(hashlib.sha256(" ".join(body.split()).encode("utf-8", "surrogateescape")).hexdigest(), []).append(note.name)
+    for names in seen.values():
+        if len(names) > 1:
+            yield "duplicate", ", ".join(map(short, names))
+
+
+def number_problems(entries, numbers):
+    """A raw note without its entry, and a rule whose number is already taken."""
+    known = {short(note.name) for note in entries}
+    for path in RAW.glob("*.md"):
+        if path.stem not in known:
+            yield "orphan-raw", path.stem
+    for rule, total in collections.Counter(numbers).items():
+        if rule in known:
+            yield "ambiguous-id", rule
+        if total > 1:
+            yield "duplicate-rule", rule
+
+
+def guide_problems(guide, notes):
+    """The saved approvals of a guideline, then the parts and the sources of its rules. A retired rule needs only real sources."""
+    if guide.props.get("status") == "Per-rule":
+        approved_versions(guide)
+        if guide.bad_approvals:
+            yield "bad-approvals", guide.name
+    elif guide.props.get("status") == "Approved" and APPROVALS in sections(guide.text):
+        yield "bad-approvals", f"{guide.name}: restore status Per-rule"
+    for rule, title, body in rules(guide):
+        active, cited = "(Retired" not in title, source_names(body)
+        missing = [part for part in ("Do", "Why", "Check", "Source") if not re.search(rf"^- {part}s?:", body, re.M)]
+        if missing and active:
+            yield "incomplete-rule", f"{rule}: {', '.join(missing)}"
+        if not cited and active:
+            yield "missing-source", f"{rule} has no linked entry"
+        for target in cited:
+            issue = source_problem(notes.get(target))
+            if issue and (issue == "missing-source" or active):
+                yield issue, f"{rule} cites {cut(target, 80)}"
+
+
+def decision_problems():
+    """The saved decisions of an import must match its archived briefs."""
+    for path in DECISIONS.glob("decisions-*.md"):
+        batch = ARCHIVE / path.name.replace("decisions-", "briefs-", 1)
+        try:
+            saved_decisions(load(path), split_briefs(load(batch))[1])
+        except (ValueError, FileNotFoundError):
+            yield "bad-decisions", path.name
+
+
+def file_problems(loaded, unreadable):
+    """Read every note and brief, also those that are not in the wiki. Do not report an unreadable note twice."""
+    for path in [*VAULT.glob("wiki/**/*.md"), *VAULT.glob("raw/**/*.md"), *INBOX.glob("*.md")]:
+        try:
+            text = loaded[path] if path in loaded else load(path)
+        except OSError as error:
+            problem = f"{path.relative_to(VAULT).as_posix()}: {error.strerror}"
+            if problem not in unreadable:
+                yield "unreadable", problem
+            continue
+        if SECRETS.search(text):
+            yield "possible-secret", str(path.relative_to(VAULT))
+        if not path.name.startswith(".") and re.search(r"[\udc80-\udcff]", text):
+            yield "not-utf-8", str(path.relative_to(VAULT))
+
+
 def inspect(args):
+    """Collect the problems of the notes, the rules, the files and the links. Print them by kind, in the order found."""
     unreadable = []
     notes = load_wiki(skipped=unreadable)
     index = load(WIKI / "index.md")
@@ -2442,84 +2544,17 @@ def inspect(args):
         read_threshold_file()
     except (ValueError, RecursionError, OSError):
         found.append(("invalid-thresholds", "tools/thresholds.json"))
-    entries = [note for note in notes.values() if note.kind == "entries"]
+    entries, guides = ([note for note in notes.values() if note.kind == kind] for kind in ("entries", "guidelines"))
+    numbers = [rule for guide in guides for rule, _, _ in rules(guide)]
     for note in entries:
-        props, key = note.props, short(note.name)
-        for field in REQUIRED:
-            if not props.get(field):
-                found.append(("missing-field", f"{key}: {field}"))
-        if props.get("entry_id") != key:
-            found.append(("wrong-id", f"{key}: entry_id is {props.get('entry_id')}"))
-        if props.get("confidence") not in ("Verified", "Observed", "Unverified"):
-            found.append(("bad-confidence", key))
-        if props.get("status") not in STATUSES:
-            found.append(("bad-status", f"{key}: {props.get('status')}"))
-        if props.get("status") == "Consolidated" and not props.get("consolidated_into"):
-            found.append(("missing-field", f"{key}: consolidated_into"))
-        if props.get("status") == "Consolidated" and home(note) in notes and note.name not in citations(notes[home(note)], retired=True):
-            found.append(("moved-rule", f"{key}: no rule of {home(note)} cites it. Run consolidate with the page that does"))
-        if not (RAW / f"{key}.md").is_file():
-            found.append(("missing-raw", key))
-        if not props.get("domain"):
-            found.append(("no-domain", key))
-        if "confirmed" in props and not re.fullmatch(r"[1-9]\d{0,3}", str(props["confirmed"])):
-            found.append(("bad-confirmed", f"{key}: confirmed is a whole number from 1, or absent"))
-        for field in ("checked", "valid_until", "owner_said"):
-            if field in props and not valid_date(props[field]):
-                found.append(("bad-date", f"{key}: {field} must be YYYY-MM-DD"))
-    seen = {}
-    for note in entries:
-        seen.setdefault(short(note.name), []).append(note.name)
-        body = "".join(text for heading, text in blocks(note.text) if heading not in ("", "History", "Links", "Diagram"))
-        seen.setdefault(hashlib.sha256(" ".join(body.split()).encode("utf-8", "surrogateescape")).hexdigest(), []).append(note.name)
-    found += [("duplicate", ", ".join(map(short, names))) for names in seen.values() if len(names) > 1]
-    known = {short(note.name) for note in entries}
-    found += [("orphan-raw", path.stem) for path in RAW.glob("*.md") if path.stem not in known]
-    all_rules = [(rule, note.name) for note in notes.values() if note.kind == "guidelines" for rule, _, _ in rules(note)]
-    for rule, total in collections.Counter(key for key, _ in all_rules).items():
-        if rule in known:
-            found.append(("ambiguous-id", rule))
-        if total > 1:
-            found.append(("duplicate-rule", rule))
-    for note in notes.values():
-        if note.kind == "guidelines":
-            if note.props.get("status") == "Per-rule":
-                approved_versions(note)
-                if note.bad_approvals:
-                    found.append(("bad-approvals", note.name))
-            elif note.props.get("status") == "Approved" and APPROVALS in sections(note.text):
-                found.append(("bad-approvals", f"{note.name}: restore status Per-rule"))
-            for rule, title, body in rules(note):
-                missing = [part for part in ("Do", "Why", "Check", "Source") if not re.search(rf"^- {part}s?:", body, re.M)]
-                if missing and "(Retired" not in title:
-                    found.append(("incomplete-rule", f"{rule}: {', '.join(missing)}"))
-                cited = source_names(body)
-                if not cited and "(Retired" not in title:
-                    found.append(("missing-source", f"{rule} has no linked entry"))
-                for target in cited:
-                    issue = source_problem(notes.get(target))
-                    if issue and (issue == "missing-source" or "(Retired" not in title):
-                        found.append((issue, f"{rule} cites {cut(target, 80)}"))
-    for path in DECISIONS.glob("decisions-*.md"):
-        batch = ARCHIVE / path.name.replace("decisions-", "briefs-", 1)
-        try:
-            saved_decisions(load(path), split_briefs(load(batch))[1])
-        except (ValueError, FileNotFoundError):
-            found.append(("bad-decisions", path.name))
-    loaded = {note.path: note.text for note in notes.values()}
-    for path in [*VAULT.glob("wiki/**/*.md"), *VAULT.glob("raw/**/*.md"), *INBOX.glob("*.md")]:
-        try:
-            text = loaded[path] if path in loaded else load(path)
-        except OSError as error:
-            problem = f"{path.relative_to(VAULT).as_posix()}: {error.strerror}"
-            if problem not in unreadable:
-                found.append(("unreadable", problem))
-            continue
-        if SECRETS.search(text):
-            found.append(("possible-secret", str(path.relative_to(VAULT))))
-        if not path.name.startswith(".") and re.search(r"[\udc80-\udcff]", text):
-            found.append(("not-utf-8", str(path.relative_to(VAULT))))
-    changed, fixed, problems = sync(notes, index)
+        found += entry_problems(note, notes)
+    found += repeated_entries(entries)
+    found += number_problems(entries, numbers)
+    for guide in guides:
+        found += guide_problems(guide, notes)
+    found += decision_problems()
+    found += file_problems({note.path: note.text for note in notes.values()}, unreadable)
+    changed, fixed, problems = sync(notes, index)  # Last, because it corrects the notes in memory.
     found += problems
     found += [("links-out-of-date", short(name)) for name in sorted(changed)]
     if fixed != index:
@@ -2527,13 +2562,14 @@ def inspect(args):
     counts = {}
     for kind, message in found:
         counts.setdefault(kind, []).append(message)
+    damaged = bool(counts.keys() - {"no-domain"})
     if args.json:
         print(hide(json.dumps(counts, ensure_ascii=False)))
     else:
         for kind, messages in counts.items():
             print(hide(f"{kind}: {len(messages)} ({'; '.join(cut(hide(m), 90) for m in messages[:args.show])})"))
-        print(f"{len(entries)} entries, {len(all_rules)} rules: {'problems found' if set(counts) - {'no-domain'} else 'all checks passed'}.")
-    raise SystemExit(1 if set(counts) - {"no-domain"} else 0)
+        print(f"{len(entries)} entries, {len(numbers)} rules: {'problems found' if damaged else 'all checks passed'}.")
+    raise SystemExit(1 if damaged else 0)
 
 
 # ---------- projects and purge ----------
