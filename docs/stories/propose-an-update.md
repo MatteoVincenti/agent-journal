@@ -44,7 +44,7 @@ flowchart TD
 
 ## Automated checks
 
-The first three rows cover the command and the next seven the daily notice and its procedures. The others protect behaviour that the change must keep.
+The first three rows cover the command and the next ten the daily notice and its procedures. The others protect behaviour that the change must keep.
 
 | Expected result | Test |
 | --- | --- |
@@ -60,7 +60,7 @@ The first three rows cover the command and the next seven the daily notice and i
 | No hook makes a request or prints the line, and neither do `read`, `context`, `check` and `stats`. | `test_no_hook_asks_for_a_release` |
 | Setup and update name the command that turns the check off before the first search, and it works in both. | `test_the_guides_turn_the_check_off_before_the_first_search` |
 | The skill and the global instructions explain the line, and the two background agents pass it on. | `test_every_agent_can_follow_the_notice` |
-| Before the installer replaces the skill, the guide shows the files that the owner has edited or added, and changes nothing. | `test_the_guide_shows_local_edits_before_the_installer_replaces_them` |
+| Before the installer replaces the skill, the guide shows the files that the owner has edited or added, also in a separate copy of Claude Code, and changes nothing. | `test_the_guide_shows_local_edits_before_the_installer_replaces_them` |
 | Two simulated reinstalls keep the thresholds and the waiting briefs and restore the path of the vault. | `test_reinstalling_the_skill_restores_the_vault_path_without_claiming_briefs` |
 | An update from a clone leaves locally edited files and the inbox untouched. | `test_update_from_a_clone_preserves_custom_files_and_pending_briefs` |
 | Reading the thresholds changes nothing in the vault, also when an import is due. | `test_the_guide_checks_thresholds_without_claiming_a_due_inbox` |
