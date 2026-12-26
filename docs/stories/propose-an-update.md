@@ -55,6 +55,7 @@ The first three rows cover the command and the next seven the daily notice and i
 | One good answer lasts for the day. After a failure the next attempt waits an hour. | `test_find_asks_once_a_day_and_waits_an_hour_after_a_failure` |
 | The line appears once a day until the release is installed or skipped. A short output limit does not cut it. | `test_find_shows_a_new_release_once_a_day_until_it_is_installed_or_skipped` |
 | A search gives the same result without an answer, without a place to write and while another command holds the lock. | `test_find_gives_the_same_result_when_the_request_fails_or_times_out` |
+| A Python that cannot make the request still searches. `update` says why. | `test_a_python_that_cannot_ask_still_searches` |
 | No hook makes a request or prints the line, and neither do `read`, `context`, `check` and `stats`. | `test_no_hook_asks_for_a_release` |
 | Setup and update name the command that turns the check off before the first search, and it works in both. | `test_the_guides_turn_the_check_off_before_the_first_search` |
 | The skill and the global instructions explain the line, and the two background agents pass it on. | `test_every_agent_can_follow_the_notice` |
