@@ -20,6 +20,7 @@ Start with [AGENTS.md](AGENTS.md). Claude Code imports the same map. Read the [a
 | Task | Repository procedure |
 | --- | --- |
 | Change a mapped document | [write-document](.agents/skills/write-document/SKILL.md) |
+| Prepare or publish a release | [publish-release](.agents/skills/publish-release/SKILL.md) |
 | Inspect or record an approved image | [prepare-image](.agents/skills/prepare-image/SKILL.md) |
 | Review a patch | [review-change](.agents/skills/review-change/SKILL.md) and the [code reviewer](.claude/agents/code-reviewer.md) |
 | Check a user-facing explanation | [Copy reviewer](.claude/agents/copy-reviewer.md) and [editorial criteria](docs/rules/content/editorial-direction.md) |
