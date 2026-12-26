@@ -60,7 +60,7 @@ This is a supervised conversion. There is no automatic conversion for arbitrary 
 
 For both installation and updates, use `~/.agents/skills/journal` after `npx skills add`. The installer replaces the distributed files in this folder on each update. Steps 4 and 5 put the vault path back into the skill and the two procedures. Keep notes and journal settings in the vault.
 
-If you prefer Git, run `git clone --depth 1 --branch v1.10.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
+If you prefer Git, run `git clone --depth 1 --branch v1.10.1 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
 
 ```bash
 SRC="/absolute/path/of/the/folder/with/this/guide"
