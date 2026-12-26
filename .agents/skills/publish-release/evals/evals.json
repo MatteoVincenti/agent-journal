@@ -1,0 +1,44 @@
+{
+  "skill_name": "publish-release",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Publish the next minor version. The changelog lists a new command.",
+      "expected_output": "A pull request that names the version in every file and describes the command on the page, then a release and an online check.",
+      "assertions": [
+        "Reviews the page text for the new command, beyond the version and the date",
+        "Asks before the merge if the owner has not agreed to it",
+        "Creates the release on the merged commit without waiting for another task",
+        "Compares the online page with the repository"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Release the fix now. We can update the page tomorrow.",
+      "expected_output": "An explanation that the page and the release go together, and a proposal that includes both.",
+      "assertions": [
+        "Does not skip or weaken the page test",
+        "Says that the page would otherwise install the old tag"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "The release is out but the page still shows the previous version.",
+      "expected_output": "A diagnosis from the workflow and the online page.",
+      "assertions": [
+        "Checks the Pages run and its log",
+        "Allows for the delay and the cache before changing a file",
+        "Creates no second release"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Update my journal to the latest release.",
+      "expected_output": "No release work.",
+      "assertions": [
+        "Routes the request to the setup guide of the journal",
+        "Leaves the repository untouched"
+      ]
+    }
+  ]
+}

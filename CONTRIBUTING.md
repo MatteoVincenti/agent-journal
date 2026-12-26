@@ -57,4 +57,6 @@ To publish a version, the maintainer:
 2. merges it after the checks pass, then creates the release `vX.Y.Z` on that commit of `main`. The merge also publishes the project page, whose command names the new tag, so the release follows at once;
 3. [compares the online page](docs/guides/publish-project-page.md#check-it-after-a-release) with the repository.
 
+Agents follow the same steps with the [publish-release](.agents/skills/publish-release/SKILL.md) skill of this checkout.
+
 A published release is immutable: its tag cannot be moved. A mistake is corrected with a new patch version.
