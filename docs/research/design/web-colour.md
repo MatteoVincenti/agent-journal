@@ -10,7 +10,7 @@ stale_after: 2027-06-24
 
 # Choose colours that can be read
 
-The project page has no approved palette. This page collects what to know before choosing one. The sources were read on 23 and 24 December 2026.
+The project page uses the palette in [DESIGN.md](../../../DESIGN.md), which has a light theme only. This page collects what to know before changing it or choosing another. The sources were read on 23 and 24 December 2026.
 
 ## The accent
 
@@ -37,6 +37,6 @@ Prefer a dark grey to black. A shadow cannot be seen on black, so a lighter surf
 
 Most people [read better in a light theme](https://www.nngroup.com/articles/dark-mode/), and a dark one is a preference. Follow the device. Give an image a dark version if the light one glares, because a filter also dulls its colours.
 
-## Before the design is approved
+## Before a new colour is approved
 
 Judge a colour on the page beside the content it lives with. Measure every pair of text and surface in both themes, including text over a gradient at its worst point.
