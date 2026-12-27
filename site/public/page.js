@@ -688,8 +688,7 @@ const hold = $(".pause");
 function halt(value) {
   paused = value;
   root.classList.toggle("paused", paused);
-  hold.setAttribute("aria-label", paused ? "Play the motion" : "Pause the motion");
-  $(".word", hold).textContent = paused ? "Play" : "Pause";
+  hold.textContent = paused ? "Play the motion" : "Pause the motion";
   for (const one of document.getAnimations()) if (one.constructor === Animation) paused ? one.pause() : one.play();
   if (paused) return;
   roll();

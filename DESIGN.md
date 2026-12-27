@@ -268,7 +268,7 @@ The spacing scale is 8, 16, 24, 40, 64 and 104px. Sections use 104px above and b
 
 **Container queries.** A part that depends on its own width follows its container:
 
-- **Header, 60rem of content:** the links go into a menu. At 25rem the Install link loses the release number, at 18rem the pause button loses its word, and at 9.75rem the Install link stays only in the menu.
+- **Header, 60rem of content:** the links go into a menu. At 25rem the Install link loses the release number, and at 9.75rem the Install link stays only in the menu.
 - **Five columns, 54.875rem:** from this width they stand side by side. Below it they are rows.
 - **Plant, 30rem, and phone plant, 18rem:** at or below this width the labels become a list under the drawing.
 
@@ -331,7 +331,7 @@ Buttons are square and state their action in words. The hover styles of solid bu
 - **Approve:** ink on yellow, weight 600, 1.1875rem, padding 14px 24px, with an inner ink border of 1.5px. It says "Yes, approve TST-12", the visitor's answer to the agent's question above it. Once used, it says "Approved" with a tick, takes `aria-disabled` and shows "Reset the demo" beside it.
 - **Install link:** a 1px ink border in the header. It fills with ink under the pointer and while the install section is on screen.
 - **Plain:** ink text with a 1px underline for a secondary action or link.
-- **Pause:** two bars and the word "Pause" in the header, 40px high. It stops everything that moves by itself, and becomes "Play" with a triangle. The browser remembers the choice for the next visit.
+- **Pause:** the plain button "Pause the motion" at the end of the page. It stops everything that moves by itself and becomes "Play the motion". The browser remembers the choice for the next visit. WCAG 2.2 asks for such a control when a movement starts by itself and lasts more than five seconds (2.2.2). The owner did not want it in the header.
 - **Checkbox:** an 18px square with a 1px ink border, yellow with an ink tick when it is on.
 - **Focus:** every control has a 2px ink outline with a 3px offset. In a column or a folder row it surrounds the whole part. A skip link appears at the top left, and another before the plant.
 
@@ -467,7 +467,7 @@ The plant is drawn from separate clocks for each movement, so the same time alwa
 
 - The page has one `main`, one `h1`, named navigation and skip links. The drawings are hidden from assistive technology because the text beside them says the same.
 - With the keyboard the page moves at once to what has the focus and to the target of a link. Smooth scrolling is for the pointer.
-- The pause button in the header is always in view. With the reduced-motion setting nothing moves, so the button leaves.
+- The pause button stands at the end of the page. With the reduced-motion setting nothing moves, so the button leaves.
 - Without the script, the text, the links, the folds and the drawings remain. The checkboxes, the switches and the buttons that answer, copy, approve or pause leave. Every message, both files and all three lists of the agents are shown.
 - Status messages announce a copied or refused command and the journal's answer. When an earlier copy ends, the message of a later one stays. The columns expose `aria-expanded`, the folder rows and the agent cards `aria-pressed` and the switches `aria-checked`. Each "Yes" and "No" is described by its question.
 - The current stage changes the ground of its label, and an approved rule also carries a tick, so colour is never the only sign of approval.

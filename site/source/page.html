@@ -37,7 +37,6 @@
   <a class="name" href="#main"><picture><source media="(min-width: 30em)" srcset="logo.svg" width="2325" height="360"><img src="symbol.svg" alt="Agent journal" width="240" height="360"></picture></a>
   <nav aria-label="Page"><a href="#how">How it works</a><a href="#ask">What you can ask</a><a href="#limits">Limits</a><a href="#faq">FAQ</a><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal">GitHub</a></nav>
   <details class="menu"><summary><span class="shut">Menu</span><span class="open">Close</span></summary><nav aria-label="Page"><a href="#how">How it works</a><a href="#ask">What you can ask</a><a href="#install">Install</a><a href="#limits">Limits</a><a href="#faq">FAQ</a><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal">GitHub</a></nav></details>
-  <button class="pause" type="button" aria-label="Pause the motion">{{pause}}<span class="word">Pause</span></button>
   <a class="get" href="#install">Install <span data-fact="version">{{version}}</span></a>
 </header>
 
@@ -356,7 +355,7 @@ Ask me before you delete the journal folder.</code><button class="solid" type="b
   <div class="cell big"><p class="name"><img src="logo.svg" alt="Agent journal" width="2325" height="360" loading="lazy"></p><p>A shared memory for coding agents, in plain Markdown.</p>
     <p class="by">Made by <a href="{{author}}" rel="author">Matteo Vincenti</a></p>
     <p class="by">Claude Code, Codex and GitHub Copilot, with their marks, belong to Anthropic, OpenAI and GitHub, which have no part in this project.</p>
-    <p class="ends"><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md">Read the user guide</a><a href="https://github.com/MatteoVincenti/agent-journal">See it on GitHub</a></p></div>
+    <p class="ends"><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md">Read the user guide</a><a href="https://github.com/MatteoVincenti/agent-journal">See it on GitHub</a><button class="pause plain" type="button">Pause the motion</button></p></div>
   <dl class="cell"><dt>Release</dt><dd><span data-fact="version">{{version}}</span>, <span data-fact="release-date">{{date}}</span></dd></dl>
   <dl class="cell"><dt>License</dt><dd><a href="https://github.com/MatteoVincenti/agent-journal/blob/main/LICENSE">MIT</a></dd></dl>
   <div class="cell wide"><p class="label"><data data-fact="changes" value="1.11.1">Recent changes</data></p><ul role="list"><li>When an agent sends a note in the wrong form, the tool says what to send. Before, it stopped with an error.</li><li>Once a day the first search asks GitHub for the latest release. Your agent tells you about a newer one and installs it only after your yes. You can turn this off.</li><li>When a file cannot be written, every note stays as it was. Before, repeating the command could add a second copy of a note.</li><li>When a note or rule shapes an answer, the agent is told to name it in a last line that starts with “Journal:” and to say why it fits. For this, replace the journal section in your global files.</li><li>Existing journals need no migration.</li></ul><p><a href="https://github.com/MatteoVincenti/agent-journal/blob/main/CHANGELOG.md">Read the changelog</a></p></div>

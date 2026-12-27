@@ -362,14 +362,16 @@ test("the page names the release, the limits and the ways to contribute", async 
   for (const [name, path] of Object.entries(ways)) await expect(page.locator("#contribute").getByRole("link", { name })).toHaveAttribute("href", CODE + path);
 });
 
-test("one button stops everything that moves and starts it again", async ({ page }) => {
+test("one button at the end of the page stops everything that moves and starts it again", async ({ page }) => {
   await page.goto("./");
   await expect.poll(() => moves(page)).toBe(true);
-  await page.getByRole("button", { name: "Pause the motion" }).click();
-  await expect.poll(() => moves(page)).toBe(false);
-  await page.locator("#files").scrollIntoViewIfNeeded();
-  await expect.poll(() => moves(page)).toBe(false);
+  await page.getByRole("contentinfo").getByRole("button", { name: "Pause the motion" }).click();
+  for (const place of ["#main", "#files"]) {
+    await page.locator(place).evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+    await expect.poll(() => moves(page), place).toBe(false);
+  }
   await page.getByRole("button", { name: "Play the motion" }).click();
+  await page.locator("#main").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
   await expect.poll(() => moves(page)).toBe(true);
 });
 
