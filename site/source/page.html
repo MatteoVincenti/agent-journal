@@ -36,7 +36,7 @@
 {{marks}}
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top">
-  <a class="name" href="#main"><picture><source media="(min-width: 30em)" srcset="logo.svg" width="2325" height="360"><img src="symbol.svg" alt="Agent journal" width="240" height="360"></picture></a>
+  <a class="name" href="#main"><picture><source media="(min-width: 30em)" srcset="logo.svg" width="209" height="32"><img src="symbol.svg" alt="Agent journal" width="32" height="32"></picture></a>
   <nav aria-label="Page"><a href="#how">How it works</a><a href="#ask">What you can ask</a><a href="#limits">Limits</a><a href="#faq">FAQ</a><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal">GitHub</a></nav>
   <details class="menu"><summary><span class="shut">Menu</span><span class="open">Close</span></summary><nav aria-label="Page"><a href="#how">How it works</a><a href="#ask">What you can ask</a><a href="#install">Install</a><a href="#limits">Limits</a><a href="#faq">FAQ</a><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal">GitHub</a></nav></details>
   <a class="get" href="#install">Install <span data-fact="version">{{version}}</span></a>
@@ -124,7 +124,7 @@
         <details><summary><span><b>JRN-14</b> Wait for the health page before the smoke test</span></summary><p class="res">HTTP/1.1 503 Service Unavailable</p></details></div></li>
       <li><span class="face-of" aria-hidden="true">{{mark-copilot}}</span><div class="note"><p class="bar"><span><b>Copilot CLI</b> in atlas-api</span><span class="id">17 December</span></p>
         <details><summary><span><b>JRN-26</b> Wait for the database before the seed</span></summary><p class="res">FATAL: the database system is starting up</p></details></div></li>
-      <li class="draft"><span class="face-of"><img src="symbol.svg" alt="" width="240" height="360"></span><div class="note"><p class="bar"><span><b>The curator</b> drafted <b>TST-12</b></span><span class="badge" data-rule><span class="no">Draft</span><span class="yes">Approved</span></span></p>
+      <li class="draft"><span class="face-of"><img src="symbol.svg" alt="" width="32" height="32"></span><div class="note"><p class="bar"><span><b>The curator</b> drafted <b>TST-12</b></span><span class="badge" data-rule><span class="no">Draft</span><span class="yes">Approved</span></span></p>
         <div><p class="title">Wait for a ready signal and never for a fixed time</p>
         <dl><div><dt>Do</dt><dd>Poll the port, the health page or the database until it is ready, before the first test or seed. Do not use a fixed sleep.</dd></div><div><dt>Why</dt><dd>A slow start made three different jobs fail.</dd></div><div><dt>Sources</dt><dd>JRN-3, JRN-14, JRN-26</dd></div></dl></div></div></li>
     </ol>
@@ -349,7 +349,7 @@ Ask me before you delete the journal folder.</code><button class="solid" type="b
 
 <footer class="plate">
   <div class="cell full"><a class="solid" href="#install"><span>Install <span data-fact="version">{{version}}</span></span>{{arrow}}</a></div>
-  <div class="cell big"><p class="name"><img src="logo.svg" alt="Agent journal" width="2325" height="360" loading="lazy"></p><p>A shared memory for coding agents, in plain Markdown.</p>
+  <div class="cell big"><p class="name"><img src="logo.svg" alt="Agent journal" width="209" height="32" loading="lazy"></p><p>A shared memory for coding agents, in plain Markdown.</p>
     <p class="by">Made by <a href="{{author}}" rel="author">Matteo Vincenti</a></p>
     <p class="by">Claude Code, Codex and GitHub Copilot, with their marks, belong to Anthropic, OpenAI and GitHub, which have no part in this project.</p>
     <p class="ends"><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md">Read the user guide</a><a href="https://github.com/MatteoVincenti/agent-journal">See it on GitHub</a><button class="pause plain" type="button">Pause the motion</button></p></div>

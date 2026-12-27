@@ -48,7 +48,7 @@ Not available today, wanted by the owner, still to be designed. No page may pres
 
 ## Brand Commitments
 
-- The page shows the logo that the owner approved: a closed journal with a yellow bookmark, and the word in Geist Medium. The sentences on the page write the name as "Agent journal". A new drawing is a decision of the owner.
+- The [logo](design-kit/shared/logo/README.md) shows a stack of rules with a tick on the yellow cover. The name beside it reads “Agent Journal” in Host Grotesk. The sentences on the page write the name as "Agent journal". A new drawing is a decision of the owner.
 - Typeface: Host Grotesk, with JetBrains Mono for commands and files. Both are Google fonts served from the site's own files. The owner first named Manrope or a similar font, then approved the page with these two.
 - Pages are in English only.
 

@@ -1,48 +1,48 @@
 # Logo
 
-Approved on 2026-12-25
+Approved on 2026-12-27
 
-- Source [Editable drawing](logo.vectorcraft) `236738dbf24c9c498650b8e6f23325673174a0cd052067a7218e4d3cce92017b`
-- Export [Logo](../../../assets/logo.svg) 2325x360 `40d0320beca2e79df6c47c78b490bc511c85908b1eb45e5d60f7dcb8d2fe1e93`
-- Export [Logo for dark backgrounds](../../../assets/logo-dark.svg) 2325x360 `689404268a2772734b3fb45c46d521772f261b152ba4869b19f9e2287e134cc6`
-- Export [Logo in one colour](../../../assets/logo-mono.svg) 2325x360 `603217776840f3be4a9bacdeb9c37879536b57146d42fdbf22592cf28e806577`
-- Export [Symbol](../../../assets/symbol.svg) 240x360 `fab7f1c3b3ba2004f2b389a47f63868aa8aca4f8c59c45bffdca6b06b6f4e0fe`
-- Export [Symbol in one colour](../../../assets/symbol-mono.svg) 240x360 `c2ff467d177829c518fa670ff903c0b1e6e2d84c2e05fe092d504d5b294dcbd7`
-- Export [Symbol for 16 pixels](../../../assets/symbol-16.svg) 16x16 `b3f934c1faa3c4f7a5f5a8b29958dbab4275aa4969f210152d2ab7299fcff3cf`
+- Source [Editable drawing](logo.vectorcraft) `74448e388a1cafc92a8906eec4615962b2338c34a6df1ab671b32ba43bf3943c`
+- Export [Logo](../../../assets/logo.svg) 209x32 `bb341e13893ce7a66fc1ebf7cad6551e1c0d35b239cde5194dc1190c2060f5a4`
+- Export [Logo for dark backgrounds](../../../assets/logo-dark.svg) 209x32 `db0df2864280c005f9b220d02ca67d1f5d24b479cee7b69ab23d7bfd4a88d89c`
+- Export [Logo in one colour](../../../assets/logo-mono.svg) 209x32 `7d9f8ec2cd83b58ff1ab881008859261216e48386c78fc11077b4e93b6fdb064`
+- Export [Symbol](../../../assets/symbol.svg) 32x32 `720324cedc5630aedbffa48bb4d328e1f84fe1f8dd20ccd5e8d84d3086e64051`
+- Export [Symbol for dark backgrounds](../../../assets/symbol-dark.svg) 32x32 `f6afd814530e160981571f8580b7a8a925a80abe244bdbe18fe7ce80ff83e799`
+- Export [Symbol in one colour](../../../assets/symbol-mono.svg) 32x32 `74058318857529e717198f4e54f3c0c8725c67112de92fa9c12749c1dec1e866`
+- Export [Symbol for 16 pixels](../../../assets/symbol-16.svg) 16x16 `30c3c12cc91e852bf552376ff39c9b30597942ed7d2f16d4bc7908406026b257`
 
-## What it shows
+## The approved rule
 
-A closed journal that winks. The eyes are two terminal cursors, a block and an underline. The slit of the pages is the mouth and the bookmark is the tongue. In the word, the bar of the `t` continues into the head of the `j`, whose tail ends like the bookmark.
+The yellow sheet on top of the stack bears a tick. It is the rule that leaves the press on the [project page](../../../site/README.md) after a person approves it. The cut at the foot of the J follows the angle of the stack.
 
-The owner chose the front view over a view at 45 degrees, whose side was too thick. They also chose the square join of `t` and `j` over a curved one. They approved the drawing after seeing it on white, black and yellow, in a sample README in light and dark, and at 96, 48, 32 and 16 pixels.
-
-The first word was Geist ExtraBold. Beside the titles of the [project page](../../../site/README.md) it looked too heavy, so the owner asked for a thinner one. They compared SemiBold and Medium in the header of the page and approved Medium. They then asked for the word to be better centred on the symbol, and saw the header before and after the change. The symbol is the one approved first.
+The owner chose this design from four proposals shown on light and dark backgrounds. The comparison also showed the header on a computer and a phone, the one-colour version on yellow and the symbols at 96, 48, 32, 28 and 16 pixels.
 
 ## Choose a file
 
-| Background or size | File |
-| --- | --- |
-| Light | `logo.svg` or `symbol.svg` |
-| Dark | `logo-dark.svg` |
-| Yellow or any other colour | `logo-mono.svg` or `symbol-mono.svg` |
-| 16 pixels | `symbol-16.svg`, drawn on whole pixels |
+| Background | Logo | Symbol |
+| --- | --- | --- |
+| Light | `logo.svg` | `symbol.svg` |
+| Dark | `logo-dark.svg` | `symbol-dark.svg` |
+| Yellow | `logo-mono.svg` | `symbol-mono.svg` |
 
-The [project README](../../../README.md) shows `logo.svg` and `logo-dark.svg`, 340 pixels wide.
+The [README](../../../README.md) displays the logo 340 pixels wide and selects the version that matches the reader’s colour scheme. For a browser tab use `symbol-16.svg`. The top sheet keeps its colour and loses the tick at this size. The stack turns white on a dark tab.
 
-The bookmark is `#ffc814` and the ink is `#0b0b0b`. The yellow has a contrast of 1.55:1 on white, so nothing that must be read can depend on it.
+The symbol occupies a 32-unit square. The lettering starts at 40.25 units. The full drawing measures 208.925 by 32 units. Its colours are graphite `#17181c`, near-white `#fcfcfc` and yellow `#ffc814`. In one colour the tick is a cutout.
 
-## Construction
-
-The symbol is 24 by 36 units, ten points each in the files. The module is 6 units: the width of the bookmark and the drop below the baseline. The stems of the letters are 3.7 units wide. The word is centred on the cover: 3 units are free above the ascenders and 3 below the baseline. The gap between symbol and word is 9 units.
-
-The letters are outlines of Geist Medium 1.800, by [The Geist Project Authors](https://github.com/vercel/geist-font), under the SIL Open Font License 1.1. The licence [allows use in a logo](https://openfontlicense.org/how-to-use-ofl-fonts/) without an acknowledgement. The ascenders and the tail of the `j` are shortened, the join is drawn for this word and the spacing is adjusted pair by pair. No font file is needed to open the source. The symbol was drawn for this project.
+The symbol was drawn for Agent Journal. The letters are outlines of [Host Grotesk](https://github.com/Element-Type/HostGrotesk) 1.003 at weight 570, by The Host Grotesk Project Authors, under the [SIL Open Font License 1.1](../../../site/public/fonts/host-grotesk-OFL.txt). The spacing and the J were adjusted for this name. The drawing needs no installed fonts.
 
 ## Export it again
 
-The source was made with VectorCraft 0.27.0. It is saved compressed, with `convert IN OUT --compress`: the plain file embeds a PDF preview that fails the whitespace check. Its artboards are, from 0 to 6: `logo`, `logo-dark`, `logo-mono`, `symbol`, `symbol-mono`, `wordmark` and `symbol-16`. The word alone has no approved export. Set `VECTORCRAFT` to the `vectorcraft-cli` file of the application and choose the artboard by number.
+VectorCraft 0.27.0 stores each version on its own artboard, in the order of the exports above, numbered 0 to 6. Artboard 7 holds the lettering alone for editing. Save the native document without PDF compatibility or a preview to keep it as plain text.
+
+Set `VECTORCRAFT` to the application's `vectorcraft-cli`. From the repository root, export the artboard you need to a new file. This example exports the symbol for a light background. Keep `includeArtboardFill` off so that the paper colours used for editing stay out of the exports.
 
 ```bash
-"$VECTORCRAFT" convert design-kit/shared/logo/logo.vectorcraft symbol.svg --artboard 3
+"$VECTORCRAFT" run --in design-kit/shared/logo/logo.vectorcraft \
+  --cmd document.export \
+  --params '{"path":"symbol.svg","artboard":3,"includeArtboardFill":false,"decimals":7}'
 ```
 
-Delete the object named `background` before exporting `logo-dark`. It is only there to make the white letters visible while editing. VectorCraft writes the same drawing with different markup. Add `role="img"` and `aria-label="Agent Journal"` to the `svg` element, then renew the approval and the hashes. On 2026-12-25 each artboard matched its approved file pixel by pixel.
+Add `role="img" aria-label="Agent Journal"` to the root SVG element. For artboard 6, restore the dark theme rule from `symbol-16.svg`. VectorCraft writes the stack as a polygon inside a group, so target `#symbol-16-stack` if you keep its markup. Check both themes and renew the approval and hashes.
+
+On 27 December 2026, VectorCraft rendered the reopened document and its SVG exports at four pixels per unit on a transparent background. All eight artboards matched the original drawings pixel for pixel in the light theme.

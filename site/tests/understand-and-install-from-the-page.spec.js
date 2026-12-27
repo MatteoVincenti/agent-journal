@@ -587,16 +587,17 @@ test("the icon can be seen in a light and in a dark tab and has a size for the h
     const picture = await (await page.request.get(`./${name}`)).body();
     expect([picture.readUInt32BE(16), picture.readUInt32BE(20)], name).toEqual([size, size]);
   }
-  // The top edge of the cover is ink on a light tab and white on a dark one.
-  for (const [colorScheme, edge] of [["light", 11], ["dark", 255]]) {
+  // Sample inside the spine and the yellow sheet, away from the sloping edges.
+  for (const [colorScheme, spine] of [["light", [23, 24, 28, 255]], ["dark", [252, 252, 252, 255]]]) {
     await page.emulateMedia({ colorScheme });
     expect(await page.evaluate(async (scheme) => {
       const image = new Image(), context = Object.assign(document.createElement("canvas"), { width: 16, height: 16 }).getContext("2d");
       image.src = `icon.svg?${scheme}`;
       await image.decode();
       context.drawImage(image, 0, 0, 16, 16);
-      return context.getImageData(8, 1, 1, 1).data[0];
-    }, colorScheme), colorScheme).toBe(edge);
+      const pixel = (x, y) => Array.from(context.getImageData(x, y, 1, 1).data);
+      return [pixel(1, 6), pixel(8, 4)];
+    }, colorScheme), colorScheme).toEqual([spine, [255, 200, 20, 255]]);
   }
 });
 

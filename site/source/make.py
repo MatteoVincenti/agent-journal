@@ -211,14 +211,6 @@ def pieces(known, source):
     return parts
 
 
-def icon(symbol):
-    """Return the symbol for the tab of the browser, white on a dark tab as in logo-dark.svg."""
-    style = "<style>path{fill:#0b0b0b}path+path{fill:#ffc814}@media(prefers-color-scheme:dark){path:first-of-type{fill:#fff}}</style>"
-    if symbol.count('fill="#0b0b0b"') != 1:
-        raise ValueError("assets/symbol-16.svg: expected one shape in ink")
-    return symbol.replace("<path", style + "<path", 1)
-
-
 def build(root):
     """Return the text of each generated file by name. The same repository always gives the same text."""
     known, source = facts(root), (HERE / "page.html").read_text(encoding="utf-8")
@@ -232,7 +224,7 @@ def build(root):
         "404.html": fill("missing.html"),
         "card.html": fill("card.html"),
         "llms.txt": summary(source, known),
-        "icon.svg": icon((root / "assets/symbol-16.svg").read_text(encoding="utf-8")),
+        "icon.svg": (root / "assets/symbol-16.svg").read_text(encoding="utf-8"),
         "sitemap.xml": '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         f"  <url><loc>{SITE}</loc><lastmod>{known['day']}</lastmod></url>\n</urlset>\n",
         **{name: (root / "assets" / name).read_text(encoding="utf-8") for name in LOGO},

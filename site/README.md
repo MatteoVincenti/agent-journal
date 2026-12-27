@@ -5,7 +5,7 @@ The source, the published files and the browser tests of the page for `https://m
 | Path | What it holds |
 | --- | --- |
 | [`source/`](source/) | Templates, drawings and the script that joins them. Edit the text in `page.html`. |
-| [`public/`](public/) | The only folder that visitors receive. The script writes `index.html`, `404.html`, `icon.svg`, `llms.txt` and `sitemap.xml`, and copies the logo from [`assets/`](../assets/). Google reads the file `google*.html` to [confirm the owner](../docs/guides/publish-project-page.md#let-search-engines-and-shared-links-find-it), so keep it. Edit `style.css` and `page.js` here. |
+| [`public/`](public/) | The only folder that visitors receive. The script writes `index.html`, `404.html`, `llms.txt` and `sitemap.xml`, and copies the logo, symbol and tab icon from [`assets/`](../assets/). Google reads the file `google*.html` to [confirm the owner](../docs/guides/publish-project-page.md#let-search-engines-and-shared-links-find-it), so keep it. Edit `style.css` and `page.js` here. |
 | [`tests/`](tests/) | Browser tests, named after the [story](../docs/stories/understand-and-install-from-the-page.md) |
 | [`serve.py`](serve.py), [`playwright.config.mjs`](playwright.config.mjs) | Local server and browsers of the tests |
 
@@ -47,6 +47,8 @@ On 27 December 2026 the owner approved a renewed home, after receiving the whole
 On the same day the owner found the opening of that home too crowded. They asked for more space, for a prompt that does not unfold, for a command ready for each agent in place of the two checkboxes, and for a header without the pause button. They approved the result for publication after receiving captures of the opening on a desktop and on a phone, of the box for each agent, of the prompt and of the end of the page, where the pause button is now. No critique with a score came before it.
 
 They then asked for an icon in the tab. They approved the white symbol for a dark tab and the icon for the home screen after seeing both in a drawn tab, light and dark, and on a drawn phone.
+
+On 27 December 2026 the owner chose the [stack of approved rules](../design-kit/shared/logo/README.md) from four proposals. The comparison showed the new wordmark, the symbol on light and dark backgrounds and the icon at 16 pixels. The owner asked to replace the earlier design on the page, in the README and in both link previews.
 
 Record a later approval here, with its date and what the owner saw.
 
