@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- The README, project page and link previews now show a stack of approved rules with a yellow cover. The same symbol appears in the browser tab and on the phone home screen.
 - The project page has more to try. A switch shows what the other agents find with and without the journal, the visitor can answer the agents, and the prompt for the setup takes the chosen thresholds. It also answers eight common questions, which `llms.txt` repeats. The opening has more space, and the visitor chooses one agent or all three to get the right command. The installed skill does not change.
 - The install command in the README also names GitHub Copilot CLI. The files go to the same folders as before.
 

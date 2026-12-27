@@ -304,7 +304,7 @@ v = (x + y) / 2 - z
 
 The label "Then every agent can find it" has a dashed border and no number, because it names the result of the four steps.
 
-**Logo.** The header shows `logo.svg`, 28px high, from a width of 30em and `symbol.svg` below it, where the word would be too small to read. It stops growing at 40px when the reader enlarges the text. The footer shows the whole logo, up to 17rem wide. The missing page has the same header, the card of the shared link shows the logo at 300px, and the browser tab uses `symbol-16.svg`. The ink of the logo is #0b0b0b. The word is centred on the cover of the journal: 3 units of the symbol are free above its tall letters and 3 below its baseline.
+**Logo.** The header shows `logo.svg`, 28px high, from a width of 30em and `symbol.svg` below it, where the word would be too small to read. It stops growing at 40px when the reader enlarges the text. The footer shows the whole logo, up to 17rem wide. The missing page has the same header, the card of the shared link shows the logo at 300px, and the browser tab uses `symbol-16.svg`. The [logo](design-kit/shared/logo/README.md) uses the same ink (#17181c) and typeface (Host Grotesk) as the page. A tick on the yellow cover identifies the stack of approved rules. At 16px the cover stays yellow and the tick is omitted.
 
 **Icons.** Interface icons are inline SVG on a 16px grid, with a 1.5px stroke and square ends. A fold has a chevron of the same weight.
 

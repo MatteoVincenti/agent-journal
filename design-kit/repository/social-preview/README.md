@@ -1,35 +1,49 @@
 # Social preview
 
-Approved on 2026-12-25
+Approved on 2026-12-27
 
-- Source [Editable drawing](social-preview.svg) `0907f0f95e776c36737b597f763b140fe652126ff806987e8b51436921a2a9c8`
-- Export [Social preview](../../../assets/social-preview.png) 1280x640 `c4833e51675ecd3c1d5703e490eb1b9643c69c1e77e39e327ab3f5c32ed9f8da`
+- Source [Editable drawing](social-preview.svg) `ff38bec683bd81fe368f2ec9037ceebf1c1c7636681ec80d03be9a283295dd08`
+- Export [Social preview](../../../assets/social-preview.png) 1280x640 `fc48261eae6df1974f2c1a6813178f0c28f27d11ee02ff53deb2a422f7be5c2a`
 
 ## What it shows
 
-The image that appears when someone shares a link to the repository. The symbol of the [logo](../../shared/logo/README.md) stands on the floor as a large journal. Three terminals, the agents, send their sheets into its spine on a belt. The yellow bookmark comes out of the front and brings back two sheets with a tick, which stand for what the owner approved. Beside it are the logo and the sentence "A shared memory for coding agents."
+The owner chose [the stack of approved rules](../../shared/logo/README.md) from four logo proposals and requested its use in the repository preview. The image pairs the logo with “A shared memory for coding agents.” Below it, three terminals send sheets along a conveyor to a press. The yellow covers carry the same check mark as the logo.
 
-The owner rejected a black journal drawn as a solid and asked for the style of the drawings on the project page. They found the next version, a ring of agents around a box, not good enough. They approved this one after seeing it at full size and in mock-ups of a feed, a chat on a dark ground and thumbnails 300 and 160 pixels wide. At 160 pixels the logo, the journal and the bookmark remain clear. The sheets and the prompts do not.
-
-If the image is used on a page, describe it with this text: "Three terminals send sheets into a large journal. Its yellow bookmark brings back two approved sheets."
+The export was checked at full size and at 300 and 160 pixels wide on light and dark backgrounds. At 160 pixels the name and yellow covers remain visible. The small marks on the terminals are hard to distinguish.
 
 ## Use it
 
-The file belongs in the repository settings on GitHub, under **Social preview**. GitHub does not read it from this folder: after a change, the owner uploads it again.
+Upload the PNG in the repository settings on GitHub under **Social preview**. Committing the file alone does not change the preview that GitHub shows for links to the repository. The [project page](../../../site/README.md) has its own image.
 
 ## Construction
 
-The drawing is isometric, at 30 degrees, on `#fcfcfc`. Its faces are `#ffffff`, `#eff0f3` and `#d6d9df`, the dark parts are `#2b2d33` and the yellow is `#ffc814`. The terminals, the belt and the sheets come from the drawings of the project page, with thicker lines because the image is seen small. The journal was drawn for this image from the measures of the symbol.
+The SVG contains three editable groups or elements named `logo`, `caption` and `plant`. It loads no external files. The logo uses the outlines of [the light version](../../../assets/logo.svg). The caption uses Host Grotesk 1.003 by The Host Grotesk Project Authors at weight 400. The [font](../../../site/public/fonts/host-grotesk.woff2) and its [SIL Open Font License 1.1](../../../site/public/fonts/host-grotesk-OFL.txt) are embedded in the SVG. A vector editor may need the font installed.
 
-The source is one SVG file without external references. Its groups are named `base`, `journal`, `slit`, `bookmark`, `approved`, `agents`, `belt`, `sheets`, `logo` and `sentence`. The sentence is live text in [Host Grotesk](https://github.com/Element-Type/HostGrotesk) 1.003, by The Host Grotesk Project Authors, under the [SIL Open Font License 1.1](https://openfontlicense.org/). A reduced copy of the font is embedded in the file. A browser uses it. A vector editor may need the font installed.
+The illustration uses the [opening drawing](../../../site/source/plant.py) with the standard prompt of [the terminal](../../../site/source/parts.py) on each screen. It omits the station labels and uses thicker outlines to keep the machines distinct in a small preview.
 
 ## Export it again
 
-Set `CHROME` to the program file of Google Chrome and run this command from the root of the repository.
+Follow the [browser test setup](../../../DEVELOPMENT.md#test-the-project-page) for the page's test packages and Chrome. From the repository root, run the following command to replace `assets/social-preview.png`. Playwright serves the SVG from memory at the test address.
 
 ```bash
-"$CHROME" --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --window-size=1280,640 \
-  --screenshot="$PWD/social-preview.png" "file://$PWD/design-kit/repository/social-preview/social-preview.svg"
+(
+cd site || exit 1
+node --input-type=module <<'JS'
+import { chromium } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+const drawing = await readFile("../design-kit/repository/social-preview/social-preview.svg");
+const browser = await chromium.launch({ channel: "chrome", args: ["--disable-gpu"] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 640 } });
+  await page.route("**/*", route => route.fulfill({ contentType: "image/svg+xml", body: drawing }));
+  await page.goto("https://preview.test/social-preview.svg");
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: "../assets/social-preview.png" });
+} finally {
+  await browser.close();
+}
+JS
+)
 ```
 
-With Chrome 159 on macOS, 16 of the 819,200 pixels differ from the approved file, by at most 14 levels out of 255, at the tip of the bookmark in the logo. Without `--disable-gpu` the edges are smoothed in another way. The approved file was photographed from an HTML draft with the same drawing. After a change, renew the approval and the hashes.
+The export used Playwright 1.66.1 and Google Chrome 159.0.8154.113 on macOS. After a change, check the exported PNG, then renew the [approval and hashes](../../../docs/guides/design/prepare-image.md).
