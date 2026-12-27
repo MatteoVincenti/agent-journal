@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { hard, moves, outside, unreadable } from "./page.js";
 
 const CODE = "https://github.com/MatteoVincenti/agent-journal";
-const DRAFT = "Suggests nothing yet: TST-12 is a draft. A search finds it, marked as a draft.";
+const DRAFT = "The journal suggests nothing: TST-12 is still a draft.";
 
 /** Record what the page copies, without touching the clipboard of the computer. */
 const record = (page, blocked = false) => page.addInitScript((refuse) => {
@@ -88,7 +88,7 @@ test("the opening shows the setup prompt in place", async ({ page }) => {
 
 test("each label of the drawing leads to its step", async ({ page }) => {
   await page.goto("./");
-  const steps = { "An agent proposes a brief": "An agent proposes a brief", "The keeper files a note": "The keeper files a note", "The curator drafts a rule": "The curator drafts a rule", "You approve the rule": "You approve the rule", "Then every agent can find it": "A later session, in any project" };
+  const steps = { "An agent proposes a brief": "An agent proposes a brief", "The keeper files a note": "The keeper files a note", "The curator drafts a rule": "The curator drafts a rule", "You approve the rule": "You approve the rule", "Then every agent can find it": "Codex, later" };
   for (const [label, step] of Object.entries(steps)) {
     await page.goto("./");
     await page.getByRole("link", { name: label, exact: true }).click();
@@ -98,9 +98,9 @@ test("each label of the drawing leads to its step", async ({ page }) => {
 
 test("the rule reaches a later session only after the visitor approves it", async ({ page }) => {
   await page.goto("./#approve");
-  const answer = page.getByRole("figure", { name: "A later session, in any project" }).getByRole("status");
+  const answer = page.getByRole("figure", { name: "Codex, later" }).getByRole("status");
   await expect(answer).toContainText(DRAFT);
-  await page.getByRole("button", { name: "Approve TST-12" }).click();
+  await page.getByRole("button", { name: "Yes, approve TST-12" }).click();
   await expect(answer).toContainText("TST-12 Wait for a ready signal", { timeout: 10_000 });
   await expect(page.getByText("Opens the rule: poll the port, then start the tests.")).toBeVisible();
   // The visitor sees the answer change without looking for it, on a phone too.
@@ -391,7 +391,7 @@ test("nothing moves when the device asks for less motion", async ({ page }) => {
     await page.locator(place).scrollIntoViewIfNeeded();
     expect(await moves(page), place).toBe(false);
   }
-  await page.getByRole("button", { name: "Approve TST-12" }).click();
+  await page.getByRole("button", { name: "Yes, approve TST-12" }).click();
   await expect(page.getByText("Opens the rule: poll the port, then start the tests.")).toBeVisible();
 });
 
@@ -488,7 +488,7 @@ test("the keyboard reaches every control in the order of the page", async ({ pag
   await page.goto("./");
   const count = await page.evaluate(() => {
     // The text of an ability shows only while its title is chosen, so its button is not in the list.
-    window.controls = [...document.querySelectorAll("a[href], button, summary, input")].filter((el) => el.checkVisibility({ visibilityProperty: true }) && !el.closest(".more"));
+    window.controls = [...document.querySelectorAll("a[href], button, summary, input:not([type=radio]:not(:checked)), [role=tabpanel]")].filter((el) => el.tabIndex >= 0 && el.checkVisibility({ visibilityProperty: true }) && !el.closest(".more"));
     return window.controls.length;
   });
   expect(count).toBeGreaterThan(20);

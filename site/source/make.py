@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 import plates
 from leaves import ICONS, ring
+from marks import MARKS, flat, sheet
 from plant import BOX, SCENES, SMALL, plant, scene, small, spot
 
 HERE = Path(__file__).resolve().parent
@@ -193,6 +194,9 @@ def pieces(known, source):
         parts[f"no-{kind}"] = svg((-76, -72, 152, 132), plates.missing(kind), "raw piece")
     for kind in ("file", "journal"):
         parts[f"beside-{kind}"] = svg((-152, -150, 300, 252), plates.beside(kind))
+    parts["marks"] = sheet()
+    parts.update({f"mark-{name}": flat(name) for name in MARKS})
+    parts["line"] = svg((-372, -304, 806, 560), plates.line())
     parts["small"] = svg(SMALL, small())
     parts["plant"] = svg(BOX, plant(), "raw plant")
     parts["ring"] = svg((-432, -354, 864, 612), ring())

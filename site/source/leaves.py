@@ -16,6 +16,7 @@ ICONS = {
     .replace("<path", '<path class="ic"')
     .replace("</svg>", f'<path class="ok" {STROKE} d="M3 8.5 6.5 12 13 4.5"/></svg>'),
     "tick": icon("M3 8.5 6.5 12 13 4.5"),
+    "folder": icon("M1.5 3h4.7l1.6 2h6.7v8.5h-13z"),
     "pause": icon("M5.5 3.5v9M10.5 3.5v9")
     .replace("<path", '<path class="hold"')
     .replace("</svg>", f'<path class="play" {STROKE} d="M5 3.5 12.5 8 5 12.5z"/></svg>'),
