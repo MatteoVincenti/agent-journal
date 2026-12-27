@@ -302,18 +302,23 @@ test("only one row of the folder is pressed when the pointer and the keyboard ar
   await expect(pressed).toHaveText("inbox/");
 });
 
-test("a blocked copy selects the text and says so", async ({ page }) => {
-  await record(page, true);
-  await page.goto("./");
-  for (const name of ["Copy install command", "Copy the command"]) {
-    const button = page.getByRole("button", { name, exact: true }), before = await button.evaluate((el) => el.offsetWidth);
-    await button.click();
-    expect(await page.locator(".solid.refused").evaluate((el) => el.offsetWidth), "the button keeps its width").toBe(before);
-    await expect(page.getByText("The browser refused to copy. The text is selected")).toBeAttached();
-    await expect(page.getByText("Not copied: the browser refused.")).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => getSelection().toString())).toContain("npx skills add");
-    // The selected text is the one next to the button that the visitor pressed.
-    expect(await page.evaluate(() => { const box = getSelection().getRangeAt(0).getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }), name).toBe(true);
+test("a blocked copy selects the text and says so", async ({ context }) => {
+  // The button names the keys, and "Ctrl+C" is longer than "⌘C".
+  for (const platform of ["MacIntel", "Linux x86_64"]) {
+    const page = await context.newPage();
+    await record(page, true);
+    await page.addInitScript((value) => Object.defineProperty(Navigator.prototype, "platform", { get: () => value }), platform);
+    await page.goto("./");
+    for (const name of ["Copy install command", "Copy the command"]) {
+      const button = page.getByRole("button", { name, exact: true }), before = await button.evaluate((el) => el.offsetWidth);
+      await button.click();
+      expect(await page.locator(".solid.refused").evaluate((el) => el.offsetWidth), "the button keeps its width").toBe(before);
+      await expect(page.getByText("The browser refused to copy. The text is selected")).toBeAttached();
+      await expect(page.getByText("Not copied: the browser refused.")).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => getSelection().toString())).toContain("npx skills add");
+      // The selected text is the one next to the button that the visitor pressed.
+      expect(await page.evaluate(() => { const box = getSelection().getRangeAt(0).getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }), name).toBe(true);
+    }
   }
 });
 

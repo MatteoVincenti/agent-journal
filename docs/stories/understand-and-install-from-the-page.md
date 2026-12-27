@@ -62,7 +62,7 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | The text of a chosen ability comes into view. | `the text of the ability that the visitor presses comes into view` |
 | Each copy button gives the exact command or prompt. | `the commands and the prompts can be copied` |
 | A second copy, made right after the first, keeps its own message. | `a second copy keeps its own message` |
-| If the browser refuses to copy, the text is selected and a message says so. | `a blocked copy selects the text and says so` |
+| If the browser refuses to copy, the text is selected, a message says so and the button keeps its width, on macOS and on Linux. | `a blocked copy selects the text and says so` |
 | If the browser refuses to copy the prompt from the opening, the page shows it, selected. | `a blocked copy of the prompt from the opening shows the prompt, selected` |
 | The link to the Python check opens the fold that holds it. | `the link to the Python check opens the part that holds it` |
 | The release, five limits, eight questions and four ways to contribute are readable and their links are right. | `the page names the release, the limits and the ways to contribute` |
