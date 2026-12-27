@@ -141,6 +141,9 @@ def summary(source, fact):
 
     tag = f"https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v{fact['version']}"
     limits = [plain(item).strip() for item in re.findall(r'<li data-try="\w+">\{\{[\w-]+\}\}<p>(.*?)</p></li>', source)]
+    asked = re.search(r'<section class="faq".*?</section>', source, re.S)[0].replace("{{version}}", fact["version"])
+    asked = re.sub(r'<a href="(.*?)">(.*?)</a>', r"[\2](\1)", asked)
+    answers = [f"### {plain(title)}\n\n{plain(text)}" for title, text in re.findall(r"<h3>(.*?)</h3></summary><div>(.*?)</div>", asked)]
     return f"""# Agent journal
 
 > {unescape(about(source))}
@@ -162,6 +165,10 @@ Run this command, then give the prompt to the agent.
 ## Limits
 
 {chr(10).join(f"- {limit}" for limit in limits)}
+
+## Questions
+
+{(chr(10) * 2).join(answers)}
 
 ## Documentation
 

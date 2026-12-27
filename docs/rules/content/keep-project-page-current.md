@@ -27,6 +27,7 @@ The page is in [site/](../../../site/README.md). A merge into `main` that change
 | A client, a hook or a requirement | The list of clients, what each one does by itself and what the visitor needs |
 | Who approves what | The path from a brief to a rule |
 | A limit that is fixed or found | The list of limits. Remove one only with a test that shows the new behaviour. |
+| A requirement, the network, the cost, the languages or another client | The answers under “Frequently asked questions”. The build copies them to `llms.txt`. |
 | Contribution, security or licence | The contribution section and the footer |
 | The clients, or what the project is | Title, description, social image, structured data and `llms.txt`. The [search research](../../research/content/search-and-sharing.md) explains their words. |
 

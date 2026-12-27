@@ -35,8 +35,8 @@
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top">
   <a class="name" href="#main"><picture><source media="(min-width: 30em)" srcset="logo.svg" width="2325" height="360"><img src="symbol.svg" alt="Agent journal" width="240" height="360"></picture></a>
-  <nav aria-label="Page"><a href="#how">How it works</a><a href="#ask">What you can ask</a><a href="#limits">Limits</a><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal">GitHub</a></nav>
-  <details class="menu"><summary><span class="shut">Menu</span><span class="open">Close</span></summary><nav aria-label="Page"><a href="#how">How it works</a><a href="#ask">What you can ask</a><a href="#install">Install</a><a href="#limits">Limits</a><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal">GitHub</a></nav></details>
+  <nav aria-label="Page"><a href="#how">How it works</a><a href="#ask">What you can ask</a><a href="#limits">Limits</a><a href="#faq">FAQ</a><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal">GitHub</a></nav>
+  <details class="menu"><summary><span class="shut">Menu</span><span class="open">Close</span></summary><nav aria-label="Page"><a href="#how">How it works</a><a href="#ask">What you can ask</a><a href="#install">Install</a><a href="#limits">Limits</a><a href="#faq">FAQ</a><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal">GitHub</a></nav></details>
   <button class="pause" type="button" aria-label="Pause the motion">{{pause}}<span class="word">Pause</span></button>
   <a class="get" href="#install">Install <span data-fact="version">{{version}}</span></a>
 </header>
@@ -323,6 +323,20 @@ Ask me before you delete the journal folder.</code><button class="solid" type="b
     <li data-try="sync">{{no-sync}}<p><b>It does not sync.</b> The folder stays on one computer.</p></li>
     <li data-try="voice">{{no-voice}}<p><b>It does not speak first in Copilot CLI.</b> There the agent has to search. With the optional hook, Claude Code and Codex can get a suggestion as soon as you ask.</p></li>
   </ul>
+</section>
+
+<section class="faq" id="faq">
+  <h2>Frequently asked questions</h2>
+  <div>
+    <details class="fold" open><summary><h3>How do Claude Code and Codex share one memory?</h3></summary><div><p>Install Agent journal for both. They search and write the same folder of Markdown files on your computer, so Codex can find what Claude Code recorded, and the other way round. GitHub Copilot CLI can use the same folder.</p></div></details>
+    <details class="fold"><summary><h3>Claude Code has its own memory. Why add a journal?</h3></summary><div><p>Each product has a memory of its own. In December 2026 <a href="https://code.claude.com/docs/en/memory">Claude Code</a> keeps one for each repository, <a href="https://learn.chatgpt.com/docs/customization/memories">Codex</a> keeps one after you turn it on, and <a href="https://docs.github.com/en/copilot/concepts/agents/copilot-memory">Copilot</a> keeps facts about a repository and your preferences. Agent journal is one folder that all three read. A note can count in several projects, and a rule counts only after you approve it. You can keep both.</p></div></details>
+    <details class="fold"><summary><h3>Do my notes leave my computer?</h3></summary><div><p>The journal has no server and sends your notes to nobody. When an agent reads a note, the text goes to the provider of its model, like any file that the agent opens. Once a day the first search asks GitHub for the latest release. GitHub receives your network address and nothing about your notes. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#hear-about-a-new-release">You can turn this check off</a>.</p></div></details>
+    <details class="fold"><summary><h3>What does it cost?</h3></summary><div><p>The journal is free, under the MIT license, and its script calls no model. Your agents use your own plan when they search, read and write notes, and when the keeper and the curator run. With the optional hook, a suggestion adds at most 480 characters to your question, and nothing when no note fits.</p></div></details>
+    <details class="fold"><summary><h3>Does it work on Windows?</h3></summary><div><p>No. It runs on macOS and Linux. The script locks the folder with a function that Windows does not have. It has not been tested in WSL.</p></div></details>
+    <details class="fold"><summary><h3>Can I share it with a team or a second computer?</h3></summary><div><p>No. The journal is made for one computer. Its lock cannot protect a folder that two machines change at the same time, so keep it out of iCloud Drive and similar services. For a text that other people read and edit, <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/docs/references/obsidian-or-notion.md">a tool such as Notion fits better</a>.</p></div></details>
+    <details class="fold"><summary><h3>Does it work with Cursor or another agent?</h3></summary><div><p>The setup has ready files only for Claude Code, Codex and GitHub Copilot CLI. Another client can use the journal if it reads skills and can run a Python script. Its agent then follows the same procedures without the hooks. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/skills/journal/SETUP.md#another-client">Read how to connect another client</a>.</p></div></details>
+    <details class="fold"><summary><h3>Can I ask in my own language?</h3></summary><div><p>Yes. The notes are in English, and your agent searches them in English whatever language you use. For automatic suggestions you name your languages during the setup, and the keeper writes sample questions in them for each note. A question that shares no words with the samples can still be missed.</p></div></details>
+  </div>
 </section>
 
 <section class="join" id="contribute">

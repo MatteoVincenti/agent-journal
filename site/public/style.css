@@ -252,7 +252,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .js .rig:not(.open) .tag { visibility: hidden; }
 .js .rig[data-now="0"] .tag[data-layer="0"] b, .js .rig[data-now="1"] .tag[data-layer="1"] b, .js .rig[data-now="2"] .tag[data-layer="2"] b { background: var(--yellow); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .fold { border-top: 1px solid var(--edge); } .build + .fold { margin-top: var(--s5); } .fold:last-child { border-bottom: 1px solid var(--edge); }
-.fold summary { list-style: none; cursor: pointer; padding: 22px 0; display: flex; justify-content: space-between; align-items: center; }
+.fold summary { list-style: none; cursor: pointer; padding: 22px 0; display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
 .fold summary b { font-size: 1.25rem; line-height: 1.3; letter-spacing: -.004em; font-weight: 500; }
 .fold summary::-webkit-details-marker { display: none; }
 .fold summary::after { content: ""; flex: none; width: .5625rem; height: .5625rem; border: solid var(--ink); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .35s var(--out); margin-right: 6px; }
@@ -267,7 +267,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .about { margin-top: 14px; } .about summary { cursor: pointer; padding: 9px 0; color: var(--ink); width: fit-content; } .about > div { padding-left: 1.1em; } .about p:first-child { margin-top: 0; }
 
 /* Limits: what is missing is drawn in dashes */
-.limits { padding: var(--s7) calc(var(--m) + var(--in)); display: grid; gap: var(--s4); }
+.limits, .faq { padding: var(--s7) calc(var(--m) + var(--in)); display: grid; gap: var(--s4); }
 .limits li { display: flex; flex-wrap: wrap; gap: 8px var(--s3); align-items: center; border-top: 1px solid var(--edge); padding: 12px 0; } .limits li:last-child { border-bottom: 1px solid var(--edge); }
 .limits .piece { width: 116px; overflow: visible; } .limits p { flex: 1 1 9.5rem; max-width: 44ch; }
 .limits b { display: block; font-weight: 500; font-size: 1.25rem; letter-spacing: -.004em; margin-bottom: 2px; }
@@ -472,7 +472,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .build { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(40px, 6vw, 96px); }
   .rigin { position: sticky; top: calc(var(--bar) + 24px); }
   .moves { gap: 0; } .moves > li { padding-block: 5vh; } .moves > li:first-child { padding-top: 2vh; }
-  .limits { grid-template-columns: minmax(0, .72fr) minmax(0, 1fr); gap: clamp(32px, 4vw, 72px); align-items: start; } .limits h2 { position: sticky; top: calc(var(--bar) + 40px); }
+  .limits, .faq { grid-template-columns: minmax(0, .72fr) minmax(0, 1fr); gap: clamp(32px, 4vw, 72px); align-items: start; } :is(.limits, .faq) h2 { position: sticky; top: calc(var(--bar) + 40px); }
 }
 @media (min-width: 78em) { .pitch { grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr); } }
 /* In a low window the heading takes one line and the plant is a little smaller, so that the whole of it is in the first view. */
@@ -630,7 +630,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @media print {
   .types :is(.typed i, .row-out) { opacity: 1; } .top { position: static; }
   .js .stack { gap: 12px; padding: 0; } .js .stack > li, .js .stack > li:not(.front) > * { visibility: visible !important; transform: none !important; clip-path: none !important; } .js .stack > li { grid-area: auto; } .js .stack > li::after, .js .pile .empty { display: none !important; }
-  .js .panes { display: block; } .js .pane[hidden] { visibility: visible; border-top: 1px solid var(--ink); }
+  details::details-content { content-visibility: visible; } .js .panes { display: block; } .js .pane[hidden] { visibility: visible; border-top: 1px solid var(--ink); }
   .js .deck { padding: 0; display: grid; } .js .agent-card :is(.face, .ledger) { position: static; visibility: visible; } .js .agent-card .face { display: flex; width: auto; height: auto; border: 0; background: none; transform: none !important; } .js .agent-card .mark { width: 44px; height: 44px; opacity: 1; } .js .agent-card h3 { position: static; }
 }
 @media (forced-colors: active) and (prefers-color-scheme: dark) { .name img { background: #fcfcfc; box-shadow: 0 0 0 5px #fcfcfc; forced-color-adjust: none; } }
