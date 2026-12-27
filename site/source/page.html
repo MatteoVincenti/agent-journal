@@ -43,17 +43,13 @@
 <main id="main">
 <div class="line">
   <section class="step hero" data-scene="0"><div class="panel">
-    <h1><span><i>Your agents keep the journal.</i></span> <span><i>You say yes.</i></span></h1>
-    <div class="pitch"><p class="lead">What one agent learns, the next one does not know. Agent journal is a shared memory for Claude Code, Codex and GitHub Copilot CLI. They propose what they learned, and a rule counts only after you approve it.</p>
+    <div class="pitch"><div class="claim"><h1><span><i>Your agents keep the journal.</i></span> <span><i>You say yes.</i></span></h1>
+      <p class="lead">What one agent learns, the next one does not know. Agent journal is a shared memory for Claude Code, Codex and GitHub Copilot CLI. They propose what they learned, and a rule counts only after you approve it.</p></div>
     <div class="start">
-      <div class="one-step win"><p class="do bar"><span class="sq" aria-hidden="true"></span><span><b>1</b> In a macOS or Linux terminal with Git, Node.js and <a href="#python">Python 3.9+ (FTS5)</a></span></p>
-      <div class="cmd"><code class="one" id="cmd-first">{{install}}</code><button class="solid" type="button" data-copy="cmd-first"><span class="was">Copy<span class="vh"> install command</span></span><span class="now">Copied</span>{{copy}}</button></div>
-      <div class="mine needs"><label><input type="checkbox" data-use="claude" checked> I use Claude Code</label><label><input type="checkbox" data-use="quiet"> Turn off the installer’s reports</label></div>
-      <p class="also" hidden><code>-a codex</code> also serves Copilot CLI.</p>
-      <p class="bare">Without Claude Code, leave out <code>-a claude-code</code>.</p></div>
-      <p class="trust">A skill runs with the permissions of your agent: <a href="https://github.com/MatteoVincenti/agent-journal/tree/v{{version}}/skills/journal">read its files first</a>.</p>
-      <div class="second"><p class="do"><b>2</b> To your agent <span class="trio" aria-hidden="true">{{mark-claude}}{{mark-codex}}{{mark-copilot}}</span></p>
-      <div class="cmd"><details class="peek"><summary><span class="shut">Read the setup prompt</span><span class="open">Hide the prompt</span></summary><code id="cmd-ask">{{prompt}}</code></details><button class="solid" type="button" data-copy="cmd-ask"><span class="was">Copy<span class="vh"> prompt for the agent</span></span><span class="now">Copied</span>{{copy}}</button></div></div>
+      <div class="begin"><fieldset class="picker needs"><legend class="vh">The agents that you use</legend><label><input type="radio" name="agent-first" value="" checked><span>All three</span></label><label><input type="radio" name="agent-first" value="-a claude-code --symlink"><span>{{mark-claude}}Claude Code</span></label><label><input type="radio" name="agent-first" value="-a codex"><span>{{mark-codex}}Codex</span></label><label><input type="radio" name="agent-first" value="-a github-copilot"><span>{{mark-copilot}}Copilot CLI</span></label></fieldset>
+        <div class="cmd"><p class="do"><b>1</b> <span>Run this in a terminal</span></p><code class="one" id="cmd-first">{{install}}</code><button class="solid" type="button" data-copy="cmd-first"><span class="was">Copy<span class="vh"> install command</span></span><span class="now">Copied</span>{{copy}}</button></div>
+        <div class="cmd"><p class="do"><b>2</b> <span>Give your agent the setup prompt</span></p><p class="read"><a href="#prompt">Read it and add your answers</a></p><button class="solid" type="button" data-copy="cmd-prompt"><span class="was">Copy<span class="vh"> prompt for the agent</span></span><span class="now">Copied</span>{{copy}}</button></div></div>
+      <p class="trust">You need macOS or Linux, Git, Node.js and <a href="#python">Python 3.9 or later</a>. The skill runs with the permissions of your agent: <a href="https://github.com/MatteoVincenti/agent-journal/tree/v{{version}}/skills/journal">read its files first</a>.</p>
     </div></div>
   </div>
   <a class="skip" href="#how">Skip the drawing</a>
@@ -262,10 +258,9 @@ Owner confirmation code: 2867b71fc13f</code></pre></figure></div></div></article
   <ol class="moves" role="list">
     <li data-layer="1"><h3>Run this in a terminal</h3>
       <p>A skill runs with the permissions of your agent, so <a href="https://github.com/MatteoVincenti/agent-journal/tree/v{{version}}/skills/journal">read its files first</a>.</p>
-      <div class="cmd"><code class="one" id="cmd-install" data-fact="install">{{install}}</code><button class="solid" type="button" data-copy="cmd-install"><span class="was">Copy<span class="vh"> the command</span></span><span class="now">Copied</span>{{copy}}</button></div>
-      <div class="mine needs"><label><input type="checkbox" data-use="claude" checked> I use Claude Code</label><label><input type="checkbox" data-use="quiet"> Turn off the installer’s reports</label></div>
+      <div class="setup"><fieldset class="picker needs"><legend class="vh">The agents that you use</legend><label><input type="radio" name="agent-install" value="" checked><span>All three</span></label><label><input type="radio" name="agent-install" value="-a claude-code --symlink"><span>{{mark-claude}}Claude Code</span></label><label><input type="radio" name="agent-install" value="-a codex"><span>{{mark-codex}}Codex</span></label><label><input type="radio" name="agent-install" value="-a github-copilot"><span>{{mark-copilot}}Copilot CLI</span></label></fieldset><div class="cmd"><code class="one" id="cmd-install" data-fact="install">{{install}}</code><button class="solid" type="button" data-copy="cmd-install"><span class="was">Copy<span class="vh"> the command</span></span><span class="now">Copied</span>{{copy}}</button></div></div>
       <details class="about"><summary>What the command does</summary><div>
-      <p>It downloads the skill to <code>~/.agents/skills/journal</code><span class="linked"> and links it for Claude Code</span>. Codex and Copilot CLI read that folder without a link, so the command is the same for one of them or for both.<span class="bare"> Without Claude Code, leave out <code>-a claude-code</code>.</span></p>
+      <p>It downloads the skill to <code>~/.agents/skills/journal</code><span class="linked"> and links it for Claude Code</span>. Codex and Copilot CLI read that folder without a link.<span class="bare"> If you use one agent only, leave out the names of the other two. With Claude Code alone, add <code>--symlink</code>.</span></p>
       <p>The installer is a third-party tool. <code>DISABLE_TELEMETRY=1</code> before the command turns off its anonymous reports.</p>
       </div></details>
       <p>To check the result, run <code>npx skills ls -g</code>: the list names <span class="id"><code>journal</code>.</span> If it does not, <a href="#missing">see what to do</a>.</p></li>

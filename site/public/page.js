@@ -469,21 +469,19 @@ $(".tries").addEventListener("change", ({ target }) => {
   if (target.value !== "none") box.dispatchEvent(new Event("pointerenter"));
 });
 
-/* ---- The answers of the visitor go into every copy of the prompt ---- */
+/* ---- The answers of the visitor go into the prompt ---- */
 const wants = { briefs: 40, days: 3, news: true, hook: false }, LIMITS = { briefs: [5, 100], days: [1, 14] };
-const form = $(".answers"), prompts = $$("#cmd-prompt, #cmd-ask").map((el) => [el, el.textContent]);
+const form = $(".answers"), prompt = $("#cmd-prompt"), asked = prompt.textContent;
 function fill() {
   const { briefs, days, news, hook } = wants, lines = [];
   if (briefs !== 40 || days !== 3) lines.push(`Import at ${briefs} waiting briefs or after ${days} ${days === 1 ? "day" : "days"} (${days * 24} hours).`);
   if (!news) lines.push("Turn off the daily check for a new release.");
   if (hook) lines.push("Turn on the hook that suggests advice when I ask, in Claude Code and Codex if I use them. Ask me about the other hooks.");
   const text = lines.length ? `My answers: ${lines.join(" ")}` : "";
-  for (const [el, full] of prompts) {
-    const added = Object.assign(document.createElement("span"), { className: "set", textContent: text });
-    /* Under the first line, where the visitor sees them change. */
-    const cut = full.indexOf("\n") + 1;
-    el.replaceChildren(full.slice(0, cut), ...(text ? [added, "\n"] : []), full.slice(cut));
-  }
+  const added = Object.assign(document.createElement("span"), { className: "set", textContent: text });
+  /* Under the first line, where the visitor sees them change. */
+  const cut = asked.indexOf("\n") + 1;
+  prompt.replaceChildren(asked.slice(0, cut), ...(text ? [added, "\n"] : []), asked.slice(cut));
   $("[data-set='briefs']", form).textContent = briefs;
   $("[data-set='days']", form).textContent = `${days} day${days === 1 ? "" : "s"}`;
   for (const name of ["news", "hook"]) $(`[data-set="${name}"]`, form).setAttribute("aria-checked", wants[name]);
@@ -498,7 +496,7 @@ form.addEventListener("click", ({ target }) => {
   else if (turned) wants[turned.dataset.set] = !wants[turned.dataset.set];
   else return;
   fill();
-  live.textContent = $("#cmd-prompt .set")?.textContent ?? "The prompt has no added answers.";
+  live.textContent = $(".set", prompt)?.textContent ?? "The prompt has no added answers.";
 });
 fill();
 
@@ -712,15 +710,23 @@ menu.addEventListener("keydown", (event) => { if (event.key === "Escape" && menu
 const reveal = (hash) => { const fold = hash && document.getElementById(hash.slice(1))?.closest("details"); if (fold) fold.open = true; };
 $$("main a[href^='#']").forEach((el) => el.addEventListener("click", () => reveal(el.hash)));
 
-/* ---- The command for the agents that the visitor uses. Every copy of it on the page follows. ---- */
-const uses = $$(".mine input"), commands = $$(".one").map((el) => [el, el.innerHTML]);
-for (const box of uses) box.addEventListener("change", () => {
-  for (const other of uses) if (other.dataset.use === box.dataset.use) other.checked = box.checked;
-  const { claude, quiet } = Object.fromEntries(uses.map((each) => [each.dataset.use, each.checked]));
-  for (const [el, full] of commands) el.innerHTML = (quiet ? "<span>DISABLE_TELEMETRY=1</span> " : "") + (claude ? full : full.replace("<span>-a claude-code</span> ", ""));
-  $(".linked").hidden = !claude;
-  $(".also").hidden = claude;
-});
+/* ---- The command for the agents that the visitor chooses. Every copy of it on the page follows. ---- */
+const choices = $$(".picker input"), commands = $$(".one").map((el) => [el, el.innerHTML, el.innerHTML.indexOf("<span>-a ")]);
+function adapt({ value }) {
+  for (const other of choices) other.checked = other.value === value;
+  for (const [el, full, cut] of commands) {
+    /* The box keeps the height of the longest command, the one for all the agents, so that the page below does not move. */
+    el.style.minHeight = "";
+    el.innerHTML = full;
+    if (!value) continue;
+    const { height } = el.getBoundingClientRect();
+    el.innerHTML = full.slice(0, cut) + value.split(/ (?=-)/).map((part) => `<span>${part}</span>`).join(" ");
+    el.style.minHeight = `${height}px`;
+  }
+  $(".linked").hidden = !!value && !value.includes("claude");
+}
+for (const el of choices) el.addEventListener("change", () => adapt(el));
+addEventListener("resize", () => { const chosen = choices.find((el) => el.checked); if (chosen.value) adapt(chosen); });
 
 /* ---- Copy. If the browser refuses, the command next to the button is selected and the button names the keys until the next action. ---- */
 const mac = /Mac/.test(navigator.platform);
@@ -728,7 +734,7 @@ const mac = /Mac/.test(navigator.platform);
 let newest = null;
 const KEYS = matchMedia("(pointer: coarse)").matches ? "Selected" : `Press ${mac ? "⌘C" : "Ctrl+C"}`;
 $$("[data-copy]").forEach((el) => {
-  const source = document.getElementById(el.dataset.copy), box = el.closest(".cmd"), fold = $("details", box), touch = KEYS === "Selected" ? " Touch and hold it, then choose Copy." : "";
+  const source = document.getElementById(el.dataset.copy), box = source.closest(".cmd"), touch = KEYS === "Selected" ? " Touch and hold it, then choose Copy." : "";
   const now = $(".now", el), text = now.textContent, why = Object.assign(document.createElement("p"), { className: "why", textContent: `Not copied: the browser refused. The text is selected.${touch}` });
   let timer;
   const reset = () => {
@@ -748,11 +754,9 @@ $$("[data-copy]").forEach((el) => {
     el.classList.add("done");
     if (copied) { timer = setTimeout(reset, 2600); return; }
     el.classList.add("refused");
-    /* A text that is folded opens, so that the visitor sees what is selected. */
-    if (fold) fold.open = true;
     box.append(why);
     getSelection().selectAllChildren(source);
-    /* The unfolded prompt can be taller than the window: the message comes last, so it stays in view. */
+    /* The prompt of the opening stands in another part of the page and can be taller than the window: the message comes last, so it stays in view. */
     for (const el of [box, why]) el.scrollIntoView({ block: "nearest", behavior: "instant" });
     /* The message leaves on a click and not on the press before it, which would move the page under the pointer. */
     for (const event of ["copy", "click"]) addEventListener(event, reset, true);

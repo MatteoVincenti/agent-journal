@@ -149,11 +149,6 @@ components:
     size: "12px"
   choice-mark-on:
     backgroundColor: "{colors.approval-yellow}"
-  checkbox-on:
-    backgroundColor: "{colors.approval-yellow}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.none}"
-    size: "18px"
   answer-told:
     backgroundColor: "{colors.approval-yellow}"
     textColor: "{colors.ink}"
@@ -190,7 +185,7 @@ The palette is graphite on near-white, with one warm yellow.
 
 ### Primary
 
-- **Approval Yellow** (#ffc814): ink on it has a contrast of 11.4:1. It fills the Approve button, a pressed “Yes”, the list row that got a yes, the journal's answer once a rule applies, the card of the chosen agent, a switch that is on, the answers added to the prompt, the lit labels of the last two stages, a ticked checkbox, the mark of the shown row or column, and the platform and label of the current install layer. In the plant it fills the covers of approved rules, the glass of an agent that has received one, the button of the control post, and the lamp and ink of the press.
+- **Approval Yellow** (#ffc814): ink on it has a contrast of 11.4:1. It fills the Approve button, a pressed “Yes”, the list row that got a yes, the journal's answer once a rule applies, the card of the chosen agent, a switch that is on, the answers added to the prompt, the lit labels of the last two stages, the mark of the shown row or column, and the platform and label of the current install layer. In the plant it fills the covers of approved rules, the glass of an agent that has received one, the button of the control post, and the lamp and ink of the press.
 - **Approval Yellow, Hover** (#ffd64a): the Approve button under the pointer.
 - **Approval Amber** (#f4b400) and **Approval Ochre** (#dc9f00): the left and right faces of a yellow solid. They appear only inside drawings.
 
@@ -229,7 +224,7 @@ Both fonts are WOFF2 files served by the page, with `font-display: swap`. Host G
 - **Pair Title** (500, 1.5rem, 1.3, -0.004em): the two halves of the comparison with `CLAUDE.md`.
 - **Column Title** (500, 1.3125rem, 1.3, -0.006em): the five columns. It is 1.1875rem between 61em and 78em.
 - **Title** (500, 1.25rem, 1.3, -0.004em): install steps and folds. Limits and contribution rows use the same size with a line height of 1.55.
-- **Lead** (400, 1.25rem to 1.5rem, 1.55): the opening paragraph, at most 33em wide. It is 1.125rem with a line height of 1.5 on a phone and in a low window.
+- **Lead** (400, 1.25rem to 1.5rem, 1.55): the opening paragraph, at most 33em wide. It is 1.125rem with a line height of 1.5 on a phone.
 - **Step Text** (400, 1.1875rem, 1.55): the paragraphs of the steps, the folder and the pair, at most 32em to 34em wide. The text of a column is 1.125rem.
 - **Body** (400, 1.0625rem, 1.55): other running text, asides, notes and descriptions in rows.
 - **Label** (400, 1rem, 1.3): labels of the drawings. They are 0.8125rem below 61em. The labels of the install layers go from 1rem to 0.875rem.
@@ -250,7 +245,7 @@ The spacing scale is 8, 16, 24, 40, 64 and 104px. Sections use 104px above and b
 
 **Large screens.** From 2560 by 1440px the root text size follows the smaller of the width and the height of the window, up to 2.5 times the size that the reader set. The frame, the spacing, the controls and the drawings are in rem there, so a 4K screen shows the composition of 1440p at one and a half times the size. A wide and low window, such as 5120 by 1440px, keeps the usual size. On a 4K screen without system scaling, the zoom of the browser enlarges the text only from 150%, when the window measures less than 2560px.
 
-**Opening.** The page scrolls normally from the first line. Under the title, the lead stands on the left and the installation in two steps on the right. The whole plant follows under both. From 61em its width also depends on the height of the window, so at 1440 by 900px and 1280 by 720px it ends inside the first view.
+**Opening.** The page scrolls normally from the first line. From 61em the title and the lead stand on the left and the installation in two steps on the right, each centred on the other. The title takes three lines, and the width of its column sets its size. The plant follows after a space of 9% of the height of the window, between 48 and 96px, and is at most 60rem wide. At 1280 by 720px its first label is in the first view, which tells the visitor that the page goes on.
 
 **One lesson.** After the opening, a switch and a drawing of three agents on one belt show what the journal changes.
 
@@ -261,9 +256,8 @@ The spacing scale is 8, 16, 24, 40, 64 and 104px. Sections use 104px above and b
 **Breakpoints of the window**
 
 - **61em wide:** the opening, the steps, the folder, the install steps and the limits use their wide layouts. Up to 78em, column titles and install labels are smaller.
-- **64em wide and at most 50em high:** the title goes on one line and the opening loses space, so that the plant stays in view.
-- **At most 43.75em wide:** the plant on two floors replaces the wide one, and the buttons, checkboxes and footer links are at least 44px high.
-- **Any width with a finger (`pointer: coarse`):** every control outside a sentence has a target of at least 44 by 44px. The labels of the opening drawing keep their size and take the finger in a larger area. In a low window the gaps of the installation become smaller to leave the plant in view.
+- **At most 43.75em wide:** the plant on two floors replaces the wide one, and the buttons, tabs and footer links are at least 44px high.
+- **Any width with a finger (`pointer: coarse`):** every control outside a sentence has a target of at least 44 by 44px. The labels of the opening drawing keep their size and take the finger in a larger area.
 - **At most 23em wide:** the labels of the install layers become a list, and small lettering leaves the drawings.
 
 **Container queries.** A part that depends on its own width follows its container:
@@ -288,7 +282,7 @@ Interface surfaces are flat and have no drop shadows. Depth belongs to the drawi
 
 ## Shapes
 
-**Corners.** Buttons, labels, checkboxes, panels and bands have square corners. The one round element of the interface is the 12px mark of a folder row or a column, because only one can be chosen. Other radii exist only in the drawings, where platforms have corners of 10 to 14 units and machine bodies of 3 to 8.
+**Corners.** Buttons, labels, tabs, panels and bands have square corners. The one round element of the interface is the 12px mark of a folder row or a column, because only one can be chosen. Other radii exist only in the drawings, where platforms have corners of 10 to 14 units and machine bodies of 3 to 8.
 
 **Projection.** Every solid uses one isometric projection. `x` runs right and down, `y` runs left and down, `z` runs up, and one unit is one SVG pixel:
 
@@ -332,7 +326,6 @@ Buttons are square and state their action in words. The hover styles of solid bu
 - **Install link:** a 1px ink border in the header. It fills with ink under the pointer and while the install section is on screen.
 - **Plain:** ink text with a 1px underline for a secondary action or link.
 - **Pause:** the plain button "Pause the motion" at the end of the page. It stops everything that moves by itself and becomes "Play the motion". The browser remembers the choice for the next visit. WCAG 2.2 asks for such a control when a movement starts by itself and lasts more than five seconds (2.2.2). The owner did not want it in the header.
-- **Checkbox:** an 18px square with a 1px ink border, yellow with an ink tick when it is on.
 - **Focus:** every control has a 2px ink outline with a 3px offset. In a column or a folder row it surrounds the whole part. A skip link appears at the top left, and another before the plant.
 
 ### Navigation
@@ -395,11 +388,11 @@ The journal, the skill and the agents are three platforms, one above the other. 
 
 ### Command block
 
-A 1px ink border on white holds the command in monospaced text, with the Copy button at the right. In the opening of a wide screen the command has no inner space at the right, because the margin of the button is enough. Where the box is narrow the button goes under the text and takes the whole width. A long command wraps between options, an option stays with its value, and the lines after the first are indented by two characters, or one on a phone.
+A 1px ink border on white holds the command in monospaced text, with the Copy button at the right. Where the box is narrow the button goes under the text and takes the whole width. A long command wraps between options, an option stays with its value, and the lines after the first are indented by two characters, or one on a phone.
 
-Two checkboxes follow the command: "I use Claude Code" and "Turn off the installer’s reports". They change every copy of the command on the page. If the browser refuses to copy, the text is selected, the button names the keys to press or says "Selected" on a touch screen, and a line inside the box explains what happened.
+Four tabs stand on top of the command: "All three", "Claude Code", "Codex" and "Copilot CLI", the last three with their marks. They are radio buttons, so the arrow keys move between them. The chosen one is white with a 2px ink line at its top. It changes every copy of the command on the page, and the box keeps the height of the longest command. In a box of at most 30rem the tabs take two rows, and at 15rem one row each. Claude Code alone needs `--symlink`: without it the installer copies the skill to a folder where the setup does not look. If the browser refuses to copy, the text is selected, the button names the keys to press or says "Selected" on a touch screen, and a line inside the box explains what happened.
 
-In the opening, the second box holds the setup prompt folded behind "Read the setup prompt", and its button copies the text without opening it. The notice on permissions stands beside these steps.
+In the opening one box holds both steps. In each, the number, the words and the button share a line, and the command goes under them. The second button copies the setup prompt with the answers that the visitor has added. The link "Read it and add your answers" goes to the prompt in the install section, so nothing unfolds in the opening. The requirements and the notice on permissions stand under the box.
 
 ### Folds
 
@@ -468,10 +461,10 @@ The plant is drawn from separate clocks for each movement, so the same time alwa
 - The page has one `main`, one `h1`, named navigation and skip links. The drawings are hidden from assistive technology because the text beside them says the same.
 - With the keyboard the page moves at once to what has the focus and to the target of a link. Smooth scrolling is for the pointer.
 - The pause button stands at the end of the page. With the reduced-motion setting nothing moves, so the button leaves.
-- Without the script, the text, the links, the folds and the drawings remain. The checkboxes, the switches and the buttons that answer, copy, approve or pause leave. Every message, both files and all three lists of the agents are shown.
+- Without the script, the text, the links, the folds and the drawings remain. The tabs of the agents, the switches and the buttons that answer, copy, approve or pause leave. Every message, both files and all three lists of the agents are shown.
 - Status messages announce a copied or refused command and the journal's answer. When an earlier copy ends, the message of a later one stays. The columns expose `aria-expanded`, the folder rows and the agent cards `aria-pressed` and the switches `aria-checked`. Each "Yes" and "No" is described by its question.
 - The current stage changes the ground of its label, and an approved rule also carries a tick, so colour is never the only sign of approval.
-- With forced colours, buttons keep a border, the current label, column and row gain a 3px outline in the system highlight colour, checkboxes are native, the moving band is removed and the drawings keep their own colours on white.
+- With forced colours, buttons keep a border, the current label, tab, column and row gain a 3px outline in the system highlight colour, the moving band is removed and the drawings keep their own colours on white.
 - No request goes to another site to load the page, and its content security policy refuses one.
 - With text at 200% the page fits windows from 320px to 1440px wide. With the text spacing of WCAG 2.2 the labels of the drawing take a second line.
 
