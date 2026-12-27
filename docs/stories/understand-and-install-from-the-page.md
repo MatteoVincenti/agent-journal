@@ -82,6 +82,7 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | A link works also when Enter comes right after the focus. | `a link works while the page still scrolls to it` |
 | The page asks only its own site for files, and none is missing. | `no request leaves the site or fails` |
 | The head names an address, an image and data that exist. | `the address that people share leads to the page and its image` |
+| The icon can be seen in a light and in a dark tab, and a phone has one for its home screen. | `the icon can be seen in a light and in a dark tab and has a size for the home screen` |
 | A wrong address leads to the project's page and back to the first one. | `a missing address shows the page of the project` |
 
 ## Manual checks

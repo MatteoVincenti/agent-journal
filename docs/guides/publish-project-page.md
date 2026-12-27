@@ -36,6 +36,9 @@ site/
     page.js
     fonts/       with their licences
     social.png   image of a shared link
+    icon.svg     icon of the tab, for light and dark browsers
+    icon.png     the same for a browser that reads no SVG
+    touch-icon.png  icon for the home screen of a phone
     sitemap.xml
     llms.txt     short text for agents
     google*.html proof for Search Console that the owner controls the page

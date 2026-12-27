@@ -41,7 +41,7 @@ Google reads the main heading when it [chooses the title of a result](https://de
 | Open Graph | The [four required properties](https://ogp.me/) with a description, site name, locale and the size and text of the image. |
 | `twitter:card` | `summary_large_image`. The documentation of X refused the request, so its use of the other Open Graph values is unverified. |
 | `keywords` | Left out. Google [ignores it](https://developers.google.com/search/docs/crawling-indexing/special-tags). |
-| Icon | The symbol of the logo at 16 pixels, for the browser tab. Google shows [one icon for each host](https://developers.google.com/search/docs/appearance/favicon-in-search), so a project page cannot have its own there. |
+| Icon | The symbol of the logo at 16 pixels, for the browser tab. It turns white in a dark browser, where the ink could not be seen. A PNG of 96 pixels serves a browser that reads no SVG, and one of 180 pixels the home screen of a phone. Google shows [one icon for each host](https://developers.google.com/search/docs/appearance/favicon-in-search), so a project page cannot have its own there. |
 
 The social image is a PNG of 1200 by 630 pixels, drawn from the art of the page. LinkedIn asks for [at least 1200 by 627](https://www.linkedin.com/help/linkedin/answer/a521928). It names no release, so it stays true after one.
 

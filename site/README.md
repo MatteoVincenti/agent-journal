@@ -5,7 +5,7 @@ The source, the published files and the browser tests of the page for `https://m
 | Path | What it holds |
 | --- | --- |
 | [`source/`](source/) | Templates, drawings and the script that joins them. Edit the text in `page.html`. |
-| [`public/`](public/) | The only folder that visitors receive. The script writes `index.html`, `404.html`, `llms.txt` and `sitemap.xml`, and copies the logo from [`assets/`](../assets/). Google reads the file `google*.html` to [confirm the owner](../docs/guides/publish-project-page.md#let-search-engines-and-shared-links-find-it), so keep it. Edit `style.css` and `page.js` here. |
+| [`public/`](public/) | The only folder that visitors receive. The script writes `index.html`, `404.html`, `icon.svg`, `llms.txt` and `sitemap.xml`, and copies the logo from [`assets/`](../assets/). Google reads the file `google*.html` to [confirm the owner](../docs/guides/publish-project-page.md#let-search-engines-and-shared-links-find-it), so keep it. Edit `style.css` and `page.js` here. |
 | [`tests/`](tests/) | Browser tests, named after the [story](../docs/stories/understand-and-install-from-the-page.md) |
 | [`serve.py`](serve.py), [`playwright.config.mjs`](playwright.config.mjs) | Local server and browsers of the tests |
 
@@ -22,7 +22,7 @@ The first command writes the pages. It needs only Python 3.9 or later, and takes
 
 The common questions are the rows of `<section class="faq">` in `page.html`. Copy a row to add one, with one question in `h3` and one paragraph. The script writes the same text in `llms.txt`. Correct the number of questions in the test and in the story.
 
-The drawings are computed. `iso.py` holds the projection, `parts.py` and `leaves.py` the pieces, `plant.py` the opening scene, `plates.py` the smaller ones and `marks.py` the marks of the three agents. After a change to the opening drawing or to the title, photograph the card of the shared link again with `npm run social` from `site/`. It needs the test packages and Chrome.
+The drawings are computed. `iso.py` holds the projection, `parts.py` and `leaves.py` the pieces, `plant.py` the opening scene, `plates.py` the smaller ones and `marks.py` the marks of the three agents. After a change to the opening drawing or to the title, photograph the card of the shared link again with `npm run social` from `site/`. The same command makes `icon.png` and `touch-icon.png` from the symbol. It needs the test packages and Chrome.
 
 ## Approval
 

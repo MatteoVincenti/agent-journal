@@ -579,6 +579,27 @@ test("the address that people share leads to the page and its image", async ({ p
   expect(await (await page.request.get("./llms.txt")).text()).toMatch(/^# Agent journal\n/);
 });
 
+test("the icon can be seen in a light and in a dark tab and has a size for the home screen", async ({ page }) => {
+  await page.goto("./");
+  const icons = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  expect(icons).toEqual(["icon.png", "icon.svg", "touch-icon.png"]);
+  for (const [name, size] of [["icon.png", 96], ["touch-icon.png", 180]]) {
+    const picture = await (await page.request.get(`./${name}`)).body();
+    expect([picture.readUInt32BE(16), picture.readUInt32BE(20)], name).toEqual([size, size]);
+  }
+  // The top edge of the cover is ink on a light tab and white on a dark one.
+  for (const [colorScheme, edge] of [["light", 11], ["dark", 255]]) {
+    await page.emulateMedia({ colorScheme });
+    expect(await page.evaluate(async (scheme) => {
+      const image = new Image(), context = Object.assign(document.createElement("canvas"), { width: 16, height: 16 }).getContext("2d");
+      image.src = `icon.svg?${scheme}`;
+      await image.decode();
+      context.drawImage(image, 0, 0, 16, 16);
+      return context.getImageData(8, 1, 1, 1).data[0];
+    }, colorScheme), colorScheme).toBe(edge);
+  }
+});
+
 test("a missing address shows the page of the project", async ({ page, baseURL }) => {
   const answer = await page.goto("missing/page");
   expect(answer.status()).toBe(404);
