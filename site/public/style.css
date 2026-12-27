@@ -93,7 +93,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* The two steps, in one box: the agents, the command for them and the prompt. The number, the words and the button share a line, and what belongs to the words stands under them. */
 .start { position: relative; z-index: 1; min-width: 0; } .begin { border: 1px solid var(--ink); background: var(--paper); } .begin, .setup { container: box / inline-size; }
 .begin .cmd { display: grid; grid-template-columns: 1.75em minmax(0, 1fr) auto; align-items: center; row-gap: 8px; margin: 0; padding: 20px 16px 24px 24px; border: 0; background: none; } .begin .cmd + .cmd { border-top: 1px solid var(--edge); }
-.begin .do { grid-area: 1 / 1 / 2 / 3; display: grid; grid-template-columns: subgrid; color: var(--ink); } .begin .do b { font-weight: 500; } .begin .cmd .solid { grid-area: 1 / 3; margin: 0 0 0 16px; align-self: start; min-width: 7em; } .begin .read { grid-area: 2 / 2 / 3 / 4; }
+.begin .do { grid-area: 1 / 1 / 2 / 3; display: grid; grid-template-columns: subgrid; color: var(--ink); } .begin .do b { font-weight: 500; } .begin .cmd .solid { grid-area: 1 / 3; margin: 0 0 0 16px; align-self: start; min-width: 7em; }
+/* Room for “Press Ctrl+C”, which takes the place of “Copy” when the browser refuses. A touch screen shows a shorter word. */
+@media not (pointer: coarse) { .begin .cmd .solid { min-width: 8.25em; } }
+.begin .read { grid-area: 2 / 2 / 3 / 4; }
 .begin .cmd code.one { grid-area: 2 / 2 / 3 / 4; padding: 4px 0 0 2ch; margin-right: -12px; } .begin .cmd .why { grid-column: 1 / -1; margin: 12px -16px -24px -24px; padding-inline: 24px; }
 .trust { margin-top: 16px; font-size: 1rem; color: var(--quiet); } .trust a { display: inline-block; }
 /* All the agents, or one of them. Every copy of the command follows. */
