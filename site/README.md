@@ -46,6 +46,8 @@ On 27 December 2026 the owner approved a renewed home, after receiving the whole
 
 On the same day the owner found the opening of that home too crowded. They asked for more space, for a prompt that does not unfold, for a command ready for each agent in place of the two checkboxes, and for a header without the pause button. They approved the result for publication after receiving captures of the opening on a desktop and on a phone, of the box for each agent, of the prompt and of the end of the page, where the pause button is now. No critique with a score came before it.
 
+They then asked for an icon in the tab. They approved the white symbol for a dark tab and the icon for the home screen after seeing both in a drawn tab, light and dark, and on a drawn phone.
+
 Record a later approval here, with its date and what the owner saw.
 
 ## Third-party material
