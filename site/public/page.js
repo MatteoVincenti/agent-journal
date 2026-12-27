@@ -2,18 +2,6 @@
 const $ = (query, root = document) => root.querySelector(query);
 const $$ = (query, root = document) => [...root.querySelectorAll(query)];
 const root = document.documentElement;
-root.classList.add("prints");
-/* The files of the steps are written one word at a time, in reading order. */
-for (const pre of document.querySelectorAll(".step .file pre code")) {
-  const words = [];
-  for (const line of pre.children) {
-    const parts = line.textContent.match(/\S+\s*/g).map((text) => Object.assign(document.createElement("i"), { textContent: text }));
-    line.replaceChildren(...parts);
-    words.push(...parts);
-  }
-  words.forEach((word, i) => { word.style.transitionDelay = `${Math.round(i * 400 / words.length)}ms`; });
-  new IntersectionObserver(([entry], self) => { if (entry.isIntersecting) { pre.closest(".file").classList.add("out"); self.disconnect(); } }).observe(pre);
-}
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 let paused = false;
 const rests = () => still.matches || paused;
@@ -31,7 +19,7 @@ const span = (t, a, b, ease = both) => ease(clamp((t - a) / (b - a)));
 const stages = $$(".stage"), stage = $(".stage:not(.short)");
 const views = [...stages, ...$$(".scene")];
 const NAMES = ["s1", "s2", "s3", "n1", "n2", "n3", "li0", "li1", "li2", "dr0", "dr1", "dr2", "nib", "made", "cover", "hop", "kept0", "kept1", "kept2", "head", "aim", "flap", "seat", "push", "copy", "b1 .slat", "b2x .slat", "b2y .slat", "b3 .slat"];
-const REST = { a: 0, q: 0, k: 0, b: 0, c: 0, d: 0, hop: 0 };
+const REST = { a: 0, n: 0, q: 0, k: 0, b: 0, c: 0, d: 0, hop: 0 };
 const places = [stages, ...$$(".step:not(.hero)").map((step) => $$(".scene", step))].map((drawn) => ({
   part: Object.fromEntries(NAMES.map((name) => [name.split(" ")[0], drawn.flatMap((view) => $$(`.${name}`, view))])),
   lit: drawn.flatMap((view) => $$(".lit", view)), at: { ...REST }, was: { ...REST }, rolled: [0, 0, 0], queue: false,
@@ -47,6 +35,7 @@ const show = (els, on) => { for (const el of els) el.style.visibility = on ? "vi
 /* The story has five movements. Each has its own clock, in seconds, and the drawing depends on nothing else:
    a: three briefs go from the agents to the keeper. k: the keeper opens three drawers. b: three notes go to the curator.
    c: the curator writes and a draft stops under the press. d: the yes stamps it, files it and takes it back to the agents.
+   n: in the first step two briefs already wait, and the one that the visitor accepts joins them.
    q: briefs that wait in the inbox go on to the keeper. hop: the filed rule joins a stack, so that its place is free for the next one. */
 const SHEET = { rest: [14, -88, -186], from: [36, -18, -72], stop: [-46, -116, -186], start: [0.9, 0.45, 0], out: 0.4, speed: 210, gone: -262, full: 1.75 };
 const DRAWER = [0, 0.35, 0.7];
@@ -55,12 +44,12 @@ const PEN = [0.2, 1.1], DRAFT = 200, SEAT = 195;
 const ROUNDS = 3, SWAY = 8 * Math.PI / 2.6;
 const HIT = 0.16, TRAY = 1.3, HOME = 2.9;
 const HOPS = [[74, -88], [0, -88], [74, 0]];
-const END = { a: 2.75, q: 1.05, k: 1.9, b: 2.8, c: 2.1, d: 3.3, hop: 1 };
+const END = { a: 2.75, n: 1, q: 1.05, k: 1.9, b: 2.8, c: 2.1, d: 3.3, hop: 1 };
 let clock = 0, called = 0, label = 0, kept = 0, sway = 0;
 
 function draw() {
   for (let i = 0; i < 3; i++) {
-    const t = at.a - SHEET.start[i], run = SHEET.from[i] - SHEET.speed * Math.max(0, t - SHEET.out);
+    const t = !i && here === places[1] ? at.n : at.a - SHEET.start[i], run = SHEET.from[i] - SHEET.speed * Math.max(0, t - SHEET.out);
     const y = (here.queue ? Math.max(run, SHEET.stop[i]) : run) - SHEET.speed * at.q, out = at.a > 0 && t > 0 && y > SHEET.gone;
     show(part[`s${i + 1}`], out);
     if (out) place(part[`s${i + 1}`], -52 * (1 - span(t, 0, SHEET.out)), y - SHEET.rest[i]);
@@ -99,7 +88,7 @@ function draw() {
   lit.forEach((el, i) => { el.style.visibility = !at.hop && at.d > HOME + 0.1 * (i % 3) ? "visible" : "hidden"; });
   /* The rollers turn only when they carry something. */
   const seat = (d) => span(d, 0.5, TRAY) * SEAT, press = (c) => span(c, PEN[1], END.c) * DRAFT;
-  rolled[0] += ((here.queue && at.a > SHEET.full ? 0 : at.a - was.a) + at.q - was.q) * SHEET.speed;
+  rolled[0] += ((here.queue && at.a > SHEET.full ? 0 : at.a - was.a) + at.q - was.q + at.n - was.n) * SHEET.speed;
   rolled[1] += (at.b - was.b) * NOTE.speed;
   rolled[2] += seat(at.d) - seat(was.d) + press(at.c) - press(was.c);
   Object.assign(was, at);
@@ -189,12 +178,9 @@ const scripts = [
     yield* all(run("a"), then(wait(1), keeping(HALF)));
   },
   function* briefs() {
-    /* The briefs stop one behind the other: this is the inbox. After a while the next session takes them in. The last three stay. */
+    /* Nothing leaves the agent before the visitor's answer. */
     here.queue = true;
-    for (let i = 0; i < ROUNDS; i++) {
-      if (at.a) { yield* run("a", Math.max(at.a, SHEET.full)); yield* wait(0.9); yield* run("q"); zero("a", "q"); yield* wait(0.4); }
-      yield* run("a");
-    }
+    if (saved) yield* run("n"); else if (at.n) yield* run("n", 0, 0.5, both);
   },
   function* notes() {
     for (let i = 1; i < ROUNDS; i++) { yield* keeping(); zero("k", "b"); yield* wait(0.6); }
@@ -218,12 +204,12 @@ function* yes() {
   yield* run("d");
 }
 function* undo() { yield* run("d", 0, 0.7, both); }
-let script = null, scene = 0;
+let script = null, scene = 0, saved = false;
 function direct(next) { script = next; script.next(); wake(); }
-/* One still picture of a place. The step of the visitor's yes shows the last decision. */
+/* One still picture of a place. The steps with a question show the last answer. */
 function picture(index, pictures) {
   go(index);
-  Object.assign(at, REST, pictures[index], index === 4 && approved ? { d: END.d } : {});
+  Object.assign(at, REST, pictures[index], index === 4 && approved ? { d: END.d } : index === 1 && saved ? { n: END.n } : {});
   Object.assign(was, at);
   here.queue = index < 2 && at.a > 0;
   draw();
@@ -244,7 +230,7 @@ function enter(next) {
 
 /* ---- Scroll ---- */
 const header = $(".top"), links = $$(".top nav a[href^='#']"), get = $(".get");
-const chapters = [["how", ".line"], ["", "#files"], ["ask", "#ask"], ["install", "#install"], ["limits", "#limits"], ["contribute", "#contribute"]].map(([name, query]) => ({ name, el: $(query) }));
+const chapters = [["how", ".line"], ["", ".two"], ["", "#files"], ["ask", "#ask"], ["install", "#install"], ["limits", "#limits"], ["contribute", "#contribute"]].map(([name, query]) => ({ name, el: $(query) }));
 function look() {
   const middle = innerHeight * 0.5;
   let next = 0;
@@ -257,6 +243,8 @@ function look() {
   get.classList.toggle("here", current === "install");
   layers();
 }
+
+const live = $("#said");
 
 /* ---- Time ---- */
 /* The drawing is worked out again only while something moves. */
@@ -283,10 +271,17 @@ still.addEventListener("change", () => { rests() ? pose() : enter(scene); });
 addEventListener("scroll", look, { passive: true });
 addEventListener("resize", look);
 
+/* Without the script there is nothing to press, so the script makes the buttons. */
+function pressable(place) {
+  const press = Object.assign(document.createElement("button"), { type: "button" });
+  press.append(...place.childNodes);
+  place.append(press);
+  return press;
+}
 /* ---- The visitor's yes ---- */
 const answer = $(".answer"), does = $(".does"), again = $(".again"), button = $(".approve");
 const RULE = "TST-12 Wait for a ready signal and never for a fixed time [All projects / Tests that start a server]";
-const BEFORE = [answer.textContent, does.textContent], AFTER = [RULE, "Opens the rule: poll the port, then start the tests."];
+const BEFORE = [answer.textContent, does.textContent], AFTER = [`The journal suggests: ${RULE}`, "Opens the rule: poll the port, then start the tests."];
 [answer, does].forEach((el, i) => { el.parentNode.dataset.full = AFTER[i]; });
 let approved = false, told = false;
 function tell(value) {
@@ -298,6 +293,7 @@ function tell(value) {
 function decide(value) {
   approved = value;
   root.classList.toggle("yes", value);
+  mark("rule", value ? "yes" : null);
   button.classList.toggle("done", value);
   value ? button.setAttribute("aria-disabled", "true") : button.removeAttribute("aria-disabled");
   again.hidden = !value;
@@ -323,14 +319,190 @@ for (const el of $$(".whole [data-on]")) {
   el.addEventListener("click", () => tag.click());
 }
 
-/* ---- What you can ask: one lit at a time ---- */
-/* Without the script there is nothing to press, so the script makes the buttons. */
-function pressable(place) {
-  const press = Object.assign(document.createElement("button"), { type: "button" });
-  press.append(...place.childNodes);
-  place.append(press);
-  return press;
+/* ---- Terminals: the command is typed when the window comes into view, then its answer appears line by line.
+   The text keeps its place from the start, so nothing moves around it. ---- */
+function type(win) {
+  if (!win?.lines) return;
+  win.classList.remove("out");
+  win.offsetWidth;
+  win.classList.add("out");
 }
+for (const win of $$(".win:has(.typed)")) {
+  const typed = $(".typed", win), words = typed.textContent.match(/\S+\s*/g).map((text) => Object.assign(document.createElement("i"), { textContent: text }));
+  typed.replaceChildren(...words);
+  /* The answer of a command is plain text: each line gets its own element. */
+  if (typed.closest("code")) for (const node of [...typed.parentNode.childNodes]) if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) {
+    node.replaceWith(...node.textContent.split(/(?<=\n)/).map((text) => Object.assign(document.createElement("span"), { className: "row-out", textContent: text })));
+  }
+  const lines = typed.closest("code") ? $$(".row-out", win) : [...$(".term", win).children].filter((el) => el !== typed);
+  words.forEach((word, i) => { word.style.transitionDelay = `${200 + i * 110}ms`; });
+  lines.forEach((el, i) => { el.classList.add("row-out"); el.style.transitionDelay = `${200 + words.length * 110 + 350 + i * (lines.length > 6 ? 90 : 320)}ms`; });
+  win.lines = lines;
+  win.classList.add("types");
+  new IntersectionObserver(([entry], self) => { if (entry.isIntersecting) { type(win); self.disconnect(); } }, { rootMargin: "0px 0px -35% 0px" }).observe(win);
+}
+
+/* ---- The switch: with the journal on, the lesson of one agent reaches the others ---- */
+const wired = $("#shared"), power = $(".switch", wired);
+function connect(on) {
+  wired.classList.toggle("joined", on);
+  power.setAttribute("aria-checked", on);
+  $(".when-on", wired).hidden = !on;
+  $(".when-off", wired).hidden = on;
+}
+const flip = () => connect(power.getAttribute("aria-checked") !== "true");
+power.addEventListener("click", flip);
+$(".board", wired).addEventListener("click", flip);
+/* The first time it comes into view the drawing plays the change from off to on. The words already say what it shows. */
+if (!rests()) wired.classList.remove("joined");
+new IntersectionObserver(([entry], self) => {
+  if (!entry.isIntersecting) return;
+  self.disconnect();
+  setTimeout(() => wired.classList.toggle("joined", power.getAttribute("aria-checked") === "true"), rests() ? 0 : 350);
+}, { threshold: 0.5 }).observe($(".art", wired));
+
+/* ---- The questions of the agents, and the list of what waits for a yes ---- */
+const ledger = $("[data-ledger]");
+function mark(name, said) {
+  const row = $(`[data-of="${name}"]`, ledger);
+  row.classList.toggle("said-yes", said === "yes");
+  row.classList.toggle("said-no", said === "no");
+  $("dd", row).textContent = said ? row.dataset[said] : "Asks you";
+}
+const session = $(".session .picks"), result = $(".session .result");
+result.textContent = "";
+session.addEventListener("click", ({ target }) => {
+  const pick = target.closest(".pick");
+  if (!pick) return;
+  for (const each of $$(".pick", session)) each.setAttribute("aria-pressed", each === pick);
+  result.textContent = result.dataset[pick.dataset.say];
+  mark("brief", pick.dataset.say);
+  saved = pick.dataset.say === "yes";
+  if (rests()) { picture(1, POSES); go(scene); } else enter(1);
+});
+for (const pick of $$(".pick", session)) pick.setAttribute("aria-pressed", "false");
+
+const stack = $(".stack"), notes = $$("li", stack), empty = $(".empty");
+let shown = 0;
+/* "Yes" alone does not say to what: each answer names its question. */
+for (const asks of $$(":is(.session .term, .stack .msg) :is(.agent, .asks)")) {
+  const picks = $$(".pick", asks.parentNode);
+  if (picks.length) asks.id = `asks-${picks[0].parentNode.dataset.asks ?? asks.closest("[data-asks]").dataset.asks}`;
+  for (const pick of picks) pick.setAttribute("aria-describedby", asks.id);
+}
+function pile() {
+  notes.forEach((el, i) => { el.classList.toggle("front", i === shown); i === shown ? el.removeAttribute("aria-hidden") : el.setAttribute("aria-hidden", "true"); el.classList.toggle("next", i === shown + 1); el.classList.toggle("last", i === shown + 2); });
+  stack.classList.toggle("done-all", shown === notes.length);
+  empty.hidden = shown < notes.length;
+}
+/* A double click or a key that is held down answers one question, not two. */
+stack.addEventListener("keydown", (event) => { if (event.repeat) event.preventDefault(); });
+stack.addEventListener("click", ({ target, detail }) => {
+  const pick = target.closest(".pick");
+  if (!pick || detail > 1) return;
+  const { asks } = notes[shown].dataset, { say } = pick.dataset;
+  mark(asks, say);
+  live.textContent = `${$(`[data-of="${asks}"] dt`, ledger).textContent}. ${$(`[data-of="${asks}"] dd`, ledger).textContent}.`;
+  shown += 1;
+  pile();
+  /* The message that had the focus is gone: the same answer of the next one takes it. */
+  (notes[shown] ? $(`[data-say="${say}"]`, notes[shown]) : $("button", empty)).focus({ preventScroll: true });
+});
+$("[data-restack]").addEventListener("click", () => {
+  for (const { dataset } of notes) mark(dataset.asks, null);
+  shown = 0;
+  live.textContent = "";
+  pile();
+  $(".pick", notes[0]).focus({ preventScroll: true });
+});
+pile();
+
+/* ---- One note, as a brief and as the keeper files it ---- */
+for (const box of $$(".panes")) {
+  const panes = $$(".pane", box), bar = Object.assign(document.createElement("div"), { className: "tabs" });
+  bar.setAttribute("role", "tablist");
+  bar.setAttribute("aria-label", box.dataset.name);
+  const tabs = panes.map((pane, i) => {
+    const tab = Object.assign(document.createElement("button"), { type: "button", id: `tab-${i}`, textContent: pane.dataset.tab });
+    pane.id = `pane-${i}`;
+    for (const [el, set] of [[tab, { role: "tab", "aria-controls": pane.id }], [pane, { role: "tabpanel", "aria-labelledby": tab.id, tabindex: 0 }]]) for (const [key, value] of Object.entries(set)) el.setAttribute(key, value);
+    bar.append(tab);
+    return tab;
+  });
+  const choose = (next) => tabs.forEach((tab, i) => { tab.setAttribute("aria-selected", i === next); tab.tabIndex = i === next ? 0 : -1; panes[i].hidden = i !== next; });
+  tabs.forEach((tab, i) => tab.addEventListener("click", () => choose(i)));
+  bar.addEventListener("keydown", (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = (tabs.indexOf(document.activeElement) + step + tabs.length) % tabs.length;
+    choose(next);
+    tabs[next].focus();
+  });
+  box.prepend(bar);
+  choose(1);
+}
+
+/* ---- What each agent gets ---- */
+const agents = $$(".agent-card");
+/* The chosen card stands in front. The next one waits on its right and the other on its left. */
+function front(card) {
+  const first = agents.indexOf(card);
+  agents.forEach((each, i) => {
+    ["on", "after", "before"].forEach((place, k) => each.classList.toggle(place, (i - first + agents.length) % agents.length === k));
+    $("h3 button", each).setAttribute("aria-pressed", each === card);
+  });
+}
+for (const card of agents) { pressable($("h3", card)); $(".face", card).addEventListener("click", () => front(card)); }
+front(agents[0]);
+
+/* ---- A question, and what the session receives ---- */
+const FOUND = {
+  rule: "TST-12 Wait for a ready signal and never for a fixed time",
+  note: "JRN-1 Remove a git worktree that still holds untracked files",
+  none: "nothing, because no advice fits this question",
+};
+$(".tries").addEventListener("change", ({ target }) => {
+  const box = $("[data-try='journal']");
+  $(".match").textContent = FOUND[target.value];
+  box.classList.toggle("silent", target.value === "none");
+  if (target.value !== "none") box.dispatchEvent(new Event("pointerenter"));
+});
+
+/* ---- The answers of the visitor go into every copy of the prompt ---- */
+const wants = { briefs: 40, days: 3, news: true, hook: false }, LIMITS = { briefs: [5, 100], days: [1, 14] };
+const form = $(".answers"), prompts = $$("#cmd-prompt, #cmd-ask").map((el) => [el, el.textContent]);
+function fill() {
+  const { briefs, days, news, hook } = wants, lines = [];
+  if (briefs !== 40 || days !== 3) lines.push(`Import at ${briefs} waiting briefs or after ${days} ${days === 1 ? "day" : "days"} (${days * 24} hours).`);
+  if (!news) lines.push("Turn off the daily check for a new release.");
+  if (hook) lines.push("Turn on the hook that suggests advice when I ask, in Claude Code and Codex if I use them. Ask me about the other hooks.");
+  const text = lines.length ? `My answers: ${lines.join(" ")}` : "";
+  for (const [el, full] of prompts) {
+    const added = Object.assign(document.createElement("span"), { className: "set", textContent: text });
+    /* Under the first line, where the visitor sees them change. */
+    const cut = full.indexOf("\n") + 1;
+    el.replaceChildren(full.slice(0, cut), ...(text ? [added, "\n"] : []), full.slice(cut));
+  }
+  $("[data-set='briefs']", form).textContent = briefs;
+  $("[data-set='days']", form).textContent = `${days} day${days === 1 ? "" : "s"}`;
+  for (const name of ["news", "hook"]) $(`[data-set="${name}"]`, form).setAttribute("aria-checked", wants[name]);
+  for (const el of $$("[data-step]", form)) {
+    const name = $("output", el.parentNode).dataset.set, next = wants[name] + +el.dataset.step;
+    next < LIMITS[name][0] || next > LIMITS[name][1] ? el.setAttribute("aria-disabled", "true") : el.removeAttribute("aria-disabled");
+  }
+}
+form.addEventListener("click", ({ target }) => {
+  const step = target.closest("[data-step]"), turned = target.closest(".switch");
+  if (step && !step.hasAttribute("aria-disabled")) wants[$("output", step.parentNode).dataset.set] += +step.dataset.step;
+  else if (turned) wants[turned.dataset.set] = !wants[turned.dataset.set];
+  else return;
+  fill();
+  live.textContent = $("#cmd-prompt .set")?.textContent ?? "The prompt has no added answers.";
+});
+fill();
+
+/* ---- What you can ask: one lit at a time ---- */
 const cols = $$(".col");
 cols.forEach((col) => pressable($("h3", col)));
 /* The band under the columns is as high as the longest of its five texts, at any text size. */
@@ -350,14 +522,19 @@ function light(col, pressed = null) {
   const title = pressed && $("h3", pressed), top = title?.getBoundingClientRect().top;
   repeats = 0;
   for (const el of cols) { el.classList.toggle("on", el === col); el.classList.toggle("run", el === col); $("h3 button", el).setAttribute("aria-expanded", el === col); }
+  if (col) type($(".win", col));
   /* On a small screen the card above closes. The title that was pressed stays under the finger. */
   const moved = title ? title.getBoundingClientRect().top - top : 0;
   /* Two short scrolls also end a smooth one that began before the card above closed. */
   if (title && stacked()) for (const top of [moved + 1, -1]) scrollBy({ top, behavior: "instant" });
   /* Enter can come while the page still scrolls to the title that the keyboard has reached. */
   if (title && stacked()) { const box = title.getBoundingClientRect(); if (box.top < header.offsetHeight || box.bottom > innerHeight) reach(title); }
-  /* Side by side, the text stands under the columns: it comes into view when it is under the edge of the window. */
-  if (pressed && !stacked()) $(".more", pressed).scrollIntoView({ block: "nearest" });
+  /* Side by side, the text stands under the columns: it comes into view when it is under the edge of the window. In a low window the title stays and the end of the text waits below. */
+  if (pressed && !stacked()) {
+    const below = $(".more", pressed).getBoundingClientRect().bottom + 16 - innerHeight;
+    const down = Math.min(below, title.getBoundingClientRect().top - header.offsetHeight - 12);
+    if (down > 0) scrollBy({ top: down });
+  }
 }
 /* The lit machine repeats its work twice while it is in view, then it rests. */
 let replay = 0, repeats = 0;
@@ -547,7 +724,7 @@ for (const box of uses) box.addEventListener("change", () => {
 });
 
 /* ---- Copy. If the browser refuses, the command next to the button is selected and the button names the keys until the next action. ---- */
-const live = $("#said"), mac = /Mac/.test(navigator.platform);
+const mac = /Mac/.test(navigator.platform);
 /* The button whose message is shown: the end of an earlier copy leaves the message of a later one in place. */
 let newest = null;
 const KEYS = matchMedia("(pointer: coarse)").matches ? "Selected" : `Press ${mac ? "⌘C" : "Ctrl+C"}`;

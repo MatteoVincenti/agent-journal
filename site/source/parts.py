@@ -3,6 +3,7 @@
 import math
 
 from iso import P, box, el, g, lines, on, path, prism, rect, ring, rounded, slab, words  # noqa: F401
+from marks import lying
 
 W, D = 46, 62
 
@@ -58,8 +59,8 @@ def note(x, y, z, w=W, d=D, h=9, m=""):
     )
 
 
-def terminal(x, y, z, w=30, d=44, h=42, glyph=True):
-    """An agent: a terminal with its prompt on the glass."""
+def terminal(x, y, z, w=30, d=44, h=42, glyph=True, who=None):
+    """An agent: a terminal with its prompt on the glass, or with the mark of the agent that it is."""
     face = x + w
     out = box(x, y, z, w, d, h, 5)
     out += on("x", face, rect(y + 5, z + 9, d - 10, h - 15, 3), "k")
@@ -70,22 +71,33 @@ def terminal(x, y, z, w=30, d=44, h=42, glyph=True):
             path([P(face, a, b), P(face, a - 7 * u, b - 6 * u), P(face, a, b - 14 * u)], False),
             path([P(face, a - 11 * u, b - 14 * u), P(face, a - 20 * u, b - 14 * u)], False),
         )
-        if glyph
+        if glyph and not who
         else ""
     )
+    if who:
+        out += emblem(who, x, y, z, w, d, h)
     out += lines("x", face, [((y + 7, z + 4.5), (y + 16, z + 4.5))]) + ring("x", face, y + d - 9, z + 4.5, 1.3)
     out += lines("y", y + d, [((x + 7 + 4 * i, z + 9), (x + 7 + 4 * i, z + h - 12)) for i in range(4)])
     return out
 
 
-def screen(x, y, z, w=30, d=44, h=42):
-    """The same glass when a rule has arrived: yellow, with a tick."""
+def emblem(who, x, y, z, w, d, h, tone="mk"):
+    """The mark of an agent in the middle of the glass of its terminal."""
+    return lying(who, x + w, y + d / 2, z + 9 + (h - 15) / 2, min((d - 10) * 0.72, (h - 15) * 0.92), tone)
+
+
+def screen(x, y, z, w=30, d=44, h=42, who=None):
+    """The same glass when a rule has arrived: yellow, with the mark of the agent or a tick."""
     face, u = x + w, d / 44
     a, b = y + d - 13, z + h - 20
     return (
         on("x", face, rect(y + 5, z + 9, d - 10, h - 15, 3), "ta")
         + on("x", face, rect(y + 5, z + 9, d - 10, h - 15, 3), "o")
-        + el("e2", path([P(face, a, b - 2 * u), P(face, a - 6 * u, b - 8 * u), P(face, a - 18 * u, b + 4 * u)], False))
+        + (
+            emblem(who, x, y, z, w, d, h, "mk lit-mark")
+            if who
+            else el("e2", path([P(face, a, b - 2 * u), P(face, a - 6 * u, b - 8 * u), P(face, a - 18 * u, b + 4 * u)], False))
+        )
     )
 
 

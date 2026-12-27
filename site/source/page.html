@@ -31,6 +31,7 @@
 <script type="application/ld+json">{{data}}</script>
 </head>
 <body>
+{{marks}}
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top">
   <a class="name" href="#main"><picture><source media="(min-width: 30em)" srcset="logo.svg" width="2325" height="360"><img src="symbol.svg" alt="Agent journal" width="240" height="360"></picture></a>
@@ -46,13 +47,13 @@
     <h1><span><i>Your agents keep the journal.</i></span> <span><i>You say yes.</i></span></h1>
     <div class="pitch"><p class="lead">What one agent learns, the next one does not know. Agent journal is a shared memory for Claude Code, Codex and GitHub Copilot CLI. They propose what they learned, and a rule counts only after you approve it.</p>
     <div class="start">
-      <div class="one-step"><p class="do"><b>1</b> In a macOS or Linux terminal with Git, Node.js and <a href="#python">Python 3.9+ (FTS5)</a></p>
+      <div class="one-step win"><p class="do bar"><span class="sq" aria-hidden="true"></span><span><b>1</b> In a macOS or Linux terminal with Git, Node.js and <a href="#python">Python 3.9+ (FTS5)</a></span></p>
       <div class="cmd"><code class="one" id="cmd-first">{{install}}</code><button class="solid" type="button" data-copy="cmd-first"><span class="was">Copy<span class="vh"> install command</span></span><span class="now">Copied</span>{{copy}}</button></div>
       <div class="mine needs"><label><input type="checkbox" data-use="claude" checked> I use Claude Code</label><label><input type="checkbox" data-use="quiet"> Turn off the installer’s reports</label></div>
       <p class="also" hidden><code>-a codex</code> also serves Copilot CLI.</p>
       <p class="bare">Without Claude Code, leave out <code>-a claude-code</code>.</p></div>
       <p class="trust">A skill runs with the permissions of your agent: <a href="https://github.com/MatteoVincenti/agent-journal/tree/v{{version}}/skills/journal">read its files first</a>.</p>
-      <div class="second"><p class="do"><b>2</b> To your agent</p>
+      <div class="second"><p class="do"><b>2</b> To your agent <span class="trio" aria-hidden="true">{{mark-claude}}{{mark-codex}}{{mark-copilot}}</span></p>
       <div class="cmd"><details class="peek"><summary><span class="shut">Read the setup prompt</span><span class="open">Hide the prompt</span></summary><code id="cmd-ask">{{prompt}}</code></details><button class="solid" type="button" data-copy="cmd-ask"><span class="was">Copy<span class="vh"> prompt for the agent</span></span><span class="now">Copied</span>{{copy}}</button></div></div>
     </div></div>
   </div>
@@ -75,46 +76,112 @@
   </div></div>
   </section>
 
+  <section class="wire-up joined" id="shared">
+    <div class="tells"><h2>One lesson, every agent</h2>
+      <p class="needs">Codex and Copilot CLI are about to meet a problem that Claude Code has already solved. Turn the journal on or off to see what they can find.</p>
+      <button class="switch needs" type="button" role="switch" aria-checked="true"><span class="track" aria-hidden="true"></span><span>Shared journal</span><span class="state" aria-hidden="true"><i>On</i><i>Off</i></span></button>
+      <div class="told-by" role="status"><p class="when-on">Claude Code proposes the lesson and you say yes. Later sessions of Codex and Copilot CLI in the same project can find it.</p><p class="when-off" hidden>The lesson stays in the session that learned it. The next two start without it.</p></div></div>
+    <div class="art">{{line}}</div>
+  </section>
+
   <div class="intro" id="how"><h2>How it works</h2><p>A lesson becomes a rule in four steps.</p></div>
   <section class="step" id="brief" data-scene="1"><div class="panel">
     <div class="says"><h3>An agent proposes a brief</h3>
-      <p>Browser tests failed because the server was not ready. At the end of the session the agent proposes a short brief. Say yes, and it waits in the inbox.</p>
-      <p class="aside">This journal is an invented example.</p></div>
+      <p>Browser tests failed because the server was not ready. At the end of the session the agent proposes a short brief. Say yes, and it waits in the inbox. Searches in the same project already find it there.</p>
+      <p class="aside">This journal is an invented example, and its files and output are shortened.<span class="needs"> You can answer the agent here.</span></p></div>
     <div class="scene">{{scene1}}</div>
-    <figure class="file"><figcaption>inbox/inbox.md</figcaption>
-<pre><code><span>## Brief 2026-12-25T14:02Z Claude harbor-web</span><span>What happened: Two runs of the browser tests failed with Playwright 1.66 because they started before the server port was open.</span><span class="same">What to do next time: Poll the port, then start the tests.</span><span>Evidence: The test run printed `connect ECONNREFUSED 127.0.0.1:4173`.</span></code></pre></figure>
+    <figure class="win session"><figcaption class="bar"><span class="sq" aria-hidden="true"></span><span class="at">{{folder}}~/harbor-web</span><span class="who">{{mark-claude}}Claude Code</span></figcaption>
+      <div class="term">
+        <p class="typed">npx playwright test</p>
+        <p class="res">Error: apiRequestContext.get: connect ECONNREFUSED 127.0.0.1:4173</p>
+        <p class="agent"><span class="vh">Agent: </span>The tests started before the server. I polled the port first and now they pass. Shall I save this for later sessions?</p>
+        <dl class="brief"><div><dt>What happened</dt><dd>Two runs failed with Playwright 1.66: the tests started before the server port was open.</dd></div><div class="same"><dt>What to do next time</dt><dd>Poll the port, then start the tests.</dd></div><div><dt>Evidence</dt><dd>`connect ECONNREFUSED 127.0.0.1:4173`</dd></div></dl>
+        <div class="picks needs" data-asks="brief"><button class="pick" type="button" data-say="yes">Yes, save it</button><button class="pick" type="button" data-say="no">No</button></div>
+        <p class="you bare">Yes, save it</p>
+        <p class="res result" role="status" data-yes="Added. 3 briefs waiting, oldest 26 h." data-no="Nothing is saved.">Added. 3 briefs waiting, oldest 26 h.</p>
+      </div></figure>
   </div></section>
   <section class="step" id="keeper" data-scene="2"><div class="panel">
     <div class="says"><h3>The keeper files a note</h3>
-      <p>When <data data-fact="briefs" value="40">40</data> briefs are waiting, or the oldest is <data data-fact="hours" value="72">three days</data> old, your next session starts the keeper, a second agent. It turns briefs into notes, keeps the evidence and gives each note a number, here <span class="id">JRN-3</span>. From then on a later session can find the note.</p>
-      <p>When you correct an agent, it proposes a brief too, and after your yes the keeper files it at once. For 30 days the journal can suggest it in that project, marked “owner said, not verified”.</p>
-      <p class="aside">The keeper runs in the client you already use, with its model, and counts against your usage there.</p></div>
+      <p>The keeper, a second agent, starts when <data data-fact="briefs" value="40">40</data> briefs are waiting or the oldest is <data data-fact="hours" value="72">three days</data> old. Your agent checks this each time it searches or saves. The keeper turns briefs into notes, keeps the evidence and gives each note a number, here <span class="id">JRN-3</span>. From then on a session opens the note instead of the brief.</p>
+      <p class="aside">The keeper runs in the client you already use, with its model, and counts against your usage there.</p>
+      <details class="about"><summary>When you correct an agent</summary><div><p>It proposes a brief too, and after your yes the keeper files it at once. For 30 days the journal can suggest it in that project, marked “owner said, not verified”.</p></div></details></div>
     <div class="scene">{{scene2}}</div>
-    <figure class="file"><figcaption>wiki/entries/<wbr><span>JRN-3</span> Wait for the port….md</figcaption>
-<pre><code><span># Wait for the port before the browser tests</span><span>confidence: Verified</span><span>tools: Playwright 1.66</span><span>## What to do</span><span class="same">Poll the port, then start the tests.</span></code></pre></figure>
+    <div class="win panes" data-name="The same lesson">
+      <div class="pane" data-tab="The brief"><p class="where">inbox/inbox.md</p>
+<pre><code><span>## Brief 2026-12-08T14:02Z Claude harbor-web</span><span>What happened: Two runs of the browser tests failed with Playwright 1.66 because they started before the server port was open.</span><span class="same">What to do next time: Poll the port, then start the tests.</span><span>Evidence: The test run printed `connect ECONNREFUSED 127.0.0.1:4173`.</span></code></pre></div>
+      <div class="pane first-pane" data-tab="The note"><p class="where">wiki/entries/JRN-3 Wait for the port….md</p>
+<pre><code><span>confidence: Verified</span><span>tools: Playwright 1.66</span><span># Wait for the port before the browser tests</span><span>## What to do</span><span class="same">Poll the port, then start the tests.</span><span>## Evidence</span><span>The test run printed `connect ECONNREFUSED 127.0.0.1:4173`.</span></code></pre></div>
+    </div>
   </div></section>
   <section class="step" id="curator" data-scene="3"><div class="panel">
     <div class="says"><h3>The curator drafts a rule</h3>
-      <p>The curator is another agent. It starts when <data data-fact="entries" value="20">20</data> notes shared by all projects gather on one subject, or when a rule fails or its source expires.</p>
-      <p>Among them it looks for notes that say the same thing on different days. Later sessions added <span class="id">JRN-5</span> and <span class="id">JRN-6</span>, the same lesson from other jobs, so it drafts one rule, <span class="id">TST-12</span>, that cites all three.</p>
-      <p class="aside">Until your yes, the journal suggests neither the rule nor its three notes. A search still finds the draft.</p></div>
+      <p>The curator is another agent. It starts when <data data-fact="entries" value="20">20</data> notes that apply to every project share a subject, or when a rule fails or its source expires.</p>
+      <p>Among them it looks for notes that say the same thing on different days. In this example twenty notes about tests have gathered, and three from two projects agree: <span class="id">JRN-3</span>, <span class="id">JRN-14</span> and <span class="id">JRN-26</span>. It drafts one rule, <span class="id">TST-12</span>, that cites them.</p>
+      <p class="aside">While the draft waits for you, the journal suggests neither the draft nor its three notes. A search can still find the draft.</p></div>
     <div class="scene">{{scene3}}</div>
-    <figure class="file"><figcaption>wiki/guidelines/Guideline — Testing.md</figcaption>
-<pre><code><span>### TST-12 Wait for a ready signal and never for a fixed time</span><span class="same">- Do: Poll the port or the health page before the first test. Do not use a fixed sleep.</span><span>- Why: A slow start made three different jobs fail.</span><span>- Sources: JRN-3, JRN-5, JRN-6</span></code></pre></figure>
+    <ol class="thread" role="list">
+      <li><span class="face-of" aria-hidden="true">{{mark-claude}}</span><div class="note"><p class="bar"><span><b>Claude Code</b> in harbor-web</span><span class="id">8 December</span></p>
+        <details open><summary><span><b>JRN-3</b> Wait for the port before the browser tests</span></summary><p class="res">connect ECONNREFUSED 127.0.0.1:4173</p></details></div></li>
+      <li><span class="face-of" aria-hidden="true">{{mark-codex}}</span><div class="note"><p class="bar"><span><b>Codex</b> in atlas-api</span><span class="id">11 December</span></p>
+        <details><summary><span><b>JRN-14</b> Wait for the health page before the smoke test</span></summary><p class="res">HTTP/1.1 503 Service Unavailable</p></details></div></li>
+      <li><span class="face-of" aria-hidden="true">{{mark-copilot}}</span><div class="note"><p class="bar"><span><b>Copilot CLI</b> in atlas-api</span><span class="id">17 December</span></p>
+        <details><summary><span><b>JRN-26</b> Wait for the database before the seed</span></summary><p class="res">FATAL: the database system is starting up</p></details></div></li>
+      <li class="draft"><span class="face-of"><img src="symbol.svg" alt="" width="240" height="360"></span><div class="note"><p class="bar"><span><b>The curator</b> drafted <b>TST-12</b></span><span class="badge" data-rule><span class="no">Draft</span><span class="yes">Approved</span></span></p>
+        <div><p class="title">Wait for a ready signal and never for a fixed time</p>
+        <dl><div><dt>Do</dt><dd>Poll the port, the health page or the database until it is ready, before the first test or seed. Do not use a fixed sleep.</dd></div><div><dt>Why</dt><dd>A slow start made three different jobs fail.</dd></div><div><dt>Sources</dt><dd>JRN-3, JRN-14, JRN-26</dd></div></dl></div></div></li>
+    </ol>
   </div></section>
   <section class="step" id="approve" data-scene="4"><div class="panel first">
     <div class="says"><h3>You approve the rule</h3>
       <p>When the curator finishes, the agent shows you its drafts and asks which ones you accept. You answer in the chat.<span class="needs"> Here the button is your answer: press it and watch the rule reach a later session.</span></p>
-      <p class="rule"><b>TST-12 Wait for a ready signal and never for a fixed time</b> Do: Poll the port or the health page before the first test. Do not use a fixed sleep.</p>
-      <p class="asks"><b>Agent</b> One draft is ready. Do you accept TST-12?</p>
-      <div class="gate"><button class="approve" type="button"><span class="was">Yes, approve TST-12</span><span class="now">Approved{{tick}}</span></button><button class="plain again" type="button" hidden>Reset the demo</button></div></div>
+      <div class="msg"><span class="face-of" aria-hidden="true">{{mark-claude}}</span><div><p class="from"><b>Your agent</b> <span>Claude Code</span></p>
+      <p class="asks">One draft is ready. Do you accept TST-12?</p>
+      <p class="rule"><b>TST-12 Wait for a ready signal and never for a fixed time</b> Do: Poll the port, the health page or the database until it is ready, before the first test or seed. Do not use a fixed sleep.</p>
+      <div class="gate"><button class="approve" type="button"><span class="was">Yes, approve TST-12</span><span class="now">Approved{{tick}}</span></button><button class="plain again" type="button" hidden>Reset the demo</button></div></div></div></div>
     <div class="scene">{{scene4}}</div>
-    <figure class="file talk" id="later"><figcaption>A later session, in any project</figcaption>
-      <p><b>You write</b> <span>The browser tests start before the server port is ready.</span></p>
-      <div role="status"><p class="reply"><b>Journal</b> <span><span class="answer">Suggests nothing yet: TST-12 is a draft. A search finds it, marked as a draft.</span></span></p>
-      <p><b>Agent</b> <span><span class="does">Gets no advice unless it searches, so it may add a fixed sleep.</span></span></p></div>
-      <p class="note">The journal speaks first only with an optional hook, a small script that your client runs when you ask. <a href="#limits">Copilot CLI has no such suggestion</a></p></figure>
+    <figure class="win talk" id="later"><figcaption class="bar"><span class="sq" aria-hidden="true"></span><span class="at">{{folder}}~/atlas-api</span><span class="who">{{mark-codex}}Codex, later</span></figcaption>
+      <div class="term"><p class="you"><span class="vh">You write: </span>The browser tests start before the server port is ready.</p>
+      <div role="status"><p class="reply res"><span><span class="answer">The journal suggests nothing: TST-12 is still a draft.</span></span></p>
+      <p class="agent"><span class="vh">Agent: </span><span><span class="does">No recorded advice reached me.</span></span></p></div></div></figure>
+    <p class="aside beneath">To get advice without a search, turn on an optional hook, a small script that your client runs when you ask. <a href="#agents">See what each agent gets</a></p>
   </div></section>
+</div>
+
+<div class="two">
+<section class="asks-you" id="yes">
+  <h2>What waits for your yes</h2>
+  <p>Agents work by themselves up to a point, then they ask. These messages are examples.<span class="needs"> Answer them and watch the list.</span></p>
+  <div class="pile"><ol class="stack" role="list">
+    <li class="msg" data-asks="share"><span class="face-of" aria-hidden="true">{{mark-codex}}</span><div><p class="from"><b>Your agent</b> <span>Codex</span></p><p class="asks">JRN-8 also proved right in a second project. Shall it count in all projects?</p><div class="picks needs"><button class="pick" type="button" data-say="yes">Yes</button><button class="pick" type="button" data-say="no">No</button></div></div></li>
+    <li class="msg" data-asks="global"><span class="face-of" aria-hidden="true">{{mark-claude}}</span><div><p class="from"><b>Your agent</b> <span>Claude Code</span></p><p class="asks">Setup adds a short section to your CLAUDE.md. You have seen the text. Shall I write it?</p><div class="picks needs"><button class="pick" type="button" data-say="yes">Yes</button><button class="pick" type="button" data-say="no">No</button></div></div></li>
+    <li class="msg" data-asks="release"><span class="face-of" aria-hidden="true">{{mark-codex}}</span><div><p class="from"><b>Your agent</b> <span>Codex</span></p><p class="asks">Release <span data-fact="version">{{version}}</span> is out. Shall I install it?</p><div class="picks needs"><button class="pick" type="button" data-say="yes">Yes</button><button class="pick" type="button" data-say="no">No</button></div></div></li>
+    <li class="msg" data-asks="purge"><span class="face-of" aria-hidden="true">{{mark-claude}}</span><div><p class="from"><b>Your agent</b> <span>Claude Code</span></p><p class="asks">The dry run lists two notes of old-shop. Shall I delete them?</p><div class="picks needs"><button class="pick" type="button" data-say="yes">Yes</button><button class="pick" type="button" data-say="no">No</button></div></div></li>
+  </ol><p class="empty" hidden><b>That is all.</b> <button class="plain" type="button" data-restack>Ask me again</button></p></div>
+  <dl class="ledger" data-ledger>
+    <div data-of="brief" data-yes="Yes: waits in the inbox" data-no="No: not saved"><dt>Save a brief</dt><dd class="badge">Asks you</dd></div>
+    <div data-of="rule" data-yes="Yes: the rule counts"><dt>Approve a rule</dt><dd class="badge">Asks you</dd></div>
+    <div data-of="share" data-yes="Yes: counts everywhere" data-no="No: stays in its project"><dt>Extend a project’s note to every project</dt><dd class="badge">Asks you</dd></div>
+    <div data-of="global" data-yes="Yes: section added" data-no="No: file unchanged"><dt>Change your global files</dt><dd class="badge">Asks you</dd></div>
+    <div data-of="release" data-yes="Yes: installed" data-no="No: nothing changes"><dt>Install a release</dt><dd class="badge">Asks you</dd></div>
+    <div data-of="purge" data-yes="Yes: notes deleted" data-no="No: nothing deleted"><dt>Delete the notes of a project</dt><dd class="badge">Asks you</dd></div>
+    <div><dt>Search, turn briefs into notes, choose the projects of a new note, draft rules</dt><dd class="badge own">By itself</dd></div>
+  </dl>
+  <p class="small">These are instructions for the agents. The tool cannot check that they asked.</p>
+</section>
+<section class="agents" id="agents">
+  <h2>The agents you already use</h2>
+  <p>They share one folder, and each has its own way in.<span class="needs"> Pick an agent to see what it gets.</span></p>
+  <div class="deck">
+    <article class="agent-card" data-agent="claude"><div class="face"><p class="kit"><span class="runs">claude</span><span>3 hooks</span></p>{{mark-claude}}<h3>Claude Code</h3></div>
+      <dl class="ledger"><div><dt>Finds the journal through</dt><dd class="badge"><code>~/.claude/CLAUDE.md</code></dd></div><div><dt>Search and record</dt><dd class="badge">Yes</dd></div><div><dt>Keeper and curator</dt><dd class="badge">Yes</dd></div><div><dt>Suggestions when you ask</dt><dd class="badge">With a hook</dd></div><div><dt>Check of the quotes in a brief</dt><dd class="badge">With a hook</dd></div><div><dt>Reminder to close a session</dt><dd class="badge">With a hook</dd></div></dl></article>
+    <article class="agent-card" data-agent="codex"><div class="face"><p class="kit"><span class="runs">codex</span><span>3 hooks</span></p>{{mark-codex}}<h3>Codex</h3></div>
+      <dl class="ledger"><div><dt>Finds the journal through</dt><dd class="badge"><code>~/.codex/AGENTS.md</code></dd></div><div><dt>Search and record</dt><dd class="badge">Yes</dd></div><div><dt>Keeper and curator</dt><dd class="badge gap">Not tried in full</dd></div><div><dt>Suggestions when you ask</dt><dd class="badge">With a hook</dd></div><div><dt>Check of the quotes in a brief</dt><dd class="badge">With a hook</dd></div><div><dt>Reminder to close a session</dt><dd class="badge">With a hook</dd></div></dl></article>
+    <article class="agent-card" data-agent="copilot"><div class="face"><p class="kit"><span class="runs">copilot</span><span>2 hooks</span></p>{{mark-copilot}}<h3>Copilot CLI</h3></div>
+      <dl class="ledger"><div><dt>Finds the journal through</dt><dd class="badge"><code>~/.copilot/copilot-instructions.md</code></dd></div><div><dt>Search and record</dt><dd class="badge">Yes</dd></div><div><dt>Keeper and curator</dt><dd class="badge gap">Not tried yet</dd></div><div><dt>Suggestions when you ask</dt><dd class="badge gap">No</dd></div><div><dt>Check of the quotes in a brief</dt><dd class="badge">With a hook</dd></div><div><dt>Reminder to close a session</dt><dd class="badge">With a hook</dd></div></dl></article>
+  </div>
+  <p class="small">Hooks are optional small scripts, and the setup asks which ones you want. Codex runs a new one only after you approve it with <code>/hooks</code>. Another client can follow the same procedures without them.</p>
+</section>
 </div>
 
 <section class="folder" id="files">
@@ -132,6 +199,13 @@
 
 <section class="beside" id="beside">
   <h2>Next to your CLAUDE.md or AGENTS.md</h2>
+  <div class="win trial">
+  <fieldset class="tries needs"><legend>Ask something and see what reaches the session</legend>
+    <label><input type="radio" name="question" value="rule" checked> The browser tests start before the server port is ready.</label>
+    <label><input type="radio" name="question" value="note"> How do I remove a git worktree that still holds files?</label>
+    <label><input type="radio" name="question" value="none"> Rename this button to Save</label></fieldset>
+  <div class="gets"><p class="bare">You ask: <q>The browser tests start before the server port is ready.</q></p><p><b>From your file</b> <span>the whole file</span></p><p role="status"><b>From the journal</b> <span class="match">TST-12 Wait for a ready signal and never for a fixed time</span></p></div>
+  <p class="small">Here the rule is approved and the optional hook is on. Without the hook, the agent has to search.</p></div>
   <div class="pair">
     <article data-try="file"><h3>The file you write</h3><div class="art">{{beside-file}}</div>
       <p><code>CLAUDE.md</code> or <code>AGENTS.md</code> holds what you remembered to write. Every session loads it, whatever you ask.</p></article>
@@ -147,34 +221,37 @@
   <div class="cols">
     <article class="col on"><h3>Find advice</h3><div class="art">{{find}}</div><div class="more">
       <div><p class="say"><b>You ask</b> <q>How do I remove a git worktree that still holds files?</q></p>
-      <p>Before a task or an answer about a tool, the agent searches by itself and opens only what applies. You can ask in the languages you set up, because for each note the keeper writes example questions to compare yours with.</p></div>
-      <div class="try"><p class="to">What your agent runs</p>
-<pre><code><b>python3 tools/journal.py find git worktree remove untracked</b>
-JRN-1 Remove a git worktree that still holds untracked files [Current, Verified, 2026-12-20, All projects]
-  Inspect the untracked files, move what matters, then remove the worktree.</code></pre></div></div></article>
+      <p>Before a task or an answer about a tool, the agent searches by itself, in English, and opens only what applies. With the optional hook, your question is matched with sample questions that the keeper writes in your languages.</p></div>
+      <div class="try"><figure class="win"><figcaption class="bar"><span class="sq" aria-hidden="true"></span><span class="at">{{folder}}~/harbor-web</span><span class="who">{{mark-copilot}}Copilot CLI runs</span></figcaption>
+<pre><code><b class="typed">python3 ~/Journal/tools/journal.py find git worktree remove untracked</b>
+JRN-1 Remove a git worktree that still holds untracked files [Current, Verified, 2026-12-07, All projects]
+  Inspect the untracked files, move what matters, then remove the worktree.
+  When: Removing a git worktree</code></pre></figure></div></div></article>
     <article class="col"><h3>Share it between projects</h3><div class="art">{{share}}</div><div class="more">
-      <div><p class="say"><b>Your agent asks</b> <q>JRN-4 now holds in a second project. Where should it count?</q></p>
-      <p>A note stays inside its project. When the same lesson holds in a second one, the agent asks you where it should count.</p></div>
-      <ul role="list"><li>In all projects</li><li>Only where a tool or a language is used</li><li>Only in the projects you name</li></ul></div></article>
+      <div><p class="say"><b>You ask</b> <q>We solved this in atlas-api too. Can both projects see the note?</q></p>
+      <p>The keeper files a new note for its project, or for all projects when the advice holds everywhere. If a note proves true in a second project, the agent asks you where it should count.</p></div>
+      <div class="msg"><span class="face-of" aria-hidden="true">{{mark-codex}}</span><div><p class="from"><b>Your agent</b> <span>Codex</span></p><p class="asks">JRN-2 also proved right in a second project. Where should it count?</p><ol class="options"><li>In all projects</li><li>Only where a tool or a language is used</li><li>Only in the projects it already names</li></ol><p class="said"><b>You</b> In all projects.</p></div></div></div></article>
     <article class="col"><h3>Recheck after an upgrade</h3><div class="art">{{recheck}}</div><div class="more">
       <div><p class="say"><b>You ask</b> <q>I now use Playwright 1.70. Which rules should I check again?</q></p>
       <p>The review lists the rules that were learned on a different version. It changes nothing by itself.</p></div>
-      <div class="try"><p class="to">What your agent runs</p>
-<pre><code><b>python3 tools/journal.py review --tool "Playwright=1.70" --impact</b>
+      <div class="try"><figure class="win"><figcaption class="bar"><span class="sq" aria-hidden="true"></span><span class="at">{{folder}}~/harbor-web</span><span class="who">{{mark-claude}}Claude Code runs</span></figcaption>
+<pre><code><b class="typed">python3 ~/Journal/tools/journal.py review --tool "Playwright=1.70" --impact</b>
 TST-12 [Approved] Check whether the advice still applies.
-  JRN-3 [Consolidated, checked 2026-12-21]: version mismatch
-    Playwright: recorded 1.66, supplied 1.70</code></pre></div></div></article>
+  JRN-3 [Consolidated, checked 2026-12-08]: version mismatch
+    Playwright: recorded 1.66, supplied 1.70</code></pre></figure></div></div></article>
     <article class="col"><h3>Grow a skill from rules</h3><div class="art">{{grow}}</div><div class="more">
       <div><p class="say"><b>You ask</b> <q>Make a skill from our rules about browser tests.</q></p>
-      <p>The agent also proposes one when approved rules describe a procedure that keeps coming back. Before it writes anything, it shows you:</p></div>
-      <ul role="list"><li>The name and when it would be used</li><li>Its steps, one line each</li><li>The rules it comes from</li></ul></div></article>
+      <p>The agent also proposes one when approved rules describe a procedure that keeps coming back. Before it writes anything, it shows you the name, the steps and the rules it comes from.</p></div>
+      <div class="msg"><span class="face-of" aria-hidden="true">{{mark-claude}}</span><div><p class="from"><b>Your agent</b> <span>Claude Code</span></p><p class="asks">Here is the skill I would write. Shall I?</p><dl class="plan"><div><dt>Name</dt><dd>browser-tests</dd></div><div><dt>Folder</dt><dd>~/.agents/skills/browser-tests</dd></div><div><dt>When</dt><dd>a change needs the browser tests</dd></div><div><dt>Steps</dt><dd>start the server, poll the port, run the tests</dd></div><div><dt>From</dt><dd>TST-12, TST-15</dd></div></dl><p class="said"><b>You</b> Yes, write it.</p></div></div></div></article>
     <article class="col"><h3>Forget a project</h3><div class="art">{{forget}}</div><div class="more">
-      <div><p class="say"><b>You ask</b> <q>The project harbor-web is deleted. Remove its notes.</q></p>
-      <p>The first run is a rehearsal. You see every note that would go, and nothing changes until you confirm.</p></div>
-      <div class="try"><p class="to">What your agent runs</p>
-<pre><code><b>python3 tools/journal.py purge --project harbor-web</b>
-Dry run for harbor-web. Nothing was changed.
-  - JRN-4 Roll back a migration before editing it</code></pre></div></div></article>
+      <div><p class="say"><b>You ask</b> <q>The project old-shop is deleted. Remove its notes.</q></p>
+      <p>The first run is a rehearsal. You see every note that would go, you choose what happens to a note shared with another project, and nothing changes until you confirm. The code proves that no note has changed since.</p></div>
+      <div class="try"><figure class="win"><figcaption class="bar"><span class="sq" aria-hidden="true"></span><span class="at">{{folder}}~/harbor-web</span><span class="who">{{mark-codex}}Codex runs</span></figcaption>
+<pre><code><b class="typed">python3 ~/Journal/tools/journal.py purge --project old-shop</b>
+Dry run for old-shop. Nothing was changed.
+  - JRN-7 Roll back a migration before editing it
+  - JRN-9 Name the release branch after its date
+Owner confirmation code: 2867b71fc13f</code></pre></figure></div></div></article>
   </div>
   <p class="small">The journal in the examples is invented and the output is shortened.</p>
 </section>
@@ -188,15 +265,22 @@ Dry run for harbor-web. Nothing was changed.
       <p>A skill runs with the permissions of your agent, so <a href="https://github.com/MatteoVincenti/agent-journal/tree/v{{version}}/skills/journal">read its files first</a>.</p>
       <div class="cmd"><code class="one" id="cmd-install" data-fact="install">{{install}}</code><button class="solid" type="button" data-copy="cmd-install"><span class="was">Copy<span class="vh"> the command</span></span><span class="now">Copied</span>{{copy}}</button></div>
       <div class="mine needs"><label><input type="checkbox" data-use="claude" checked> I use Claude Code</label><label><input type="checkbox" data-use="quiet"> Turn off the installer’s reports</label></div>
+      <details class="about"><summary>What the command does</summary><div>
       <p>It downloads the skill to <code>~/.agents/skills/journal</code><span class="linked"> and links it for Claude Code</span>. Codex and Copilot CLI read that folder without a link, so the command is the same for one of them or for both.<span class="bare"> Without Claude Code, leave out <code>-a claude-code</code>.</span></p>
       <p>The installer is a third-party tool. <code>DISABLE_TELEMETRY=1</code> before the command turns off its anonymous reports.</p>
+      </div></details>
       <p>To check the result, run <code>npx skills ls -g</code>: the list names <span class="id"><code>journal</code>.</span> If it does not, <a href="#missing">see what to do</a>.</p></li>
     <li data-layer="0" id="prompt"><h3>Give this to your agent</h3>
-      <div class="cmd"><code id="cmd-prompt" data-fact="prompt">{{prompt}}</code><button class="solid" type="button" data-copy="cmd-prompt"><span class="was">Copy<span class="vh"> the setup prompt</span></span><span class="now">Copied</span>{{copy}}</button></div>
-      <p>Use the agent you already have. It creates the journal folder and copies the script into it.</p></li>
+      <p>Use the agent you already have. It creates the journal folder and copies the script into it.<span class="needs"> What you change here goes into the prompt as your answer, and the agent asks about the rest.</span></p>
+      <div class="setup"><div class="answers needs" role="group" aria-label="Your answers, added to the prompt">
+        <div class="opt"><span id="q-briefs">File the briefs when this many wait</span><span class="count" role="group" aria-labelledby="q-briefs"><button type="button" data-step="-5" aria-label="Fewer briefs">−</button><output aria-live="off" data-set="briefs">40</output><button type="button" data-step="5" aria-label="More briefs">+</button></span></div>
+        <div class="opt"><span id="q-days">Or when the oldest has waited</span><span class="count" role="group" aria-labelledby="q-days"><button type="button" data-step="-1" aria-label="Fewer days">−</button><output aria-live="off" data-set="days">3 days</output><button type="button" data-step="1" aria-label="More days">+</button></span></div>
+        <div class="opt"><span id="q-news">Look for a new release once a day</span><button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="q-news" data-set="news"><span class="track" aria-hidden="true"></span><span class="state" aria-hidden="true"><i>On</i><i>Off</i></span></button></div>
+        <div class="opt"><span id="q-hook">Suggest advice when I ask, in Claude Code and Codex</span><button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="q-hook" data-set="hook"><span class="track" aria-hidden="true"></span><span class="state" aria-hidden="true"><i>On</i><i>Off</i></span></button></div></div>
+      <div class="cmd"><code id="cmd-prompt" data-fact="prompt">{{prompt}}</code><button class="solid" type="button" data-copy="cmd-prompt"><span class="was">Copy<span class="vh"> the setup prompt</span></span><span class="now">Copied</span>{{copy}}</button></div></div></li>
     <li data-layer="2"><h3>Answer its questions</h3>
-      <p>It asks where the journal lives, which agents use it, which languages you ask in, when the keeper files waiting briefs and whether to look for a new release once a day. It shows every change to your global files before it makes it.</p>
-      <p>It also asks which optional hooks you want. These small scripts suggest advice when you ask a question, check the quotes in a brief and remind you to close a long session.</p>
+      <p>It asks where the journal lives, which agents use it, whether you already keep a journal or notes and which languages you ask in.<span class="bare"> It also asks when the keeper and the curator start and whether to look for a new release once a day.</span> It shows every change to your global files before it makes it.</p>
+      <p>It also asks which optional hooks you want. These small scripts suggest advice when you ask a question, check the quotes in a brief and remind the agent to close a long session.</p>
       <p>It ends with a test on an invented project and a report: where the journal is, which files changed and what it did not test. For daily use, <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#what-do-you-want-to-do">read the user guide</a>.</p></li>
   </ol>
   <div class="rig"><div class="rigin">{{layers}}
@@ -213,7 +297,7 @@ Dry run for harbor-web. Nothing was changed.
         <button class="solid" type="button" data-copy="cmd-python"><span class="was">Copy<span class="vh"> the Python check</span></span><span class="now">Copied</span>{{copy}}</button></div></dd></div>
       <div><dt>The agent does not find <code>SETUP.md</code></dt><dd>It is in <code>~/.agents/skills/journal</code>. If that folder is missing, run the install command again.</dd></div>
       <div><dt>A check fails during the setup</dt><dd>The agent stops and shows you the command with its output. If you cannot tell what is wrong, <a href="https://github.com/MatteoVincenti/agent-journal/issues/new/choose">open an issue</a> with that output.</dd></div>
-      <div><dt>The journal never suggests anything</dt><dd>Suggestions need the optional hook, in Claude Code or Codex. Without it, ask your agent to search the journal. With it, a question that names no tool or shares no words with a note stays without an answer. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#why-a-suggestion-can-be-missing">Read why a suggestion can be missing</a></dd></div>
+      <div><dt>The journal never suggests anything</dt><dd>Suggestions need the optional hook, in Claude Code or Codex. Without it, ask your agent to search the journal. With it, a question stays without an answer when it does not name the tool that a note is about, or shares no words with a note. Codex runs a new hook only after you approve it with <code>/hooks</code>. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#why-a-suggestion-can-be-missing">Read why a suggestion can be missing</a></dd></div>
     </dl></div></details>
   <details class="fold"><summary><b>Update a journal you already have</b></summary><div>
     <p>The command replaces the whole folder <code>~/.agents/skills/journal</code> with release {{version}}. If you changed files there or added your own, move them out first.</p>
@@ -257,6 +341,7 @@ Ask me before you delete the journal folder.</code><button class="solid" type="b
   <div class="cell full"><a class="solid" href="#install"><span>Install <span data-fact="version">{{version}}</span></span>{{arrow}}</a></div>
   <div class="cell big"><p class="name"><img src="logo.svg" alt="Agent journal" width="2325" height="360" loading="lazy"></p><p>A shared memory for coding agents, in plain Markdown.</p>
     <p class="by">Made by <a href="{{author}}" rel="author">Matteo Vincenti</a></p>
+    <p class="by">Claude Code, Codex and GitHub Copilot, with their marks, belong to Anthropic, OpenAI and GitHub, which have no part in this project.</p>
     <p class="ends"><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md">Read the user guide</a><a href="https://github.com/MatteoVincenti/agent-journal">See it on GitHub</a></p></div>
   <dl class="cell"><dt>Release</dt><dd><span data-fact="version">{{version}}</span>, <span data-fact="release-date">{{date}}</span></dd></dl>
   <dl class="cell"><dt>License</dt><dd><a href="https://github.com/MatteoVincenti/agent-journal/blob/main/LICENSE">MIT</a></dd></dl>

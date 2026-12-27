@@ -2,7 +2,7 @@
 
 import parts as part
 from iso import P, box, el, g, lines, on, path, prism, rect, ring, slab, words
-from plant import clip
+from plant import clip, inside
 
 
 def card(x, y, z, d=74, h=46, m=""):
@@ -46,7 +46,7 @@ def share():
     """One note goes from a project to another."""
     out = slab(-62, -112, 0, 116, 224, 14)
     out += words("x", 54, 104, 2.5, "harbor-web", 18) + words("x", 54, -22, 2.5, "atlas-api", 18)
-    out += part.terminal(-50, 48, 14, 34, 50, 48) + part.terminal(-50, -98, 14, 34, 50, 48)
+    out += part.terminal(-50, 48, 14, 34, 50, 48, who="claude") + part.terminal(-50, -98, 14, 34, 50, 48, who="codex")
     out += on("z", 14, rect(2, -100, 44, 200, 4), "d") + part.ghost(4, -98, 14, 40, 54, 9)
     return out + part.note(4, 44, 14) + g("mv send", part.note(4, 44, 14))
 
@@ -129,7 +129,8 @@ def layers():
         + "".join(part.note(44, y, 14, 60, 76) for y in (-84, 8))
     )
     clients = base + "".join(
-        part.terminal(-70, y, 14, 46, 56, 56) + part.sheet(6, y + 2, 14, 40, 50) for y in (-94, -28, 38)
+        part.terminal(-70, y, 14, 46, 56, 56, who=who) + part.sheet(6, y + 2, 14, 40, 50)
+        for who, y in (("claude", -94), ("codex", -28), ("copilot", 38))
     )
     # The guides hang from the highest layer behind all of them, and end on the lowest.
     posts = g(
@@ -180,6 +181,42 @@ def chest(x, y, z, w, d, h, count=6, name="journal", size=20):
     )
 
 
+BAYS = {"claude": -292, "codex": 44, "copilot": 178}  # where each agent stands along the line
+SIDING = 206  # how far the journal stands from its place on the line
+
+
+def line():
+    """Three agents on one belt and a board with a switch. With the switch off the journal waits on a siding, and the lesson stays where it is."""
+    deck, top = 30, 50
+    names = (("Claude Code", -304), ("Codex", 32), ("Copilot CLI", 146))
+    bx = 88
+    board = "".join(box(x, -146, 0, 9, 9, 104, 0) for x in (bx + 24, bx + 238)) + box(bx, -150, 104, 272, 18, 58, 4)
+    board += on("y", -132, rect(bx + 6, 110, 260, 46, 2), "d") + words("y", -132, bx + 16, 125, "Shared journal", 26)
+    track = rect(bx + 204, 119, 50, 28, 2)
+    knob = box(bx + 207, -132, 122, 21, 8, 22, 1)
+    board += on("y", -132, track, "t groove") + on("y", -132, track, "o") + g("knob", knob)
+    x, y, w, d = -94, -6, 112, 98
+    out = slab(x - 14, y - SIDING - 14, 0, w + 28, SIDING, deck, 12) + g("board", board) + slab(-318, -114, 0, 608, 210, deck, 14)
+    out += lines("z", deck, [((a, y - SIDING + 4), (a, 2)) for a in (x + 14, x + w - 14)])
+
+    def agent(who):
+        at = BAYS[who], -100, deck, 44, 64, 60
+        return g(f"agent {who}", part.terminal(*at, who=who), "" if who == "claude" else g("got", part.screen(*at, who=who)))
+
+    body = box(x, y, deck, w, d, 46, 4) + part.mouth("x", x + w, y + 10, top - 2, 78, 24)
+    body += chest(x + 5, y + 5, deck + 46, w - 10, d - 10, 50, 5, size=27)
+    places = "".join(
+        on("z", top, rect(BAYS[who] + 2, 12, 46, 62, 3), "h") + words("z", top, BAYS[who] + 38, 55, "?", 44) for who in ("codex", "copilot")
+    )
+    out += g("names", *[words("y", 96, start, 7, name, 25) for name, start in names])
+    # The journal passes behind the last two agents on its way, and stands before the first.
+    out += agent("claude") + part.belt_x(6, -306, 278, deck, 74) + g("places", places)
+    out += g("lesson", part.sheet(BAYS["claude"] + 2, 12, top)) + g("vacant", on("z", top, rect(x, 10, w, 66, 4), "h"))
+    out += g("body", body) + agent("codex") + agent("copilot")
+    copies = "".join(g(f"copy-{who}", part.sheet(BAYS[who] + 2, 12, top, m="a")) for who in ("copilot", "codex"))
+    return clip("exit", (x + w, 278, 0, 86, top, top + 6)) + out + inside("exit", copies)
+
+
 def small(kind):
     """The same piece at each stage, and a drawer that stays closed."""
     return {
@@ -226,14 +263,14 @@ def missing(kind):
     # A terminal whose balloon is empty and only sketched: nothing is said until someone asks.
     u, v = P(-6, 0, 34)
     balloon = f"M{u + 6:.0f} {v - 34:.0f}h52a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6h-32l-12 10v-10h-8a6 6 0 0 1-6-6v-20a6 6 0 0 1 6-6z"
-    return part.terminal(-41, -12, -30, 34, 58, 50) + g("go", el("h", balloon))
+    return part.terminal(-41, -12, -30, 34, 58, 50, who="copilot") + g("go", el("h", balloon))
 
 
 def beside(kind):
     """What a session receives: the whole file, or the one note that answers."""
     out = (
         slab(-62, -112, 0, 116, 224, 14)
-        + part.terminal(-50, -98, 14, 34, 50, 48)
+        + part.terminal(-50, -98, 14, 34, 50, 48, who="claude")
         + on("z", 14, rect(2, -100, 44, 200, 4), "d")
     )
     if kind == "file":
