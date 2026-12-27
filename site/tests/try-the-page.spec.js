@@ -98,9 +98,20 @@ test("an answered list stays inside a narrow page with large text", async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test("a printed page shows every message, both files and all three lists", async ({ page }) => {
+test("each question opens its answer and leaves the others as they are", async ({ page }) => {
+  const rows = page.locator("#faq details");
+  await expect(rows.first().getByRole("paragraph")).toBeVisible();
+  for (const row of (await rows.all()).slice(1)) {
+    await expect(row.getByRole("paragraph")).toBeHidden();
+    await row.locator("summary").press("Enter");
+    await expect(row.getByRole("paragraph")).toBeVisible();
+  }
+  await expect(rows.first().getByRole("paragraph")).toBeVisible();
+});
+
+test("a printed page shows every message, both files, all three lists and every answer", async ({ page }) => {
   await page.emulateMedia({ media: "print" });
-  for (const part of [".stack > li", ".pane", ".agent-card .ledger"]) for (const each of await page.locator(part).all()) await expect(each).toBeVisible();
+  for (const part of [".stack > li", ".pane", ".agent-card .ledger", "#faq p"]) for (const each of await page.locator(part).all()) await expect(each).toBeVisible();
 });
 
 test("a question without advice receives nothing", async ({ page }) => {

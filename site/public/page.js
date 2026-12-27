@@ -230,7 +230,7 @@ function enter(next) {
 
 /* ---- Scroll ---- */
 const header = $(".top"), links = $$(".top nav a[href^='#']"), get = $(".get");
-const chapters = [["how", ".line"], ["", ".two"], ["", "#files"], ["ask", "#ask"], ["install", "#install"], ["limits", "#limits"], ["contribute", "#contribute"]].map(([name, query]) => ({ name, el: $(query) }));
+const chapters = [["how", ".line"], ["", ".two"], ["", "#files"], ["ask", "#ask"], ["install", "#install"], ["limits", "#limits"], ["faq", "#faq"], ["contribute", "#contribute"]].map(([name, query]) => ({ name, el: $(query) }));
 function look() {
   const middle = innerHeight * 0.5;
   let next = 0;

@@ -62,7 +62,7 @@ test("the line above each section crosses the whole page", async ({ page }) => {
 
 test("each link of the header stops at its section", async ({ page }) => {
   const menu = page.getByText("Menu", { exact: true });
-  const places = { "How it works": "How it works", "What you can ask": "What you can ask", Limits: "Limits", Contribute: "Contribute", Install: "Install it with one command and one prompt" };
+  const places = { "How it works": "How it works", "What you can ask": "What you can ask", Limits: "Limits", FAQ: "Frequently asked questions", Contribute: "Contribute", Install: "Install it with one command and one prompt" };
   for (const [name, title] of Object.entries(places)) {
     await page.goto("./");
     // The button of the header stays outside the menu.
@@ -357,6 +357,7 @@ test("the page names the release, the limits and the ways to contribute", async 
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Matteo Vincenti" })).toHaveAttribute("href", "https://matteovincenti.com");
   await expect(page.locator("#limits").getByRole("listitem")).toHaveCount(5);
   await expect(page.getByText("The benefit for your work has not been measured.")).toBeVisible();
+  await expect(page.locator("#faq").getByRole("heading", { level: 3 })).toHaveCount(8);
   const ways = { "Report a problem": "/issues/new/choose", "Fix something small": "/blob/main/CONTRIBUTING.md", "Change something large": "/issues", "Report a vulnerability": "/blob/main/SECURITY.md" };
   for (const [name, path] of Object.entries(ways)) await expect(page.locator("#contribute").getByRole("link", { name })).toHaveAttribute("href", CODE + path);
 });

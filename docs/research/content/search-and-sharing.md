@@ -22,7 +22,7 @@ Google's suggestions show what people type, without a volume. They were read on 
 | --- | --- |
 | "shared memory for coding agents", "persistent memory for coding agents" | Title of the shared link, footer |
 | "claude code memory", "codex memory", "copilot cli memory" | Title, description and first paragraph, which name the three clients beside "shared memory" |
-| "codex and claude code share memory" | Title |
+| "codex and claude code share memory" | Title, first of the [common questions](#common-questions) |
 | "claude code persistent memory across sessions" | The comparison with the instruction file: what one session passes to the next |
 | "claude.md vs agents.md", "claude.md vs memory" | Heading and text of the same comparison |
 | "claude code obsidian", "markdown agent memory" | The section about the folder |
@@ -49,7 +49,15 @@ The social image is a PNG of 1200 by 630 pixels, drawn from the art of the page.
 
 The page describes itself as [`SoftwareApplication`](https://schema.org/SoftwareApplication) and its repository as [`SoftwareSourceCode`](https://schema.org/SoftwareSourceCode). The build takes the version and date from the changelog, and `scripts/check_page.py` compares them.
 
-This does not produce a richer Google result. That needs [a rating or a review](https://developers.google.com/search/docs/appearance/structured-data/software-app), which the project does not have and must not invent. Results for questions and answers [ended on 7 May 2026](https://developers.google.com/search/updates), so the page has no `FAQPage`.
+This does not produce a richer Google result. That needs [a rating or a review](https://developers.google.com/search/docs/appearance/structured-data/software-app), which the project does not have and must not invent. Results for questions and answers [ended on 7 May 2026](https://developers.google.com/search/updates), so the questions on the page have no `FAQPage` data.
+
+## Common questions
+
+On 27 December 2026 the owner asked for a list of questions, to help answer engines. The page has eight. Each title is a question as a person would type it. The answer starts with yes, no or the fact, and names the product, so that it can be quoted alone. The words are in the HTML also while a row is closed.
+
+An answer repeats nothing that another section already explains. Three of them depend on other companies: the memory of [Claude Code](https://code.claude.com/docs/en/memory), of [Codex](https://learn.chatgpt.com/docs/customization/memories) and of [Copilot](https://docs.github.com/en/copilot/concepts/agents/copilot-memory) was read on 27 December 2026. Read the three pages again when this document expires, and correct the month in the answer.
+
+No source here shows that a list of questions brings more citations. Compare the queries in Search Console before adding others.
 
 ## Answer engines
 
@@ -59,7 +67,7 @@ Google says that its AI results need [no special markup, no `llms.txt` and no te
 
 A [2024 study](https://arxiv.org/abs/2311.09735) found that sources, quotations and figures made a text more visible in generated answers, and that repeated keywords did not. It used an engine built by the authors and Perplexity. For this page the useful part is to show real commands, versions, thresholds and limits, which it already does.
 
-The build also writes a short [`llms.txt`](https://llmstxt.org/) beside the page. The proposal allows a file for one path. No search engine above says that it reads it. It gives an agent a text of 2 KB instead of a page of 600 KB. Remove it if keeping it current ever costs work.
+The build also writes a short [`llms.txt`](https://llmstxt.org/) beside the page. The proposal allows a file for one path. No search engine above says that it reads it. It gives an agent a text of 5 KB, with the limits and the common questions, instead of a page of 653 KB. Remove it if keeping it current ever costs work.
 
 ## What GitHub Pages prevents
 
