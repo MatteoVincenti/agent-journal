@@ -38,6 +38,7 @@ site/
     social.png   image of a shared link
     sitemap.xml
     llms.txt     short text for agents
+    google*.html proof for Search Console that the owner controls the page
   source/        templates, drawings and the script that writes the pages
   tests/         browser tests
   serve.py       local server with the same path as GitHub
@@ -92,7 +93,7 @@ Expect `every marked fact matches.` A line for each old fact means that the page
 The [search research](../research/content/search-and-sharing.md) explains the choice of words and tags. After the page is online:
 
 1. Open the address of the social image. Then paste the address of the page in a private message and look at the preview.
-2. The owner adds `https://matteovincenti.github.io/agent-journal/` to [Search Console](https://support.google.com/webmasters/answer/34592) as a URL prefix and chooses the HTML tag. Put that tag in the `head` of the page through a pull request. Google documents a property for a path, and does not say explicitly that the tag of a project page is enough. If verification fails, the host needs a user site.
+2. The owner adds `https://matteovincenti.github.io/agent-journal/` to [Search Console](https://support.google.com/webmasters/answer/34592) as a URL prefix, with the final slash, and chooses the HTML file. Publish that file unchanged beside `index.html`, then the owner presses **Verify**. Keep the file: [removing it ends the verification](https://support.google.com/webmasters/answer/9008080). Google does not say explicitly that a file under the path of a project page is enough. If verification fails, try the HTML tag in the `head` of the page. The last resort is a user site.
 3. Submit `sitemap.xml` there and ask for the page to be indexed.
 4. Use the same address and description in the About box of the repository. Set `social.png` as its social preview if the owner approves it.
 
