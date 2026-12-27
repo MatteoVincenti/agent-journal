@@ -1,4 +1,4 @@
-/* Photograph the card of the shared link, 1200 by 630: npm run social */
+/* Photograph the card of the shared link, 1200 by 630, and the two icons that cannot be SVG: npm run social */
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
@@ -17,4 +17,11 @@ await page.route("http://card.test/**", async (route) => {
 await page.goto("http://card.test/");
 await page.evaluate(() => document.fonts.ready);
 await page.screenshot({ path: file("../public/social.png").pathname });
+/* The tab of a browser that reads no SVG, then the home screen of a phone, which wants its own ground. */
+for (const [name, size, symbol, height, ground] of [["icon", 96, "symbol-16", 96, "transparent"], ["touch-icon", 180, "symbol", 120, "#fcfcfc"]]) {
+  const drawing = await readFile(file(`../../assets/${symbol}.svg`), "utf8");
+  await page.setViewportSize({ width: size, height: size });
+  await page.setContent(`<style>body { margin: 0; height: 100vh; display: grid; place-items: center; background: ${ground}; } svg { height: ${height}px; }</style>${drawing}`);
+  await page.screenshot({ path: file(`../public/${name}.png`).pathname, omitBackground: true });
+}
 await browser.close();
