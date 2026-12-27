@@ -35,11 +35,11 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | --- | --- |
 | The logo, the heading, the paragraph and the command are visible without scrolling. | `the first screen says what it is and shows the install command` |
 | The page scrolls normally from its first line. | `the whole page moves when the visitor scrolls` |
-| A low window still shows the whole drawing of the opening. | `the whole plant is in the first view of a low window` |
-| The visitor can read the setup prompt without leaving the opening. | `the opening shows the setup prompt in place` |
+| A low window shows both steps whole and the start of the drawing. | `the drawing starts in the first view of a low window, under the whole box with the two steps` |
+| The opening leads to the whole setup prompt and to the answers that go into it. | `the opening leads to the whole prompt and to the answers that go into it` |
 | The notice on permissions is beside the command that it concerns. | `the notice on permissions stands beside the first command` |
-| The command follows the agents that the visitor uses. | `the command follows the agents that the visitor uses` |
-| One checkbox turns off the reports of the installer in every command. | `one choice stops the reports of the installer in every command` |
+| The visitor chooses one agent or all three, and every copy of the command follows. | `each choice of the agents changes every copy of the command` |
+| The arrow keys choose the agent. | `the arrows of the keyboard choose the agent` |
 | A link of the header ends at the start of its section, also when a column opens on the way. | `each link of the header stops at its section` |
 | Each label of the drawing leads to the step that it names. | `each label of the drawing leads to its step` |
 | The label of the current stage stays readable under the pointer. | `the lit label of the drawing keeps its colours under the pointer` |
@@ -54,7 +54,7 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | A double click answers one message. | `a double click on an answer answers one message` |
 | Each agent card shows what that agent gets. | `each agent card shows what that agent gets` |
 | A question without advice receives nothing from the journal. | `a question without advice receives nothing` |
-| The chosen answers go into both copies of the prompt and stay within their limits. | `the answers go into both copies of the prompt and stop at their limits` |
+| The chosen answers go into the prompt and stay within their limits. | `the answers go into the prompt and stop at their limits` |
 | Each common question opens its answer, also with the keyboard. | `each question opens its answer and leaves the others as they are` |
 | A row of the folder shows its file in the drawing. | `a row of the folder shows its file at the same time` |
 | The rows of the folder work with the keyboard. | `each row of the folder can be chosen with the keyboard` |
@@ -63,7 +63,7 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | Each copy button gives the exact command or prompt. | `the commands and the prompts can be copied` |
 | A second copy, made right after the first, keeps its own message. | `a second copy keeps its own message` |
 | If the browser refuses to copy, the text is selected and a message says so. | `a blocked copy selects the text and says so` |
-| If the browser refuses to copy the folded prompt, the prompt opens. | `a blocked copy of the prompt unfolds the prompt where it is` |
+| If the browser refuses to copy the prompt from the opening, the page shows it, selected. | `a blocked copy of the prompt from the opening shows the prompt, selected` |
 | The link to the Python check opens the fold that holds it. | `the link to the Python check opens the part that holds it` |
 | The release, five limits, eight questions and four ways to contribute are readable and their links are right. | `the page names the release, the limits and the ways to contribute` |
 | One button at the end of the page stops all motion, in every section. | `one button at the end of the page stops everything that moves and starts it again` |

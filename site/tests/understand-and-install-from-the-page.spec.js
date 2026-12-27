@@ -21,7 +21,8 @@ test("the first screen says what it is and shows the install command", async ({ 
   await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
   await expect(page.getByText("Agent journal is a shared memory for Claude Code, Codex and GitHub Copilot CLI.")).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Copy install command" })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText("npx skills add").first()).toBeInViewport({ ratio: 1 });
+  // On a small phone the last lines of the command are under the edge, and its button is above them.
+  await expect(page.getByText("npx skills add").first()).toBeInViewport({ ratio: 0.5 });
 });
 
 test("the whole page moves when the visitor scrolls", async ({ page }) => {
@@ -75,15 +76,12 @@ test("each link of the header stops at its section", async ({ page }) => {
   }
 });
 
-test("the opening shows the setup prompt in place", async ({ page }) => {
+test("the opening leads to the whole prompt and to the answers that go into it", async ({ page }) => {
   await page.goto("./");
-  await expect(page.locator("#cmd-ask")).toBeHidden();
-  // The click fails if the drawing lies over the prompt.
-  await page.getByText("Read the setup prompt").click();
-  await expect(page.locator("#cmd-ask")).toBeVisible();
-  expect(await page.locator("#cmd-ask").textContent()).toBe(await page.locator("#cmd-prompt").textContent());
-  await page.getByText("Hide the prompt").click();
-  await expect(page.locator("#cmd-ask")).toBeHidden();
+  await page.getByRole("link", { name: "Read it and add your answers" }).click();
+  await expect(page.getByRole("heading", { name: "Give this to your agent" })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#cmd-prompt")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Your answers, added to the prompt" })).toBeVisible();
 });
 
 test("each label of the drawing leads to its step", async ({ page }) => {
@@ -119,11 +117,11 @@ test("each step shows its own picture before its turn and without motion", async
   expect(await carried()).toEqual([true, true, true, true]);
 });
 
-test("the whole plant is in the first view of a low window", async ({ page }) => {
+test("the drawing starts in the first view of a low window, under the whole box with the two steps", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("./");
-  await expect(page.getByRole("link", { name: "Then every agent can find it" })).toBeInViewport({ ratio: 1 });
-  await expect(page.locator(".plant")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".begin")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: "The keeper files a note" })).toBeInViewport({ ratio: 1 });
 });
 
 test("one ability opens at a time with its real command", async ({ page }) => {
@@ -235,12 +233,12 @@ test("the commands and the prompts can be copied", async ({ page }) => {
   await page.getByText("Remove it", { exact: true }).click();
   await page.getByText("If something does not work").click();
   const texts = {
-    "Copy install command": /^npx skills add MatteoVincenti\/agent-journal@v\d+\.\d+\.\d+ --skill journal -g -a claude-code -a codex$/,
-    "Copy the command": /^npx skills add MatteoVincenti\/agent-journal@v\d+\.\d+\.\d+ --skill journal -g -a claude-code -a codex$/,
+    "Copy install command": /^npx skills add MatteoVincenti\/agent-journal@v\d+\.\d+\.\d+ --skill journal -g -a claude-code -a codex -a github-copilot$/,
+    "Copy the command": /^npx skills add MatteoVincenti\/agent-journal@v\d+\.\d+\.\d+ --skill journal -g -a claude-code -a codex -a github-copilot$/,
     "Copy prompt for the agent": /^Set up a development journal[^]+step 7\.$/,
     "Copy the Python check": /^python3 -c "import sqlite3; [^]+print\('ok'\)"$/,
     "Copy the setup prompt": /^Set up a development journal[^]+step 7\.$/,
-    "Copy the update command": /^npx skills add MatteoVincenti\/agent-journal@v\d+\.\d+\.\d+ --skill journal -g -a claude-code -a codex$/,
+    "Copy the update command": /^npx skills add MatteoVincenti\/agent-journal@v\d+\.\d+\.\d+ --skill journal -g -a claude-code -a codex -a github-copilot$/,
     "Copy the update prompt": /^I installed the new skill[^]+$/,
     "Copy the removal prompt": /^Read ~\/\.agents\/skills\/journal\/SETUP\.md and follow "Remove it"\.[^]+$/,
   };
@@ -265,13 +263,13 @@ test("a second copy keeps its own message", async ({ page }) => {
   await expect(page.getByText("Copied to the clipboard")).not.toBeAttached();
 });
 
-test("a blocked copy of the prompt unfolds the prompt where it is", async ({ page }) => {
+test("a blocked copy of the prompt from the opening shows the prompt, selected", async ({ page }) => {
   await record(page, true);
   await page.goto("./");
   await page.getByRole("button", { name: "Copy prompt for the agent" }).click();
   await expect(page.getByText("Not copied: the browser refused.")).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => getSelection().toString())).toContain("Finish with the report");
-  expect(await page.evaluate(() => getSelection().anchorNode.parentElement.closest(".start") !== null)).toBe(true);
+  expect(await page.evaluate(() => getSelection().anchorNode.parentElement.closest("#prompt") !== null)).toBe(true);
 });
 
 test("the notice on permissions stands beside the first command", async ({ page }) => {
@@ -280,21 +278,6 @@ test("the notice on permissions stands beside the first command", async ({ page 
   await expect(notice).toHaveAttribute("href", new RegExp(`^${CODE}/tree/v\\d+\\.\\d+\\.\\d+/skills/journal$`));
   // The click fails if the drawing lies over the link.
   await notice.click({ trial: true });
-});
-
-test("one choice stops the reports of the installer in every command", async ({ page }) => {
-  await record(page);
-  await page.goto("./");
-  const boxes = page.getByRole("checkbox", { name: "Turn off the installer’s reports" });
-  await expect(boxes.first()).not.toBeChecked();
-  await boxes.first().check();
-  await expect(boxes.last()).toBeChecked();
-  for (const id of ["cmd-first", "cmd-install", "cmd-again"]) await expect(page.locator(`#${id}`)).toHaveText(/^DISABLE_TELEMETRY=1 npx skills add .* -a claude-code -a codex$/);
-  await page.getByRole("checkbox", { name: "I use Claude Code" }).first().uncheck();
-  await page.getByRole("button", { name: "Copy install command" }).click();
-  expect(await page.evaluate(() => window.copied)).toMatch(/^DISABLE_TELEMETRY=1 npx skills add MatteoVincenti\/agent-journal@v\d+\.\d+\.\d+ --skill journal -g -a codex$/);
-  await boxes.last().uncheck();
-  await expect(page.locator("#cmd-first")).toHaveText(/^npx skills add /);
 });
 
 test("a row of the folder marks every file of its kind", async ({ page }) => {
@@ -334,20 +317,30 @@ test("a blocked copy selects the text and says so", async ({ page }) => {
   }
 });
 
-test("the command follows the agents that the visitor uses", async ({ page }) => {
+test("each choice of the agents changes every copy of the command", async ({ page }) => {
   await record(page);
   await page.goto("./");
-  const boxes = page.getByRole("checkbox", { name: "I use Claude Code" }), box = boxes.first(), full = "-a claude-code -a codex";
-  await expect(page.locator("#cmd-install")).toContainText(full);
-  await box.uncheck();
-  await expect(boxes.last()).not.toBeChecked();
-  await expect(page.getByText("-a codex also serves Copilot CLI.")).toBeVisible();
-  for (const id of ["cmd-first", "cmd-install", "cmd-again"]) {
-    await expect(page.locator(`#${id}`)).not.toContainText("claude-code");
-    await expect(page.locator(`#${id}`)).toContainText("-g -a codex");
+  const box = page.locator(".begin"), top = await page.locator(".stage:visible").evaluate((el) => el.offsetTop);
+  // Claude Code alone needs the link: without it the installer copies the skill into a folder where the setup does not look.
+  const agents = { "Claude Code": "-a claude-code --symlink", "Codex": "-a codex", "Copilot CLI": "-a github-copilot", "All three": "-a claude-code -a codex -a github-copilot" };
+  for (const [name, options] of Object.entries(agents)) {
+    await box.getByRole("radio", { name }).check();
+    await expect(page.locator("#install").getByRole("radio", { name })).toBeChecked();
+    for (const id of ["cmd-first", "cmd-install", "cmd-again"]) expect(await page.locator(`#${id}`).textContent(), id).toMatch(new RegExp(`^npx skills add MatteoVincenti/agent-journal@v\\d+\\.\\d+\\.\\d+ --skill journal -g ${options}$`));
+    await page.getByRole("button", { name: "Copy install command" }).click();
+    expect(await page.evaluate(() => window.copied)).toBe(await page.locator("#cmd-first").textContent());
   }
-  await box.check();
-  await expect(page.locator("#cmd-first")).toContainText(full);
+  await page.locator("#install").getByRole("radio", { name: "Codex" }).check();
+  await expect(box.getByRole("radio", { name: "Codex" })).toBeChecked();
+  expect(await page.locator(".stage:visible").evaluate((el) => el.offsetTop), "the drawing keeps its place").toBe(top);
+});
+
+test("the arrows of the keyboard choose the agent", async ({ page }) => {
+  await page.goto("./");
+  await page.locator(".begin").getByRole("radio", { name: "All three" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".begin").getByRole("radio", { name: "Claude Code" })).toBeFocused();
+  await expect(page.locator("#cmd-first")).toContainText("--symlink");
 });
 
 test("the page names the release, the limits and the ways to contribute", async ({ page }) => {
@@ -406,9 +399,9 @@ test.describe("without JavaScript", () => {
     for (const name of ["An agent proposes a brief", "The keeper files a note", "The curator drafts a rule", "You approve the rule"]) await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     for (const command of ["find git worktree", "review --tool", "purge --project"]) await expect(page.locator("#ask").getByText(`journal.py ${command}`)).toBeVisible();
     await expect(page.locator("#cmd-prompt")).toBeVisible();
-    // The opening unfolds the prompt without the script too.
-    await page.getByText("Read the setup prompt").click();
-    await expect(page.locator("#cmd-ask")).toBeVisible();
+    // The first command serves all three agents, so nothing is left to choose.
+    await expect(page.locator("#cmd-first")).toContainText("-a claude-code -a codex -a github-copilot");
+    await expect(page.getByRole("radio", { name: "All three" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /copy|approve|pause/i })).toHaveCount(0);
   });
 });

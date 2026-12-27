@@ -9,7 +9,7 @@ Release 1.11.1, 26 December 2026. MIT license. Runs on macOS and Linux with Git 
 Run this command, then give the prompt to the agent.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.11.1 --skill journal -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.11.1 --skill journal -g -a claude-code -a codex -a github-copilot
 ```
 
 ```text

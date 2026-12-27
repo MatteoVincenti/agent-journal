@@ -24,7 +24,7 @@ If you already have a journal, follow [Update an existing journal](#update-an-ex
 For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.11.1`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.11.1 --skill journal -g -a claude-code -a codex
+npx skills add MatteoVincenti/agent-journal@v1.11.1 --skill journal -g -a claude-code -a codex -a github-copilot
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.

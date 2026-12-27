@@ -122,13 +122,13 @@ test("a question without advice receives nothing", async ({ page }) => {
   await expect(received).toContainText("nothing");
 });
 
-test("the answers go into both copies of the prompt and stop at their limits", async ({ page }) => {
+test("the answers go into the prompt and stop at their limits", async ({ page }) => {
   const card = page.locator(".setup"), prompt = page.locator("#cmd-prompt");
   await expect(prompt).not.toContainText("My answers");
   await card.getByRole("button", { name: "Fewer briefs" }).click();
   await card.getByRole("button", { name: "Fewer days" }).click();
   await card.getByRole("switch", { name: "Look for a new release once a day" }).click();
-  for (const id of ["#cmd-prompt", "#cmd-ask"]) await expect(page.locator(id)).toContainText("My answers: Import at 35 waiting briefs or after 2 days (48 hours). Turn off the daily check for a new release.");
+  await expect(page.locator("#cmd-prompt")).toContainText("My answers: Import at 35 waiting briefs or after 2 days (48 hours). Turn off the daily check for a new release.");
   await card.getByRole("button", { name: "Fewer days" }).click();
   await expect(card.getByRole("button", { name: "Fewer days" })).toHaveAttribute("aria-disabled", "true");
   await card.getByRole("button", { name: "Fewer days" }).click({ force: true });
