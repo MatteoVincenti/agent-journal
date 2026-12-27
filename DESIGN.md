@@ -180,6 +180,8 @@ Every drawing is complete and uses the same projection. Without the script or wi
 - One frame of 1px rules that runs from the header to the title block at the foot
 - One yellow for approval, for the current choice and for the journal's pieces, always under black
 - Square corners and flat surfaces in the interface, with one round mark for a choice
+- Terminals, messages and lists that the visitor can answer, beside the drawing of the same moment
+- The marks of Claude Code, Codex and Copilot in one colour, wherever one of the three acts
 - Movement that explains the work while the camera stays still
 
 ## Colors
@@ -188,7 +190,7 @@ The palette is graphite on near-white, with one warm yellow.
 
 ### Primary
 
-- **Approval Yellow** (#ffc814): ink on it has a contrast of 11.4:1. It fills the Approve button, the journal's answer once a rule applies, the lit labels of the last two stages, a ticked checkbox, the mark of the shown row or column, and the platform and label of the current install layer. In the plant it fills the covers of approved rules, the glass of an agent that has received one, the button of the control post, and the lamp and ink of the press.
+- **Approval Yellow** (#ffc814): ink on it has a contrast of 11.4:1. It fills the Approve button, a pressed “Yes”, the list row that got a yes, the journal's answer once a rule applies, the card of the chosen agent, a switch that is on, the answers added to the prompt, the lit labels of the last two stages, a ticked checkbox, the mark of the shown row or column, and the platform and label of the current install layer. In the plant it fills the covers of approved rules, the glass of an agent that has received one, the button of the control post, and the lamp and ink of the press.
 - **Approval Yellow, Hover** (#ffd64a): the Approve button under the pointer.
 - **Approval Amber** (#f4b400) and **Approval Ochre** (#dc9f00): the left and right faces of a yellow solid. They appear only inside drawings.
 
@@ -250,7 +252,11 @@ The spacing scale is 8, 16, 24, 40, 64 and 104px. Sections use 104px above and b
 
 **Opening.** The page scrolls normally from the first line. Under the title, the lead stands on the left and the installation in two steps on the right. The whole plant follows under both. From 61em its width also depends on the height of the window, so at 1440 by 900px and 1280 by 720px it ends inside the first view.
 
-**Steps.** "How it works" is a visible heading before the four numbered steps. From 61em each step has its text on the left and its own station on the right. Below that they follow each other, and in step 4 the later session stands right under the button, before the drawing.
+**One lesson.** After the opening, a switch and a drawing of three agents on one belt show what the journal changes.
+
+**Steps.** "How it works" is a visible heading before the four numbered steps. From 61em each step has its text and its window on the left and its own station on the right. The station starts at the height of the title and scrolls with the page. Below 61em text, drawing and window follow each other, and in step 4 the message with the button stands between the drawing and the later session.
+
+**Two sheets.** "What waits for your yes" and "The agents you already use" stand side by side from 61em, with a rule between them.
 
 **Breakpoints of the window**
 
@@ -341,7 +347,41 @@ The labels have the numbers and the titles of the four steps. The fifth, without
 
 ### File and answer panels
 
-A file panel shows its path in monospaced ink above a 1px ink line. The contents follow in the quiet colour without a box, and the line that carries the lesson is bold ink. The answer panel has the same line under its title, "A later session, in any project", and three rows: "You write", "Journal" and "Agent". Its cells reserve the height of the longest answer, so the rows stay in place when the text changes. After approval, the journal's answer gets a yellow ground.
+One window frames a session, a file and the output of a command: a 1px ink border on white and a bar at least 40px high with a pale ground and a 1px rule under it. The bar of a session has three small grey squares, the folder with its icon in monospaced ink and, at the right, the mark and the name of the agent. On a phone the squares leave.
+
+- **Session (step 1):** what was typed starts with `$`, what the agent says with an ink square and what the visitor says with `›`. The brief stands behind a 1px line, and the line that carries the lesson is bold ink. "Yes, save it" and "No" answer the agent. The result appears under them, and the drawing repeats its work only after a yes.
+- **Tabs (step 2):** the brief and the note are two panes of the same size under two tabs. The chosen tab has a 2px ink line at its top. The arrow keys move between them.
+- **Later session (step 4):** two answers, from the journal and from the agent, change after the approval. The journal's answer then gets a yellow ground.
+
+### Marks of the agents
+
+`marks.py` holds one flat drawing for each agent. It is ink on white, white on the glass of a terminal, ink on yellow glass once a rule has arrived, and never another colour. On a machine it lies on the face with the shared projection. Beside a name it is 1.25em high, in a message 28px inside a 44px square. The name is always written next to it or on the same card. The [page folder](site/README.md#third-party-material) says who owns the marks.
+
+### Messages and conversation
+
+A message has the square with the mark, "Your agent" with the name of the client, the question and its buttons. "Yes" turns yellow with a tick and "No" turns ink.
+
+In step 3 the notes behind a rule are a conversation: a 1px line joins the squares, and each note has a bar with its agent, project and date. A note opens to show its evidence, and the first is open from the start. The draft closes the conversation with an ink border and a dashed "Draft" label, which becomes yellow and says "Approved" when the visitor approves the rule in step 4.
+
+The other questions of the agents are a stack of messages. Only the front one can be read and reached. After an answer the next one comes forward and takes the focus. A double click or a held key answers one message. At the end a dashed box offers to ask again.
+
+### Lists of answers
+
+A row has its name at the left and its state at the right, at least 48px high, between 1px rules. The state is plain text until the visitor answers: a yes gives it a yellow ground and a no an ink one, both with words. A dashed border marks what is missing or not tried.
+
+### Agent cards
+
+Three square cards, up to 13rem, stand as a fan. The chosen one is in front on yellow, with its command, its number of hooks, its mark and its name. The other two are behind at 84% of the size, grey, one at each side. A card comes forward in 0.5s when it is pressed, and its list replaces the previous one in the same place. Where the column is at most 17.5rem wide the cards become rows. Without the script each card is a heading with its list.
+
+### Switches and answers for the prompt
+
+A switch is a 52 by 28px box with an ink border and a square knob. It is yellow when it is on, and the word "On" or "Off" follows it. In "One lesson, every agent" the board in the drawing works as the same switch.
+
+In the second install step two counters and two switches change the prompt under them. The answers are added below the first line of the prompt on a yellow ground, in both copies on the page. A counter stops at its limits and its button turns grey.
+
+### A question to try
+
+Beside the comparison with `CLAUDE.md`, a window holds three questions with a round mark. The right side shows what reaches the session from the file and from the journal, also when that is nothing.
 
 ### The five columns
 
@@ -364,6 +404,10 @@ In the opening, the second box holds the setup prompt folded behind "Read the se
 ### Folds
 
 After the install steps, three native `details` rows hold the help for problems, the update and the removal. A link to something inside a closed fold opens it first.
+
+"Frequently asked questions" uses the same rows after the limits, with the title at the left from 61em. Each title is a heading. The first row is open from the start, and opening one leaves the others as they are. A printed page shows every answer.
+
+Inside a step, a smaller fold with underlined text holds a detail that not everyone needs.
 
 ### Folder rows
 
@@ -402,6 +446,8 @@ The plant is drawn from separate clocks for each movement, so the same time alwa
 - **Opening:** the title rises in 0.9s. The story runs until the stacks in the tray are full, which takes four rules, and then stops with new briefs and notes on the belts.
 - **Steps:** before its turn, a step shows a still picture of its action. Steps 1 and 2 do their work three times and step 3 once. The words of a file appear in reading order within 0.4s.
 - **Approval:** the lamp is lit, the plate of the press moves by 3 units and a yellow ring leaves the button four times, 2.4s each. Then both rest. After the yes, the press lands in 0.16s, and the answers of the journal and of the agent change at that moment. The rule reaches the tray at 1.3s and the agents at 2.9s.
+- **Shared journal:** the drawing plays the change from off to on once, when half of it is in view. The journal comes in from its siding in 0.6s, takes the lesson, and its two copies reach the other agents within 1.6s.
+- **Terminals:** a command appears word by word, 0.11s each, then its output line by line. This happens once, when the window comes into view.
 - **Columns:** the first column lights when the section comes into view. The lit machine repeats its work twice, 6s apart, then rests.
 - **Folder:** a turn of the track takes 0.9s, with 2.2s between turns. The track rests after six turns, and waits while a row is chosen or the pointer is on it.
 - **Small drawings:** a piece tries its movement once in view, in 2.2s to 2.4s, and again under the pointer. It ends where it started.
@@ -422,8 +468,8 @@ The plant is drawn from separate clocks for each movement, so the same time alwa
 - The page has one `main`, one `h1`, named navigation and skip links. The drawings are hidden from assistive technology because the text beside them says the same.
 - With the keyboard the page moves at once to what has the focus and to the target of a link. Smooth scrolling is for the pointer.
 - The pause button in the header is always in view. With the reduced-motion setting nothing moves, so the button leaves.
-- Without the script, the text, the links, the folds and the drawings remain. The checkboxes and the copy, approve and pause buttons leave.
-- Status messages announce a copied or refused command and the journal's answer. When an earlier copy ends, the message of a later one stays. The columns expose `aria-expanded` and the folder rows `aria-pressed`.
+- Without the script, the text, the links, the folds and the drawings remain. The checkboxes, the switches and the buttons that answer, copy, approve or pause leave. Every message, both files and all three lists of the agents are shown.
+- Status messages announce a copied or refused command and the journal's answer. When an earlier copy ends, the message of a later one stays. The columns expose `aria-expanded`, the folder rows and the agent cards `aria-pressed` and the switches `aria-checked`. Each "Yes" and "No" is described by its question.
 - The current stage changes the ground of its label, and an approved rule also carries a tick, so colour is never the only sign of approval.
 - With forced colours, buttons keep a border, the current label, column and row gain a 3px outline in the system highlight colour, checkboxes are native, the moving band is removed and the drawings keep their own colours on white.
 - No request goes to another site to load the page, and its content security policy refuses one.
@@ -459,5 +505,6 @@ The plant is drawn from separate clocks for each movement, so the same time alwa
 - **Don't** light more than one label or one column at a time.
 - **Don't** place monospaced text where nothing can be typed or opened.
 - **Don't** load a font, a script or an image from another site.
+- **Don't** give the mark of an agent a second colour, stretch it or use it without the name.
 - **Don't** redraw, recolour or stretch the logo. On yellow or another colour, use its one-colour version.
 - **Don't** add a usage figure or a planned feature to the page.

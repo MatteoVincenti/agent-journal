@@ -20,6 +20,8 @@ python3 -m scripts.check_page
 
 The first command writes the pages. It needs only Python 3.9 or later, and takes the version, the date, the command and the prompts from the changelog and the guide. The second compares the result with the repository. Then run the [browser tests](../DEVELOPMENT.md#test-the-project-page).
 
+The common questions are the rows of `<section class="faq">` in `page.html`. Copy a row to add one, with one question in `h3` and one paragraph. The script writes the same text in `llms.txt`. Correct the number of questions in the test and in the story.
+
 The drawings are computed. `iso.py` holds the projection, `parts.py` and `leaves.py` the pieces, `plant.py` the opening scene, `plates.py` the smaller ones and `marks.py` the marks of the three agents. After a change to the opening drawing or to the title, photograph the card of the shared link again with `npm run social` from `site/`. It needs the test packages and Chrome.
 
 ## Approval
@@ -40,6 +42,8 @@ The owner then asked for an opening that scrolls like any other page, larger and
 
 Ten rounds of critique followed on the same day, with a score out of 40 for each. The scores stayed between 30 and 32, and the last was 31. The owner had set 40 as the condition for publishing. After seeing captures of the whole page on a desktop and on a phone, with the list of what the critique still found, they decided to publish it as it was.
 
+On 27 December 2026 the owner approved a renewed home, after receiving the whole page as one file to try and captures of it on a desktop and on a phone. They had asked for more things to try, terminals and messages like those of a real product, and the marks of the three agents, without a change of style. They then asked for the list of common questions and for the publication. Three rounds of critique came first. The last gave 6 out of 10 for clarity and 7 for craft, and its main defects were corrected without another score.
+
 Record a later approval here, with its date and what the owner saw.
 
 ## Third-party material
@@ -53,6 +57,6 @@ Both fonts are the variable Latin files that Google Fonts served on 25 December 
 
 The [record of the logo](../design-kit/shared/logo/README.md) names the origin of its letters.
 
-The marks of Claude Code, Codex and GitHub Copilot belong to Anthropic, OpenAI and GitHub. [`marks.py`](source/marks.py) draws them in one colour, to name the agents that the journal works with. The Copilot mark comes from [Octicons](https://github.com/primer/octicons), whose files use the MIT licence. The other two follow the shapes in the owners' own programs. Before a page with these marks is published, the owner of this repository checks the current terms: [Anthropic](https://www.anthropic.com/legal/trademark-guidelines), [OpenAI](https://openai.com/brand/) and [GitHub](https://brand.github.com/foundations/logo). To go back to a plain prompt sign, remove `who` from the calls to `part.terminal` and `part.screen`, and the `mark-` names from `page.html`.
+The marks of Claude Code, Codex and GitHub Copilot belong to Anthropic, OpenAI and GitHub. [`marks.py`](source/marks.py) draws them in one colour, to name the agents that the journal works with. The Copilot mark comes from [Octicons](https://github.com/primer/octicons), whose files use the MIT licence. The other two follow the shapes in the owners' own programs. The owner of this repository decides whether the page shows them. The terms of each company are here: [Anthropic](https://www.anthropic.com/legal/trademark-guidelines), [OpenAI](https://openai.com/brand/) and [GitHub](https://brand.github.com/foundations/logo). To go back to a plain prompt sign, remove `who` from the calls to `part.terminal` and `part.screen`, and the `mark-` names from `page.html`.
 
 The drawings, the other icons, the symbol and the code of the page were made for this repository. The tests use `@playwright/test` 1.66.1 (Apache 2.0), which is never published.
