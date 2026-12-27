@@ -92,8 +92,8 @@ def stations(p="", lower=False):
     out.append(("2", g("st", part.keeper(kx, ky), *pulled)))
     pen = g(
         "pen",
-        box(dx + 24, dy + 18, 97, 5, 74, 5, 1)
-        + g("nib", box(dx + 21, dy + 50, 95, 11, 13, 11, 2) + lines("x", dx + 32, [((dy + 54, 99), (dy + 59, 99))])),
+        box(dx + 24, dy + 18, 107, 5, 74, 5, 1)
+        + g("nib", box(dx + 21, dy + 50, 105, 11, 13, 11, 2) + lines("x", dx + 32, [((dy + 54, 109), (dy + 59, 109))])),
     )
     out.append(
         (
@@ -102,7 +102,7 @@ def stations(p="", lower=False):
                 "st",
                 part.curator(dx, dy),
                 *[g(f"li li{i}", light) for i, light in enumerate(part.lights(dx, dy))],
-                part.sheet(dx + 37, dy + 24, 97),
+                part.sheet(dx + 37, dy + 24, 107),
                 pen,
             ),
         )
@@ -221,7 +221,7 @@ def stations(p="", lower=False):
     )
     clips += (
         clip(p + "pull", (85, 140, ky + 6, ky + 104, 60, 160))
-        + clip(p + "draft", (dx + 120, 820, -470, -384, TOP, 110))
+        + clip(p + "draft", (dx + 120, 820, -470, -384, TOP, 71))
         + clip(p + "flap", (500, 520, -464, -390, TOP, 60))
     )
     # The rod is seen again where it leaves the top of the arm.
@@ -240,12 +240,12 @@ SCENES = {1: (-158, -178, 392, 288), 2: (-48, -318, 682, 392), 3: (276, -236, 68
 TAGS = {
     1: (-50, -56, 56),
     2: (-25, -295, 143),
-    3: (232, -477, 97),
+    3: (232, -477, 107),
     4: (566, -232, 84),
     5: (598, -176, 0),
     "1s": (-50, -56, 56),
     "2s": (-25, -295, 143),
-    "3s": (232, -477, 97),
+    "3s": (232, -477, 107),
     "4s": (644, -228, 0),
     "5s": (420, -176, 0),
 }

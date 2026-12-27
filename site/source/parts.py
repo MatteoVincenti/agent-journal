@@ -161,33 +161,33 @@ def keeper(x, y, w=120, d=110, low=52, high=84, rows=3, cols=2, entry=(29, 62), 
     return out + on("z", 7 + low + high, rect(x + 10, y + 10, w - 20, d - 20, 3), "d")
 
 
-def curator(x, y, w=120, d=110, low=52, high=38, entry=(23, 74), leave=(18, 74)):
+def curator(x, y, w=120, d=110, low=66, high=34, entry=(23, 74), leave=(18, 74)):
     """The desk: three notes enter, one draft leaves. A pen writes the rule on its top."""
     out = box(x - 7, y - 7, 0, w + 14, d + 14, 7, 6) + box(x, y, 7, w, d, low, 4)
     left, right = y + d, x + w
-    out += mouth("y", left, x + entry[0], 31, entry[1], 24) + mouth("x", right, y + leave[0], 31, leave[1], 41 - 14)
-    out += "".join(ring("y", left, x + 10, z, 1.6) + ring("y", left, x + w - 10, z, 1.6) for z in (14, 52))
+    out += mouth("y", left, x + entry[0], 31, entry[1], 24) + mouth("x", right, y + leave[0], 31, leave[1], 41)
+    out += "".join(ring("y", left, x + 10, z, 1.6) + ring("y", left, x + w - 10, z, 1.6) for z in (14, 66))
     out += box(x + 5, y + 5, 7 + low, w - 10, d - 10, high, 4)
-    slots = [rect(x + 18 + 30 * i, 7 + low + 10, 22, 17, 2) for i in range(3)]
+    slots = [rect(x + 18 + 30 * i, 7 + low + 8.5, 22, 17, 2) for i in range(3)]
     out += "".join(on("y", left - 5, slot, "p") for slot in slots)
     top = 7 + low + high
     return (
         out
         + on("z", top, rect(x + 10, y + 10, w - 20, d - 20, 3), "d")
-        + words("x", right - 5, y + d - 14, 7 + low + 12, "curator", 25)
+        + words("x", right - 5, y + d - 14, 7 + low + 9, "curator", 25)
     )
 
 
-def lights(x, y, d=110, low=52):
+def lights(x, y, d=110, low=66):
     """The three windows of the desk, filled one by one."""
     face, z = y + d - 5, 7 + low
 
     def glyph(a):
-        return on("y", face, rect(a, z + 12.5, 9, 12, 1), "leaf") + lines(
-            "y", face, [((a + 2, z + 17 + 3 * k), (a + 7, z + 17 + 3 * k)) for k in range(2)], "vein"
+        return on("y", face, rect(a, z + 11, 9, 12, 1), "leaf") + lines(
+            "y", face, [((a + 2, z + 15.5 + 3 * k), (a + 7, z + 15.5 + 3 * k)) for k in range(2)], "vein"
         )
 
-    return [on("y", face, rect(x + 18 + 30 * i, z + 10, 22, 17, 2), "k") + glyph(x + 24.5 + 30 * i) for i in range(3)]
+    return [on("y", face, rect(x + 18 + 30 * i, z + 8.5, 22, 17, 2), "k") + glyph(x + 24.5 + 30 * i) for i in range(3)]
 
 
 def press(x, y, h=262, arm=176, reach=70):
