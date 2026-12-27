@@ -430,6 +430,8 @@ test("the page grows on a screen larger than 2560 by 1440", async ({ page }) => 
   const share = () => page.getByRole("heading", { level: 1 }).evaluate((el) => el.offsetWidth / innerWidth);
   await page.setViewportSize({ width: 2560, height: 1440 });
   await page.goto("./");
+  // The title rises into its place. On the way its lines stand over the text below.
+  await page.getByRole("heading", { level: 1 }).evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((one) => one.finished)));
   const usual = await share();
   for (const [width, height] of [[3840, 2160], [5120, 2880]]) {
     await page.setViewportSize({ width, height });
@@ -448,6 +450,8 @@ test("a finger finds every control on a phone and on a tablet", async ({ page, h
   await page.goto("./");
   for (const [width, height] of [[240, 640], [280, 653], [320, 568], [390, 844], [844, 390], [820, 1180], [1180, 820], [1366, 1024]]) {
     await page.setViewportSize({ width, height });
+    // Right after a resize WebKit can still report the header where it was.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     expect(await hard(page), `${width} by ${height} pixels`).toEqual([]);
   }
 });
