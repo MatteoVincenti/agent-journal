@@ -55,7 +55,7 @@ This does not produce a richer Google result. That needs [a rating or a review](
 
 On 27 December 2026 the owner asked for a list of questions, to help answer engines. The page has eight. Each title is a question as a person would type it. The answer starts with yes, no or the fact, and names the product, so that it can be quoted alone. The words are in the HTML also while a row is closed.
 
-An answer repeats nothing that another section already explains. Three of them depend on other companies: the memory of [Claude Code](https://code.claude.com/docs/en/memory), of [Codex](https://learn.chatgpt.com/docs/customization/memories) and of [Copilot](https://docs.github.com/en/copilot/concepts/agents/copilot-memory) was read on 27 December 2026. Read the three pages again when this document expires, and correct the month in the answer.
+An answer repeats nothing that another section already explains. Three of them depend on other companies: the memory of [Claude Code](https://code.claude.com/docs/en/memory), of [Codex](https://learn.chatgpt.com/docs/customization/memories) and of [Copilot](https://docs.github.com/en/copilot/concepts/prompting-and-context/copilot-memory) was read on 27 December 2026. Read the three pages again when this document expires, and correct the month in the answer.
 
 No source here shows that a list of questions brings more citations. Compare the queries in Search Console before adding others.
 
