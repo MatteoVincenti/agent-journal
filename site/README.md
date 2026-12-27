@@ -44,6 +44,8 @@ Ten rounds of critique followed on the same day, with a score out of 40 for each
 
 On 27 December 2026 the owner approved a renewed home, after receiving the whole page as one file to try and captures of it on a desktop and on a phone. They had asked for more things to try, terminals and messages like those of a real product, and the marks of the three agents, without a change of style. They then asked for the list of common questions and for the publication. Three rounds of critique came first. The last gave 6 out of 10 for clarity and 7 for craft, and its main defects were corrected without another score.
 
+On the same day the owner found the opening of that home too crowded. They asked for more space, for a prompt that does not unfold, for a command ready for each agent in place of the two checkboxes, and for a header without the pause button. They approved the result for publication after receiving captures of the opening on a desktop and on a phone, of the box for each agent, of the prompt and of the end of the page, where the pause button is now. No critique with a score came before it.
+
 Record a later approval here, with its date and what the owner saw.
 
 ## Third-party material
