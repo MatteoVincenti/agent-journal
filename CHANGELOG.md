@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The project page has more to try. A switch shows what the other agents find with and without the journal, the visitor can answer the agents, and the prompt for the setup takes the chosen thresholds. It also answers eight common questions, which `llms.txt` repeats. The installed skill does not change.
+
 ## [1.11.1] - 2026-12-26
 
 ### Fixed

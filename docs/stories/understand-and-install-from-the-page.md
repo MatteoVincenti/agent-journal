@@ -15,12 +15,15 @@ As a developer who already uses coding agents and knows how to install a skill, 
 ## What the visitor does
 
 1. Read the first screen: the name, one paragraph and the installation in two steps, a command and a prompt. Beside them a notice says that a skill has the permissions of the agent and links to its files.
-2. Follow one lesson through four steps. An agent writes it, the keeper files it, the curator drafts a rule and the owner approves it. Each step shows the real file or the real answer of an invented journal.
-3. Press Approve on the example rule. A later session, which received nothing before, now receives the rule. The rule can go back to draft.
-4. See the files that make up the journal, then compare it with a `CLAUDE.md` written by hand and read what the setup adds to that file.
-5. Open the five things to ask of the journal, one at a time, each with its command and its output.
-6. Read the five limits, then install: choose the agents, run one command, paste one prompt, answer the questions of the agent.
-7. Find the release with its date, and where to start with a bug, a small fix, a large change or a vulnerability.
+2. Turn a shared journal on and off, and see what two other agents find in each case.
+3. Follow one lesson through four steps. An agent proposes it, the keeper files it, the curator drafts a rule and the owner approves it. Each step shows the real file or the real answer of an invented journal. The visitor can answer the agent, compare the brief with the note and open the notes behind the draft.
+4. Approve the example rule. A later session, which received nothing before, now receives the rule. The rule can go back to draft.
+5. Answer the other questions that agents ask the owner, one at a time, and see each answer in a list. Pick one of the three agents and see what it gets.
+6. See the files that make up the journal, then choose a question and see what reaches a session from a `CLAUDE.md` written by hand and from the journal.
+7. Open the five things to ask of the journal, one at a time, each with its command or the message of the agent.
+8. Install: choose the agents, run one command, paste one prompt that already holds the chosen answers, answer the remaining questions of the agent.
+9. Read the five limits and the answers to eight common questions: other memories, privacy, cost, Windows, teams, other agents and languages.
+10. Find the release with its date, and where to start with a bug, a small fix, a large change or a vulnerability.
 
 The page has no testimonials, no usage figures and no benefit that the project has not measured.
 
@@ -42,6 +45,17 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | The label of the current stage stays readable under the pointer. | `the lit label of the drawing keeps its colours under the pointer` |
 | Each step shows a picture of its own action, also when nothing moves. | `each step shows its own picture before its turn and without motion` |
 | A later session receives the rule only while the rule is approved. | `the rule reaches a later session only after the visitor approves it` |
+| The switch shows what the other agents receive with and without the journal. | `the switch shows what the other agents receive with and without the journal` |
+| An answer to the agent appears in the session and in the list of what waits for a yes. | `an answer to the agent is written in the session and in the list` |
+| No brief leaves the agent before the visitor says yes. | `no brief leaves the agent before the yes` |
+| The brief and the note are two tabs that work with the arrow keys. | `the brief and the note are two tabs that the arrows move between` |
+| The approved rule is marked as approved everywhere on the page. | `the approval of the rule changes its badge everywhere` |
+| The messages are answered one at a time, and only the first can be reached. | `the messages are answered one at a time and only the first can be reached` |
+| A double click answers one message. | `a double click on an answer answers one message` |
+| Each agent card shows what that agent gets. | `each agent card shows what that agent gets` |
+| A question without advice receives nothing from the journal. | `a question without advice receives nothing` |
+| The chosen answers go into both copies of the prompt and stay within their limits. | `the answers go into both copies of the prompt and stop at their limits` |
+| Each common question opens its answer, also with the keyboard. | `each question opens its answer and leaves the others as they are` |
 | A row of the folder shows its file in the drawing. | `a row of the folder shows its file at the same time` |
 | The rows of the folder work with the keyboard. | `each row of the folder can be chosen with the keyboard` |
 | Opening one ability closes the previous one. | `one ability opens at a time with its real command` |
@@ -51,7 +65,7 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | If the browser refuses to copy, the text is selected and a message says so. | `a blocked copy selects the text and says so` |
 | If the browser refuses to copy the folded prompt, the prompt opens. | `a blocked copy of the prompt unfolds the prompt where it is` |
 | The link to the Python check opens the fold that holds it. | `the link to the Python check opens the part that holds it` |
-| The release, five limits and four ways to contribute are readable and their links are right. | `the page names the release, the limits and the ways to contribute` |
+| The release, five limits, eight questions and four ways to contribute are readable and their links are right. | `the page names the release, the limits and the ways to contribute` |
 | One button stops all motion, also in the sections that come later. | `one button stops everything that moves and starts it again` |
 | The page remembers the pause at the next visit. | `a paused page is still paused at the next visit` |
 | With reduced motion every drawing is still and the approval works. | `nothing moves when the device asks for less motion` |
@@ -60,6 +74,8 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | On a 4K or 5K screen the page fills the same share of the window as at 2560 by 1440. | `the page grows on a screen larger than 2560 by 1440` |
 | On a phone and on a tablet each control outside a sentence has a target of 44 pixels. | `a finger finds every control on a phone and on a tablet` |
 | With more space between letters, words and lines the text stays readable. | `text with wider spacing stays readable` |
+| A printed page shows every message, file, list and answer. | `a printed page shows every message, both files, all three lists and every answer` |
+| An answered list stays inside a narrow page with large text. | `an answered list stays inside a narrow page with large text` |
 | With text at 200% nothing leaves the window. | `text twice as large stays inside the page` |
 | The keyboard reaches every visible control in reading order. | `the keyboard reaches every control in the order of the page` |
 | The keyboard can jump over the opening drawing. | `the keyboard can jump over the drawing` |
