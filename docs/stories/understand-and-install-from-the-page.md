@@ -66,7 +66,7 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | If the browser refuses to copy the folded prompt, the prompt opens. | `a blocked copy of the prompt unfolds the prompt where it is` |
 | The link to the Python check opens the fold that holds it. | `the link to the Python check opens the part that holds it` |
 | The release, five limits, eight questions and four ways to contribute are readable and their links are right. | `the page names the release, the limits and the ways to contribute` |
-| One button stops all motion, also in the sections that come later. | `one button stops everything that moves and starts it again` |
+| One button at the end of the page stops all motion, in every section. | `one button at the end of the page stops everything that moves and starts it again` |
 | The page remembers the pause at the next visit. | `a paused page is still paused at the next visit` |
 | With reduced motion every drawing is still and the approval works. | `nothing moves when the device asks for less motion` |
 | Without JavaScript every text, command and link stays. The buttons that need it leave. | `the page is complete without JavaScript` |

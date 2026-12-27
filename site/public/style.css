@@ -54,14 +54,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .name img { display: block; height: min(1.75rem, 40px); width: auto; } .top .name { flex: none; }
 .top nav { display: flex; gap: var(--s3); margin-left: auto; font-size: .9375rem; }
 .get, .menu summary, .top nav a { white-space: nowrap; }
-.word { min-width: 2.8em; text-align: left; }
-.pause { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding-inline: 10px; margin-inline: -10px; font-size: .9375rem; color: var(--ink); position: relative; } .pause:hover { background: var(--soft); }
-.pause::before { content: ""; position: absolute; left: -10px; height: 20px; width: 1px; background: var(--edge); }
-/* The name of the control, where there is room for two bars only */
-.pause::after { display: none; content: attr(aria-label); position: absolute; top: calc(100% + 8px); right: 0; padding: 5px 10px; background: var(--ink); color: var(--paper); font-size: .9375rem; line-height: 1.35; white-space: nowrap; visibility: hidden; }
-.pause:is(:hover, :focus-visible)::after { visibility: visible; }
 .menu .open, .menu[open] .shut { display: none; } .menu[open] .open { display: inline; }
-.play, .paused .hold { visibility: hidden; } .paused .play { visibility: visible; }
+
 .menu { display: none; margin-left: auto; font-size: .9375rem; }
 .top nav a { text-decoration: none; color: var(--text); background: linear-gradient(var(--ink), var(--ink)) 0 100% / 0 1px no-repeat; transition: background-size .35s var(--out), color .2s; padding-block: 4px; }
 .top nav a:hover, .top nav a[aria-current] { background-size: 100% 1px; color: var(--ink); }
@@ -482,16 +476,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .whole { max-width: max(42rem, (100svh - 25.9rem) * 1340 / 620); } .stage { padding-top: 0; }
 }
 /* The header follows its own width, so that larger text finds room too: first the links go into the menu, then the
-   button loses the number, the control of the motion its name, and last the button goes into the menu as well. */
+   button loses the number, and last the button goes into the menu as well. */
 @container top (max-width: 60rem) {
-  .top > nav { display: none; } .menu { display: block; } .pause::before { display: none; }
+  .top > nav { display: none; } .menu { display: block; }
   .menu summary { list-style: none; cursor: pointer; padding: 0 4px; min-height: 44px; display: flex; align-items: center; color: var(--ink); text-decoration: underline; text-decoration-color: var(--dash); text-underline-offset: .28em; } .menu summary::-webkit-details-marker { display: none; }
   .menu nav { max-height: calc(100dvh - var(--bar)); overflow: auto; overscroll-behavior: contain; position: absolute; inset: 100% 0 auto; margin: 0; display: grid; gap: 0; background: var(--ground); border-bottom: 1px solid var(--ink); padding: 0 calc(var(--m) + var(--in)); font-size: 1.0625rem; }
   .menu nav a { padding: 14px 0; border-top: 1px solid var(--edge); }
-  .pause { height: 44px; } .get { padding: 0 12px; min-height: 44px; display: inline-flex; align-items: center; gap: .3em; }
+  .get { padding: 0 12px; min-height: 44px; display: inline-flex; align-items: center; gap: .3em; }
 }
 @container top (max-width: 25rem) { .get span { display: none; } }
-@container top (max-width: 18rem) { .word { display: none; } .pause { width: 44px; border: 1px solid var(--dash); margin-inline: 0; } .pause::after { display: block; } }
 @container top (max-width: 13.5rem) { .menu { margin-left: auto; margin-right: -8px; } .menu summary { padding: 0; } .get { padding-inline: 8px; } }
 @container top (max-width: 9.75rem) { .get { display: none; } }
 @container whole (max-width: 50rem) { .whole .tag { font-size: .75rem; } }
