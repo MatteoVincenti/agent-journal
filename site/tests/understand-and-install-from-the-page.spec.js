@@ -575,7 +575,11 @@ test("the address that people share leads to the page and its image", async ({ p
   expect([picture.readUInt32BE(16), picture.readUInt32BE(20)]).toEqual([1200, 630]);
   const { dateModified } = head.nodes.find((node) => node["@type"] === "SoftwareApplication");
   expect(dateModified).toMatch(/^\d{4}-\d\d-\d\d$/);
-  expect(await (await page.request.get("./sitemap.xml")).text()).toContain(`<loc>${head.home}</loc><lastmod>${dateModified}</lastmod>`);
+  for (const name of ["sitemap.xml", "sitemap-agent-journal.xml"]) {
+    const sitemap = await page.request.get(`./${name}`);
+    expect(sitemap.headers()["content-type"]).toContain("xml");
+    expect(await sitemap.text()).toContain(`<loc>${head.home}</loc><lastmod>${dateModified}</lastmod>`);
+  }
   expect(await (await page.request.get("./llms.txt")).text()).toMatch(/^# Agent journal\n/);
 });
 
