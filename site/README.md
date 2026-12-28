@@ -5,7 +5,7 @@ The source, the published files and the browser tests of the page for `https://m
 | Path | What it holds |
 | --- | --- |
 | [`source/`](source/) | Templates, drawings and the script that joins them. Edit the text in `page.html`. |
-| [`public/`](public/) | The only folder that visitors receive. The script writes `index.html`, `404.html`, `llms.txt` and `sitemap.xml`, and copies the logo, symbol and tab icon from [`assets/`](../assets/). Google reads the file `google*.html` to [confirm the owner](../docs/guides/publish-project-page.md#let-search-engines-and-shared-links-find-it), so keep it. Edit `style.css` and `page.js` here. |
+| [`public/`](public/) | The only folder that visitors receive. The script writes `index.html`, `404.html`, `llms.txt` and the sitemap under [two names](../docs/guides/publish-project-page.md#let-search-engines-and-shared-links-find-it), and copies the logo, symbol and tab icon from [`assets/`](../assets/). Google reads the file `google*.html` to [confirm the owner](../docs/guides/publish-project-page.md#let-search-engines-and-shared-links-find-it), so keep it. Edit `style.css` and `page.js` here. |
 | [`tests/`](tests/) | Browser tests, named after the [story](../docs/stories/understand-and-install-from-the-page.md) |
 | [`serve.py`](serve.py), [`playwright.config.mjs`](playwright.config.mjs) | Local server and browsers of the tests |
 

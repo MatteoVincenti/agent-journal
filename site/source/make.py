@@ -219,14 +219,19 @@ def build(root):
     def fill(name):
         return re.sub(r"\{\{([\w-]+)\}\}", lambda match: parts[match[1]], (HERE / name).read_text(encoding="utf-8"))
 
+    sitemap = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"  <url><loc>{SITE}</loc><lastmod>{known['day']}</lastmod></url>\n</urlset>\n"
+    )
     return {
         "index.html": fill("page.html"),
         "404.html": fill("missing.html"),
         "card.html": fill("card.html"),
         "llms.txt": summary(source, known),
         "icon.svg": (root / "assets/symbol-16.svg").read_text(encoding="utf-8"),
-        "sitemap.xml": '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        f"  <url><loc>{SITE}</loc><lastmod>{known['day']}</lastmod></url>\n</urlset>\n",
+        "sitemap.xml": sitemap,
+        # Search Console can refuse the usual name on GitHub Pages. See docs/guides/publish-project-page.md.
+        "sitemap-agent-journal.xml": sitemap,
         **{name: (root / "assets" / name).read_text(encoding="utf-8") for name in LOGO},
     }
 
