@@ -1,0 +1,10 @@
+[
+  { "query": "Prototype a screen that shows an empty journal.", "should_trigger": true },
+  { "query": "Add a section to the page that compares the three clients.", "should_trigger": true },
+  { "query": "Plan how a visitor would choose the language.", "should_trigger": true },
+  { "query": "Make the copy button work for each agent.", "should_trigger": true },
+  { "query": "Correct the version on the page.", "should_trigger": false },
+  { "query": "Is the contrast of this button enough?", "should_trigger": false },
+  { "query": "Add an option to the find command.", "should_trigger": false },
+  { "query": "Draw a new symbol.", "should_trigger": false }
+]

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Build page"
+  short_description: "Plan, prototype or build a page that works everywhere"
+  default_prompt: "Use $build-page to prototype this view with invented data."
