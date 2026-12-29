@@ -1,0 +1,4 @@
+interface:
+  display_name: "Publish release"
+  short_description: "Release a version together with its page"
+  default_prompt: "Use $publish-release to prepare the next version."
