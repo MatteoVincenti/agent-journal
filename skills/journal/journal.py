@@ -4328,32 +4328,40 @@ def private_file(fd):
     return stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1 and not info.st_mode & 0o077
 
 
+def session_digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()[:32]
+
+
+@contextlib.contextmanager
+def session_cache(name):
+    """A private file in the temporary folder that the hooks of all sessions of this vault share. Give None when it cannot be used now."""
+    import tempfile
+
+    path = Path(tempfile.gettempdir()) / f"journal-{name}-{session_digest(str(VAULT))}"
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd, "r+b") as cache:
+        usable = private_file(fd)
+        # Give a short write time to finish, but never wait indefinitely.
+        for attempt in range(4 if usable else 0):
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                usable = attempt < 3
+                if usable:
+                    time.sleep(0.002 * (2 ** attempt))
+        yield cache if usable else None
+
+
 def unseen(ids, client, session):
     """Remember only digests of delivered IDs. Bound the cache across all sessions of this vault."""
     if not ids or not isinstance(session, str) or not session:
         return ids
-
-    def digest(value):
-        return hashlib.sha256(value.encode()).hexdigest()[:32]
-
-    import tempfile
-
     try:
-        path = Path(tempfile.gettempdir()) / f"journal-seen-{digest(str(VAULT))}"
-        keys = {key: digest(f"{client}\0{session}\0{key}") for key in ids}
-        fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-        with os.fdopen(fd, "r+b") as cache:
-            if not private_file(fd):
+        keys = {key: session_digest(f"{client}\0{session}\0{key}") for key in ids}
+        with session_cache("seen") as cache:
+            if cache is None:
                 return ids
-            # Concurrent hooks share this cache. Give a short write time to finish, but never wait indefinitely.
-            for attempt in range(4):
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    if attempt == 3:
-                        return ids
-                    time.sleep(0.002 * (2 ** attempt))
             previous = cache.read(256 * 33).decode("ascii").splitlines()
             fresh = [key for key, value in keys.items() if value not in previous]
             if fresh:
@@ -5702,6 +5710,11 @@ def work_code(text):
     return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:8]
 
 
+def code_line(key, text):
+    """The post-tool hook reads this line to know which version a session has seen."""
+    return f"{key} code: {work_code(text)}"
+
+
 def open_work():
     """The open pieces of work, latest change first. A file that also has an archived copy was closed by an interrupted command."""
     notes = []
@@ -5879,7 +5892,7 @@ def work_open(args):
         text = changed_work(text, parts, args.author, place)
         others = [note.name for note in open_work() if in_project(note, project, pages)]
         write_together({WORK_NUMBER: f"{value}\n", WORK / f"{key}.md": text})
-    print(f"Opened {key} in {project}. Code: {work_code(text)}")
+    print(f"Opened {key} in {project}.\n{code_line(key, text)}")
     if others:
         print(f"Also open in this project: {', '.join(others[:5])}" + (f" and {len(others) - 5} more." if len(others) > 5 else "."))
 
@@ -5893,7 +5906,7 @@ def work_update(args):
         path, text = changeable(args.id, args.code)
         text = changed_work(text, parts, args.author, place)
         write(path, text)
-    print(f"Updated {args.id}. Code: {work_code(text)}")
+    print(f"Updated {args.id}.\n{code_line(args.id, text)}")
 
 
 def work_close(args):
@@ -5917,8 +5930,9 @@ def work_read(args):
     props = properties(text)
     closed = path.parent == WORK_ARCHIVE
     lines = [work_title(Note(path, text)),
-             f"Project {props.get('project')}. {'Closed' if closed else 'Last change'} {ago(props.get('updated'))} by {props.get('author')}."
-             + ("" if closed else f" Code: {work_code(text)}")]
+             f"Project {props.get('project')}. {'Closed' if closed else 'Last change'} {ago(props.get('updated'))} by {props.get('author')}."]
+    if not closed:
+        lines.append(code_line(args.id, text))
     if props.get("folder"):
         lines.append("Left at: " + place_line(props))
         here = work_place()
