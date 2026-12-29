@@ -1,13 +1,3 @@
----
-type: guide
-status: stable
-description: Command-line steps for screens, vector art and photos with the ArtCraft programs.
-read_when: Drawing a screen, an icon, an illustration or a photo for a page
-tags: [design, images, tools, vector]
-requires: [rules/design/images.md]
-related: [guides/design/prepare-image.md, rules/design/reuse-components.md]
----
-
 # Draw page assets from the command line
 
 FigCraft, VectorCraft, PhotoCraft and LightCraft are optional programs on the maintainer's computer. A contributor can use any editor that keeps an editable source. The commands below ran on 25 December 2026 on invented files with FigCraft 0.21.0, VectorCraft 0.27.0, PhotoCraft 0.24.6 and LightCraft 0.23.0. Check `--version` first and ask the owner before an update.
@@ -42,7 +32,7 @@ Without `--out` the work is lost and the command still succeeds. Draw the narrow
 
 ## A library of components
 
-Draw the parts of a page once and place them in the screens. The [component rule](../../rules/design/reuse-components.md) says which parts and with which names. These steps ran on 25 December 2026 with FigCraft 0.21.0.
+Draw the parts of a page once and place them in the screens. The [component rule](../../../../docs/rules/design/reuse-components.md) says which parts and with which names. These steps ran on 25 December 2026 with FigCraft 0.21.0.
 
 A long script needs a session that stays open. This one has no window and reads and writes only in the folder that you name:
 
@@ -97,4 +87,4 @@ The recipe is a JSON file such as `{"light":{"shadows":20}}`. Remove metadata in
 
 ## Hand over the result
 
-Look at each export at its real size, in both themes. Follow the [approval guide](prepare-image.md) before anything enters the kit or a page. A missing program is no reason to install one: keep the brief and name the open step.
+Look at each export at its real size, in both themes. Follow the [approval guide](check-and-record.md) before anything enters the kit or a page. A missing program is no reason to install one: keep the brief and name the open step.

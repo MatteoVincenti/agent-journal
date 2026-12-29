@@ -18,7 +18,7 @@ An agent loads the map of `docs` and the description of every skill in each sess
 
 | The text | Home |
 | --- | --- |
-| Teaches one kind of work, such as how to approve an image | `references/` of that skill |
+| Teaches one kind of work, such as how to record an approved image | `references/` of that skill |
 | Binds several skills, a reviewer, a check or anyone who edits a path | A document in `docs` |
 | Explains a choice, a measured fact or a user story | A document in `docs` |
 | Serves someone who only installed the journal | [skills/journal](../../../skills/journal/), which works without this checkout |

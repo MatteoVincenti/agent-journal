@@ -46,4 +46,4 @@ JS
 )
 ```
 
-The export used Playwright 1.66.1 and Google Chrome 159.0.8154.113 on macOS. After a change, check the exported PNG, then renew the [approval and hashes](../../../docs/guides/design/prepare-image.md).
+The export used Playwright 1.66.1 and Google Chrome 159.0.8154.113 on macOS. After a change, check the exported PNG, then renew the [approval and hashes](../../../.agents/skills/prepare-image/references/check-and-record.md).
