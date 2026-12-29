@@ -9,7 +9,7 @@ related: [decisions/share-work-between-agents.md]
 
 # Hand a piece of work to another agent
 
-The owner approved this story on 29 December 2026. The commands exist. The notice and the procedures of the agents do not. The [draft decision](../decisions/share-work-between-agents.md) explains the design and the order of work.
+The owner approved this story on 29 December 2026. The commands and the line in a search exist. The notice and the procedures of the agents do not. The [draft decision](../decisions/share-work-between-agents.md) explains the design and the order of work.
 
 As a journal owner who uses more than one coding agent, I want the plan, the state and the decisions of a piece of work in one place that every client reads, so that I can continue in Codex what I started in Claude Code, and a decision that I take in one reaches the other before it goes on with an old plan.
 
@@ -52,14 +52,15 @@ flowchart TD
 
 ## Automated checks
 
-The first ten rows cover the commands. The others protect behaviour that the change must keep. The [draft decision](../decisions/share-work-between-agents.md#build-order) lists the tests to add for the notice.
+The first eleven rows cover the commands and the line in a search. The others protect behaviour that the change must keep. The [draft decision](../decisions/share-work-between-agents.md#build-order) lists the tests to add for the notice.
 
 | Expected result | Test |
 | --- | --- |
 | A second client reads, changes and closes what the first one opened, also from a worktree. The place of the work moves only with its progress. | `test_a_piece_of_work_passes_from_one_client_to_another` |
 | An agent that has not read the latest version changes nothing and hears who wrote and when. A closed piece of work cannot change. | `test_an_old_code_or_a_closed_piece_of_work_changes_nothing` |
 | Missing, repeated or long parts, headings, code and credentials are refused before anything is written. | `test_work_refuses_what_would_break_the_file_or_hold_a_credential` |
-| Open work changes no search, suggestion or briefing. Reading it shows the last five decisions and counts the others. | `test_work_stays_out_of_searches_and_shows_only_the_latest_decisions` |
+| A search names up to three open pieces of work of its project in one line and gives the same result as before. | `test_a_search_names_the_open_work_of_the_project_in_one_line` |
+| Open work changes no search result, suggestion or briefing. Reading it shows the last five decisions and counts the others. | `test_work_stays_out_of_searches_and_shows_only_the_latest_decisions` |
 | A command that stops halfway leaves whole files, and the next one finishes a close. | `test_an_interrupted_work_command_leaves_a_whole_file` |
 | Agents that open work at the same moment get different numbers. | `test_two_agents_that_open_work_at_the_same_time_get_two_numbers` |
 | The removal of a project deletes its open and closed work and frees no number. | `test_the_removal_of_a_project_covers_its_work_and_frees_no_number` |

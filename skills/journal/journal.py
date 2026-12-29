@@ -1580,6 +1580,8 @@ def find(args):
     before = time.perf_counter()
     release = newer_release()
     started += time.perf_counter() - before  # The statistics measure the search.
+    # An import searches one domain or rules only. It continues no work.
+    work = [note for note in open_work() if in_project(note, project, notes)] if not args.domain and args.kind != "rules" else []
     if args.json:
         fields = ("id", "kind", "title", "status", "confidence", "date", "projects", "claim", "when")
         output = json.dumps({"project": project, "results": [{**{k: r[k] for k in fields}, "matched_words": r["matched"], "query_words": r["words"],
@@ -1588,6 +1590,8 @@ def find(args):
                                                                **({"confirmed": int(r["confirmed"])} if r.get("confirmed", "").isdigit() else {})} for r in results],
                              "hidden_in_other_projects": len(elsewhere), "briefs": briefs,
                              "inbox": {"briefs": count, "oldest_hours": round(oldest), "claim_due": due},
+                             **({"work": [{"id": note.name, "title": work_title(note), "author": note.props.get("author"), "updated": note.props.get("updated")}
+                                          for note in work]} if work else {}),
                              **({"update": {"available": release, "installed": VERSION}} if release else {})}, ensure_ascii=False)
     else:
         lines = []
@@ -1612,7 +1616,9 @@ def find(args):
             hint = " (missed translation? see --suggest and --language in the skill)" if (
                 not args.all_projects and any(prompt_eligible(doc) for doc in results)) else ""
             lines.append("Open with: journal.py read ID" + hint)
-        # Keep the maintenance notices visible even if a long search result is clipped.
+        # Keep the notices visible even if a long search result is clipped.
+        if work:
+            lines.insert(0, open_work_line(work))
         if release:
             lines.insert(0, f"Update available: {release} (installed {VERSION}). Finish the task, then follow \"A new release\" in the journal skill.")
         if due:
@@ -5701,7 +5707,7 @@ def open_work():
     notes = []
     for path in WORK.glob("WRK-*.md"):
         if not (WORK_ARCHIVE / path.name).exists():
-            with contextlib.suppress(FileNotFoundError):  # Another session can close it meanwhile.
+            with contextlib.suppress(OSError):  # Another session can close it meanwhile. check names a file that nobody can read.
                 notes.append(Note(path, load(path)))
     return sorted(notes, key=lambda note: str(note.props.get("updated")), reverse=True)
 
@@ -5710,6 +5716,16 @@ def in_project(note, project, pages):
     """A project can get its page or another name after the work was opened."""
     saved = str(note.props.get("project") or "")
     return bool(saved) and current_project(pages, saved)[0].casefold() == project.casefold()
+
+
+def work_title(note):
+    return (re.search(r"(?m)^# (.+)$", note.text) or [None, note.name])[1]
+
+
+def open_work_line(notes):
+    """Name the open work of a project above a search result, so that a new session learns that it can continue it."""
+    shown = "; ".join(f"{cut(work_title(note), 70)} ({cut(note.props.get('author'), 20)}, {ago(note.props.get('updated'))})" for note in notes[:3])
+    return f"Open work in this project: {shown}" + (f"; {len(notes) - 3} more" if len(notes) > 3 else "") + ". See: journal.py work list"
 
 
 def finish_closes():
@@ -5898,9 +5914,9 @@ def work_read(args):
     if path is None:
         die(f"No piece of work {args.id}. Run work list.")
     text = load(inside(path))
-    props, body = properties(text), split_note(text)[1]
+    props = properties(text)
     closed = path.parent == WORK_ARCHIVE
-    lines = [(re.search(r"(?m)^# (.+)$", body) or [None, args.id])[1],
+    lines = [work_title(Note(path, text)),
              f"Project {props.get('project')}. {'Closed' if closed else 'Last change'} {ago(props.get('updated'))} by {props.get('author')}."
              + ("" if closed else f" Code: {work_code(text)}")]
     if props.get("folder"):
@@ -5925,11 +5941,10 @@ def work_list(args):
     lines = []
     for note in mine:
         steps = re.findall(r"(?m)^- \[([ x])\]", section(note.text, "Plan"))
-        title = (re.search(r"(?m)^# (.+)$", note.text) or [None, note.name])[1]
         where = f"{note.props.get('project')}, " if args.all_projects else ""
         updated = note.props.get("updated")
         stale = (minutes_since(updated) or 0) >= STALE_WORK_DAYS * 1440
-        lines.append(f"{title} [{where}{steps.count('x')} of {len(steps)} steps, {note.props.get('author')} {ago(updated)}]"
+        lines.append(f"{work_title(note)} [{where}{steps.count('x')} of {len(steps)} steps, {note.props.get('author')} {ago(updated)}]"
                      + (" No recent change: ask the owner whether it is still open." if stale else ""))
         lines.append(f"  Next: {cut(section(note.text, 'Next step'), 160)}")
     if not mine:
