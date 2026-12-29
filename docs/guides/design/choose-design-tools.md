@@ -4,7 +4,7 @@ status: stable
 description: A task-based guide to the optional design tools and their boundaries.
 read_when: Choosing a tool for an explicit visual, prototype or browser task
 tags: [design, clients, tools]
-related: [guides/design/prepare-image.md, guides/design/draw-page-assets.md, rules/design/keep-approved-designs.md, rules/design/write-web-pages.md, rules/development/test-web-pages.md, rules/skills/keep-skills-updated.md]
+related: [rules/design/keep-approved-designs.md, rules/design/write-web-pages.md, rules/development/test-web-pages.md, rules/skills/keep-skills-updated.md]
 ---
 
 # Choose a tool from the requested result
@@ -13,13 +13,13 @@ These are checkout tools. Journal has no required web application, component lib
 
 | Need | Start here | Keep separate |
 | --- | --- | --- |
-| Draw a logo, a wordmark or custom letters | [The logo guide](design-logo.md). VectorCraft can merge the outlines when it is installed. | A draft in `.design/` is not an approved identity. |
-| Prepare or review a repository image | [prepare-image](../../../.agents/skills/prepare-image/SKILL.md) and [the export guide](prepare-image.md) | Editing, approving and publishing are separate actions. |
+| Draw a logo, a wordmark or custom letters | [design-logo](../../../.agents/skills/design-logo/SKILL.md). VectorCraft can merge the outlines when it is installed. | A draft in `.design/` is not an approved identity. |
+| Prepare or review a repository image | [prepare-image](../../../.agents/skills/prepare-image/SKILL.md) | Editing, approving and publishing are separate actions. |
 | Explore UX patterns, type or colour choices | [UI UX Pro Max](../../../.agents/skills/ui-ux-pro-max/SKILL.md) with a generic local query | Examples do not define the identity of this repository. |
 | Shape, critique, polish or document an interface | [Impeccable](../../../.agents/skills/impeccable/SKILL.md) or its [Claude Code entry](../../../.claude/skills/impeccable/SKILL.md) | Client playbooks differ. Use the appropriate specialist for the requested stage. |
 | Work on identity | `brand` for voice, `design` for direction, `design-system` for tokens | A generated direction stays a draft. |
 | Build a requested prototype | [build-page](../../../.agents/skills/build-page/SKILL.md) | Use the target's existing components. Do not scaffold an application for this repository by default. |
-| Draw a screen, an icon or a photo for a page | [Drawing programs](draw-page-assets.md), if they are installed | Drafts stay in `.design/`. |
+| Draw a screen, an icon or a photo for a page | The [drawing programs](../../../.agents/skills/prepare-image/references/drawing-programs.md) of prepare-image, if they are installed | Drafts stay in `.design/`. |
 | Write HTML, CSS or browser code | [The page rule](../../rules/design/write-web-pages.md) and [modern-web-guidance](../../../.agents/skills/modern-web-guidance/SKILL.md) | Current browser features come before a library. The repository rules decide the result. |
 | Explore or test a page in a browser | [playwright-cli](../../../.agents/skills/playwright-cli/SKILL.md) and [the test rule](../../rules/development/test-web-pages.md) | Uses the Playwright that the page already has. It installs nothing. |
 | Understand a failed browser test | [playwright-trace](../../../.agents/skills/playwright-trace/SKILL.md) | Reads a trace that a test saved. |

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Prepare image"
+  short_description: "Draw, check and record a repository image"
+  default_prompt: "Use $prepare-image to check this image before it enters the repository."

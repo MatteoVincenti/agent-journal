@@ -5,7 +5,7 @@ description: One set of parts for a page, with the same names, states and values
 read_when: Adding, changing or removing a part of a page, or drawing a screen for one
 tags: [components, design, website]
 requires: [rules/design/keep-approved-designs.md]
-related: [guides/design/draw-page-assets.md, rules/design/write-web-pages.md]
+related: [rules/design/write-web-pages.md]
 ---
 
 # Reuse the parts of a page

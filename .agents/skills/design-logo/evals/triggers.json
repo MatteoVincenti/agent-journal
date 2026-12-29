@@ -1,0 +1,10 @@
+[
+  { "query": "The symbol looks blurry in the browser tab.", "should_trigger": true },
+  { "query": "Try a wordmark with a joined pair of letters.", "should_trigger": true },
+  { "query": "Does this mark still work in one colour?", "should_trigger": true },
+  { "query": "The r and the n of the name read as an m.", "should_trigger": true },
+  { "query": "Export the approved logo as a PNG for the README.", "should_trigger": false },
+  { "query": "Draw the opening illustration of the page.", "should_trigger": false },
+  { "query": "Which yellow should the buttons use?", "should_trigger": false },
+  { "query": "Replace the picture of the shared link.", "should_trigger": false }
+]

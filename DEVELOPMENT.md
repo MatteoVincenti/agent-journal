@@ -52,7 +52,7 @@ After staging the intended files, run the same check as Linux CI from the root o
 sh .githooks/pre-commit
 ```
 
-The [hook](.githooks/pre-commit) checks whitespace and staged drafts, copies the Git index to a temporary directory with LFS downloads disabled, then runs Ruff, the documentation and [kit checks](docs/guides/design/prepare-image.md) and the [repository tests](tests/test_repository.py). It removes its temporary directory on exit. It uses `.venv/bin/python` when available and otherwise `python3` on `PATH`. Run the [full suite](#run-the-full-suite) separately.
+The [hook](.githooks/pre-commit) checks whitespace and staged drafts, copies the Git index to a temporary directory with LFS downloads disabled, then runs Ruff, the documentation and [kit checks](.agents/skills/prepare-image/references/check-and-record.md) and the [repository tests](tests/test_repository.py). It removes its temporary directory on exit. It uses `.venv/bin/python` when available and otherwise `python3` on `PATH`. Run the [full suite](#run-the-full-suite) separately.
 
 To opt in on every commit, first inspect `git config --get core.hooksPath` and `git rev-parse --git-path hooks/pre-commit`. In a regular clone using the default hooks directory with no existing pre-commit hook, run `ln -s ../../.githooks/pre-commit .git/hooks/pre-commit`. Remove only that link to opt out. If a hooks directory is already configured or a hook exists, run the command manually. Preserve Git LFS and any local hooks.
 

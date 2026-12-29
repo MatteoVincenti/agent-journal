@@ -1,0 +1,10 @@
+[
+  { "query": "Crop the screenshot in the README so that the terminal is readable on a phone.", "should_trigger": true },
+  { "query": "Is this PNG good enough for the preview of a shared link?", "should_trigger": true },
+  { "query": "The owner approved the new illustration. Put it in the kit.", "should_trigger": true },
+  { "query": "Remove the metadata from this photo before we use it on the page.", "should_trigger": true },
+  { "query": "Draw a new wordmark for the project.", "should_trigger": false },
+  { "query": "Regenerate the diagram of the journal links.", "should_trigger": false },
+  { "query": "Fix the alignment of the buttons on the page.", "should_trigger": false },
+  { "query": "Correct a typo in the caption.", "should_trigger": false }
+]

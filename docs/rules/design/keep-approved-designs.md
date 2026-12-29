@@ -4,7 +4,6 @@ status: stable
 description: How to preserve editable sources and review a replacement or withdrawal.
 read_when: Approving, replacing or retiring a design or its source
 tags: [design, provenance, approval]
-related: [guides/design/prepare-image.md]
 ---
 
 # Preserve the approved version
@@ -19,7 +18,7 @@ Show the actual export in context and identify the exact revision the owner is e
 
 ## After approval
 
-- Give the approved version one canonical home under `design-kit/<purpose>/<name>/`, using `shared`, `repository` or `readme` as the purpose. Use lowercase letters, digits and hyphens for names. Place public exports in `assets/`. Follow the [record format](../../guides/design/prepare-image.md) and [file checks](images.md).
+- Give the approved version one canonical home under `design-kit/<purpose>/<name>/`, using `shared`, `repository` or `readme` as the purpose. Use lowercase letters, digits and hyphens for names. Place public exports in `assets/`. Follow the [record format](../../../.agents/skills/prepare-image/references/check-and-record.md) and [file checks](images.md).
 - Record why the design works, what the owner saw, tool versions, licence and origin of third-party material, reproduction steps and any dependency that cannot be embedded. Preserve enough detail for a second person to export it again.
 - The project page is the exception: its sources, its exports and the [record of its approval](../../../site/README.md#approval) stay together in `site/`, because the page is built and tested there.
 - Commit source, record, export, kit index and changed uses together. Keep one record for a reused export. An additional use does not authorize an external publication.

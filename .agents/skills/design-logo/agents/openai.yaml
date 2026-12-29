@@ -1,0 +1,4 @@
+interface:
+  display_name: "Design logo"
+  short_description: "Construct and test a logo or its lettering"
+  default_prompt: "Use $design-logo to test this symbol at small sizes."
