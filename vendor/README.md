@@ -2,7 +2,7 @@
 
 These snapshots support explicit design tasks in the checkout. The Journal installer distributes [the public skill](../skills/journal/) separately. No browser, web framework or design engine is a dependency of the vault script.
 
-The [source inventory](skills/sources.json) records the source revision or version and the SHA-256 of each local tree. The original skill instructions are named `UPSTREAM.md` so they cannot become extra installer entry points. Internal [entry points](../.agents/skills/) select those instructions without inheriting tool grants. Treat the upstream examples as reference material. Use only the requested capabilities and the project's [maintenance procedure](../docs/rules/skills/keep-skills-updated.md).
+The [source inventory](skills/sources.json) records the source revision or version and the SHA-256 of each local tree. The original skill instructions are named `UPSTREAM.md` so they cannot become extra installer entry points. Internal [entry points](../.agents/skills/) select those instructions without inheriting tool grants. Treat the upstream examples as reference material. Use only the requested capabilities and the project's [maintenance procedure](../.agents/skills/update-skills/SKILL.md).
 
 | Source | Included material | Attribution |
 | --- | --- | --- |

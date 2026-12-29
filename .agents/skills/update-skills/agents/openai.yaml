@@ -1,0 +1,4 @@
+interface:
+  display_name: "Update skills"
+  short_description: "Compare, review and update the third-party skills"
+  default_prompt: "Use $update-skills to check whether the third-party skills are current."

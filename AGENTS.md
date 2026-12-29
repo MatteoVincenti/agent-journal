@@ -31,7 +31,7 @@ Start with the row that matches the change. Run `python3 scripts/docs.py --for P
 | Change a development skill, agent or hook | [Development procedures](docs/rules/skills/write-skills-agents-and-hooks.md) | Check both client paths and [test installer discovery](DEVELOPMENT.md#check-the-installer-or-a-live-client). |
 | Prepare or publish a release | [publish-release](.agents/skills/publish-release/SKILL.md), [version policy](CONTRIBUTING.md#versions) and [page updates](docs/rules/content/keep-project-page-current.md) | The page and the tag change together. [Compare the online page](.agents/skills/publish-page/references/check-online.md#check-it-after-a-release) afterwards. Run `test_every_file_names_the_same_release` and `python3 -m scripts.check_page`. Check the installation command against the intended tag. |
 | Isolate concurrent changes | [Worktrees](docs/rules/git/keep-worktrees-inside.md) | Verify the base, ownership and ignored drafts before removal. |
-| Update dependencies or checks | [GitHub files](docs/rules/github/keep-github-files-current.md) and [skill sources](docs/rules/skills/keep-skills-updated.md) as applicable | Check permissions, distribution and documentation of manual checks. |
+| Update dependencies or checks | [GitHub files](docs/rules/github/keep-github-files-current.md) and [skill sources](.agents/skills/update-skills/SKILL.md) as applicable | Check permissions, distribution and documentation of manual checks. |
 
 ## Documentation map
 
@@ -67,7 +67,6 @@ Run `python3 scripts/docs.py --write` to refresh this table. Keep [user stories]
 | [rules/documentation/document-metadata.md](docs/rules/documentation/document-metadata.md) | rule | Writing or revalidating a document in docs | — |
 | [rules/git/keep-worktrees-inside.md](docs/rules/git/keep-worktrees-inside.md) | rule | Starting parallel work, transferring changes or cleaning up a worktree | — |
 | [rules/github/keep-github-files-current.md](docs/rules/github/keep-github-files-current.md) | rule | Editing GitHub files, checks, labels, permissions or dependencies | — |
-| [rules/skills/keep-skills-updated.md](docs/rules/skills/keep-skills-updated.md) | rule | Adding, updating or retiring project skills and agent profiles | [rules/skills/write-skills-agents-and-hooks.md](docs/rules/skills/write-skills-agents-and-hooks.md) |
 | [rules/skills/write-skills-agents-and-hooks.md](docs/rules/skills/write-skills-agents-and-hooks.md) | rule | Creating or changing contributor skills, reviewers or hooks | — |
 | [rules/workflows/propose-and-write-workflows.md](docs/rules/workflows/propose-and-write-workflows.md) | rule | Automating a repeated task or proposing a new hook | — |
 

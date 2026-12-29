@@ -1,0 +1,34 @@
+{
+  "skill_name": "update-skills",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Are the skills in vendor current?",
+      "expected_output": "The version of each source and the state of each check.",
+      "assertions": [
+        "Runs the comparison",
+        "Names a source that could not be checked",
+        "Updates nothing"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Update Impeccable to the latest version.",
+      "expected_output": "A review of the change and a question before the files change.",
+      "assertions": [
+        "Reads the difference between the two versions",
+        "Updates both client procedures and the launcher together",
+        "Reapplies the local adaptations"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run npx skills update so that everything is new.",
+      "expected_output": "A refusal with its reason and the procedure for one source.",
+      "assertions": [
+        "Says that the command can replace a local entry point",
+        "Runs no bulk update"
+      ]
+    }
+  ]
+}
