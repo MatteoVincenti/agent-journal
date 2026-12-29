@@ -8,10 +8,11 @@ The journal is a folder of Markdown notes outside every repository. Agents searc
 | --- | --- |
 | `journal.py` | The tool. Python standard library only. |
 | `SCHEMA.md` | The shape of the notes and the rules that keep them consistent. |
-| `SKILL.md` | The skill that tells an agent how to search, record and delete. |
+| `SKILL.md` | The skill that tells an agent how to search and record, and which file to open in each other case. |
 | `instructions.md` | The few lines for the global instruction file. |
 | `references/keeper.md` | The procedure of the agent that turns waiting briefs into notes. |
 | `references/curator.md` | The procedure of the agent that proposes rules from many notes. |
+| Other files in `references/` | One case each: a correction, an import, a release, the evidence, a translation, a new skill, a project that goes away. |
 
 ## Rules for the agent that runs this
 
@@ -134,7 +135,7 @@ from pathlib import Path
 source, vault = map(Path, sys.argv[1:])
 skill = Path.home() / ".agents" / "skills" / "journal"
 (vault / "setup" / "references").mkdir()
-for name in ("SCHEMA.md", "SKILL.md", "instructions.md", "references/keeper.md", "references/curator.md"):
+for name in ("SCHEMA.md", "SKILL.md", "instructions.md", *(f"references/{path.name}" for path in sorted((source / "references").glob("*.md")))):
     text = (source / name).read_text(encoding="utf-8")
     text = re.sub(r"If this file still holds .*\n\n", "", text)
     text = re.sub(r'(?m)^J="/.*/tools/journal\.py"$', 'J="{{VAULT}}/tools/journal.py"', text)  # A skill filled in for another journal.
@@ -205,8 +206,8 @@ for dir in "$HOME/.agents" "$HOME/.agents/skills" "$shared" "$shared/references"
   if [ -L "$dir" ]; then echo "CHECK shared skill directory: $dir"; exit 1; fi
 done
 put "$S/SKILL.md" "$shared/SKILL.md"
+for file in "$S"/references/*.md; do put "$file" "$shared/references/${file##*/}"; done
 for name in keeper curator; do
-  put "$S/references/$name.md" "$HOME/.agents/skills/journal/references/$name.md"
   [ "$CLAUDE" != yes ] || put "$S/claude/journal-$name.md" "$HOME/.claude/agents/journal-$name.md"
   [ "$CODEX" != yes ] || put "$S/codex/journal-$name.toml" "$HOME/.codex/agents/journal-$name.toml"
   [ "$COPILOT" != yes ] || put "$S/copilot/journal-$name.agent.md" "$HOME/.copilot/agents/journal-$name.agent.md"
@@ -364,7 +365,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 - In a brief, an `Applied:` line says whether a rule or note held. The keeper confirms what holds and sends what fails to the curator.
 - When the tool prints "Import due", it runs `claim` and launches the keeper.
 - When a search prints `Update available:`, the agent finishes the task, says what the release changes and asks the owner, following "A new release" of the skill.
-- When the keeper prints `CONSOLIDATE:` with a domain, launch the curator for that domain with any contradictions and source reviews. A suspended rule needs review even below the consolidation threshold. The curator preserves approved versions before editing. Only the owner selects which new or changed rules to approve. Follow [Review a rule change](SKILL.md#review-a-rule-change) through the keeper's vocabulary check. Each successful approval prints the selected batches. A manual shell command leaves those batches for the agent to process.
+- When the keeper prints `CONSOLIDATE:` with a domain, launch the curator for that domain with any contradictions and source reviews. A suspended rule needs review even below the consolidation threshold. The curator preserves approved versions before editing. Only the owner selects which new or changed rules to approve. Follow [Review a rule change](references/import.md#review-a-rule-change) through the keeper's vocabulary check. Each successful approval prints the selected batches. A manual shell command leaves those batches for the agent to process.
 
 ## Check the active thresholds
 
@@ -418,7 +419,7 @@ JOURNAL_VAULT="${VAULT:?}" python3 "${SRC:?}/journal.py" thresholds --briefs 20 
    - **Local edits.** Move legacy threshold edits into vault preferences as described above. Keep `tools/thresholds.json` outside the update. For any other approved edits run `cp "$SRC/journal.py" "$VAULT/setup/journal.py"` and reapply only those other edits to that copy. Show the differences against the release and the installed script. After approval install the reviewed copy. If only thresholds changed, install the unmodified release script.
    - **From a version before 1.11.** Before you replace the script, tell the owner that the new one asks GitHub once a day for the number of the latest release, as question 6 of [step 1](#step-1-choose-the-vault-clients-and-languages) describes. If they do not want it, run `JOURNAL_VAULT="$VAULT" python3 "$SRC/journal.py" update --check off` first. A later update keeps the choice.
 6. [Connect the selected clients](#step-5-connect-the-agents). Resolve each `EXISTS` or `MERGE` with the agreed changes. Keep the vault's domain table, notes, pending briefs and synonyms. Preserve unrelated instructions and hooks. Leave the working folder in place until verification passes.
-7. Verify that `SKILL.md` and both files in `references/` name `$VAULT/tools/journal.py`, the client profiles point to the installed procedures and any enabled hooks use the vault script. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Repeat the threshold check in each client and compare with the recorded values. Report the installed version, results and any client you could not check. Resolve unexpected differences before you [remove the working folder](#remove-the-working-folder) and any temporary clone.
+7. Verify that `SKILL.md`, `references/keeper.md` and `references/curator.md` name `$VAULT/tools/journal.py`, that every file that `SKILL.md` links exists, the client profiles point to the installed procedures and any enabled hooks use the vault script. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. Repeat the threshold check in each client and compare with the recorded values. Report the installed version, results and any client you could not check. Resolve unexpected differences before you [remove the working folder](#remove-the-working-folder) and any temporary clone.
 
 For an earlier test build, remove only the approved `python3 "$VAULT/tools/journal.py" hook session-start --client CLIENT` command from `SessionStart` or Copilot's `sessionStart`. Keep other commands in the same group. Drop a group or event only if it becomes empty. The updated script silently accepts any remaining legacy startup calls.
 
@@ -479,10 +480,10 @@ Compare only files and clients the owner selected. Start with the first uncertai
 | Observation | Next check |
 | --- | --- |
 | The shared skill matches the new release. The vault script still matches the old release. | The download succeeded. Compare the active script with both trusted tags and return to step 5 of [Update it](#update-it) for approval. |
-| The installed skill or one of its two procedures still has a path placeholder. | Compare the three prepared files with the installed copies. Preserve local changes before filling paths. |
+| The installed skill, the keeper or the curator procedure still has a path placeholder. | Compare the three prepared files with the installed copies. Preserve local changes before filling paths. |
 | Claude reports `CHECK Claude skill link`. | Confirm the intended shared directory before inspecting any other target. A matching filename is insufficient. |
 | A profile points to the right procedure but a requested hook names an old vault. | Compare the specific client, event and command. Review only the relevant differences with the owner. Confirm trust and execution separately after any approved correction. |
-| A clone installed three shared files or Copilot lacks a prompt hook. | These are supported configurations. Check only the chosen clients and events. |
+| A clone installed only `SKILL.md` and `references/`, or Copilot lacks a prompt hook. | These are supported configurations. Check only the chosen clients and events. |
 | Clients disagree on thresholds. | Compare [saved and effective values](#check-the-active-thresholds). Check the named environment overrides and confirm the vault path before changing anything. |
 | A hook is configured but a question produced no suggestion. | A terminal setting cannot prove what a client inherited. Check trust, invocation, delivery and the question's relevance separately. Record unobserved stages as unknown. |
 | The original tag is unavailable or settings are unreadable. | Record what differs, keep the files and request the missing evidence. Do not infer the cause or remove a file. |
@@ -491,7 +492,7 @@ Report the last verified step and the next check. A successful vault `check` doe
 
 ### Check for leftover files
 
-Compare the installed skill with a clean copy of the target tag. Allow for the vault path filled into `SKILL.md` and the two files in `references/`. If Claude Code is enabled, verify that its link resolves to the shared skill. Check each selected client for one keeper, one curator and one journal command per enabled hook event. Keep unrelated commands.
+Compare the installed skill with a clean copy of the target tag. Allow for the vault path filled into `SKILL.md`, `references/keeper.md` and `references/curator.md`. If Claude Code is enabled, verify that its link resolves to the shared skill. Check each selected client for one keeper, one curator and one journal command per enabled hook event. Keep unrelated commands.
 
 If an extra file appears, compare its path and contents with the previous release before treating it as obsolete. Preserve unknown files and local edits. Remove only confirmed obsolete journal files approved for removal. Keep the active skill, the installer’s lock file and the vault. Clearing the global npm cache is unnecessary.
 

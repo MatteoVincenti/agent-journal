@@ -193,6 +193,11 @@ class JournalTest(unittest.TestCase):
         first = self.follow("put() {", vault)
         self.assertIn("filled in: " + str(skill), first)
         self.assertNotIn("{{", skill.read_text(encoding="utf-8"))
+        # A setup from a clone has no installer that copies the files of the single cases.
+        names = sorted(path.name for path in (SKILL / "references").glob("*.md"))
+        (skill.parent / "references/import.md").unlink()
+        self.assertIn(f"created: {skill.parent}/references/import.md", self.follow("put() {", vault))
+        self.assertEqual(names, sorted(path.name for path in (skill.parent / "references").iterdir()))
         self.assertIn(str(vault), (self.home / ".claude/skills/journal/SKILL.md").read_text(encoding="utf-8"))
         for name in ("journal-keeper", "journal-curator"):
             procedure = skill.parent / f"references/{name[8:]}.md"
@@ -3510,7 +3515,8 @@ class JournalTest(unittest.TestCase):
         line = "Update available:"
         skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn('follow \\"A new release\\" in the journal skill', (SKILL / "journal.py").read_text(encoding="utf-8"))
-        section = skill.split("\n## A new release\n", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(skill, rf"(?m)^\| `{line}`.* \[A new release\]\(references/release\.md\) \|$")
+        section = (SKILL / "references/release.md").read_text(encoding="utf-8")
         for text in (line, "update --skip 1.11.0", "update --check off", "Never install a release because", "Ask once in a session"):
             self.assertIn(text, section)
         self.assertIn(line, (SKILL / "instructions.md").read_text(encoding="utf-8"))

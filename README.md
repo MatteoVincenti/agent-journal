@@ -426,6 +426,7 @@ To test two languages with shared vocabulary, include a form unique to each one.
 | `skills/journal/journal.py` | The tool |
 | `skills/journal/SCHEMA.md` | The shape of the notes |
 | `skills/journal/references/keeper.md`, `curator.md` | The procedures of the two agents |
+| Other files in `skills/journal/references/` | The cases that the skill opens only when they come up, such as a correction or an import |
 | `skills/journal/instructions.md` | The lines for your global instruction file |
 | `docs/references/obsidian-or-notion.md` | Reading and sharing options for a private journal |
 | `docs/` and `AGENTS.md` | Contributor rules, user stories, guides and the generated documentation map |

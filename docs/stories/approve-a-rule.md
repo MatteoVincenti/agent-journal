@@ -14,7 +14,7 @@ As a journal owner, I want to ask about a rule in my usual languages as soon as 
 ## What the owner sees
 
 1. Review the [changes by ID](../../README.md#review-imports-and-rule-changes). Leave one rule in Draft. A stale confirmation requires another review. Neither a preview nor a refusal starts the keeper.
-2. Confirm the selected versions. The [skill](../../skills/journal/SKILL.md#review-a-rule-change) sends each printed batch to the keeper. A standalone shell prints the batches for the owner to pass to an agent.
+2. Confirm the selected versions. The [skill](../../skills/journal/references/import.md#review-a-rule-change) sends each printed batch to the keeper. A standalone shell prints the batches for the owner to pass to an agent.
 3. Check language coverage. A deliberate skip completes that language for the current revision but adds no expressions. If interrupted, ask the keeper to resume the same batch. Existing reviews of the current revision, approval decisions and waiting briefs survive.
 4. Use a fresh session for each question. Ask about the problem and then about a different operation on the same object. Only the first should surface the rule.
 
