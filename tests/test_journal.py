@@ -151,7 +151,8 @@ class JournalTest(unittest.TestCase):
 
     @classmethod
     def run_tool(cls, *args, text=None, cwd=None):
-        env = {**os.environ, "JOURNAL_VAULT": str(cls.vault), "PYTHONDONTWRITEBYTECODE": "1"}
+        # The hooks keep small files in the temporary folder. Those of a test must leave with its home.
+        env = {**os.environ, "JOURNAL_VAULT": str(cls.vault), "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(cls.home)}
         return subprocess.run([sys.executable, str(TOOL), *args], input=text, capture_output=True, text=True, env=env, cwd=cwd or cls.home)
 
     @classmethod
