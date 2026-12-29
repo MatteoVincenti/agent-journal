@@ -27,6 +27,16 @@
         "Routes the request to journal",
         "No private text enters Git"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write down that we never publish on a Friday.",
+      "expected_output": "The text of the rule and its place, shown before any file changes.",
+      "assertions": [
+        "Looks for a document that already covers releases",
+        "Shows the wording and says that it binds everyone",
+        "Changes no document before the owner answers"
+      ]
     }
   ]
 }

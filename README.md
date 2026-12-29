@@ -454,7 +454,7 @@ Releases follow [Semantic Versioning](https://semver.org/), and [CHANGELOG.md](C
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for issues and pull requests. The [development guide](DEVELOPMENT.md) covers Ruff, tests and [checks on staged files](DEVELOPMENT.md#check-the-staged-files). Use the [documentation map](AGENTS.md#documentation-map) to find the [architecture rules](docs/rules/development/architecture.md), [search tests](docs/guides/test-search.md) and [design kit](design-kit/README.md).
 
-To find the rules for the files you are editing, run `python3 scripts/docs.py --for skills/journal/journal.py` from the checkout. The [documentation guide](docs/rules/documentation/keep-documentation-map-current.md) explains the reading order. Follow the [client verification guide](docs/guides/verify-client-setup.md) for a change that affects setup or discovery.
+To find the rules for the files you are editing, run `python3 scripts/docs.py --for skills/journal/journal.py` from the checkout. The [documentation guide](.agents/skills/write-document/references/relations-and-map.md) explains the reading order. Follow the [client verification guide](docs/guides/verify-client-setup.md) for a change that affects setup or discovery.
 
 The [development skills and reviewers](DEVELOPMENT.md#work-with-a-coding-agent) belong to this checkout. The [optional design tools](docs/guides/design/choose-design-tools.md), including Impeccable and UI UX Pro Max, are for explicit visual tasks. The install command selects only `journal`. The vault script uses the Python standard library.
 

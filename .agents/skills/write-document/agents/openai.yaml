@@ -1,0 +1,4 @@
+interface:
+  display_name: "Write document"
+  short_description: "Write a repository document and keep it true"
+  default_prompt: "Use $write-document to write this down in the documents of the repository."

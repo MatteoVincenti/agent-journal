@@ -13,14 +13,9 @@ applies_to: [docs/stories/**]
 
 Use a story when a person gains a new operation or an existing operation changes its steps. A small correction to copy, implementation or a reproducible defect normally belongs with the current story or regression test.
 
-## Define the flow
+## Write it before the change
 
-1. Name the actor, goal and reason. Use one file per goal in [stories](../../stories/). State the initial data, permissions and what must survive.
-2. Write observable outcomes. A command has an exit status, output and effects. A client interaction needs the event, visible response and an observation that disproves it. Include missing prerequisites, refusal, cancellation and repeated use if they change the outcome.
-3. Put decisions in order, including who owns each approval and what recovery looks like. Use a short diagram when the branches are hard to see in prose. Describe the path in words for readers who cannot render it.
-4. Connect outcomes to tests following the [story table format](../documentation/document-metadata.md#connect-a-story-to-its-checks). Keep manual checks for results requiring a person or a live client. Route the story from [AGENTS.md](../../../AGENTS.md#choose-the-task).
-
-A CLI flow can finish here. A visual change needs a separate description of its views, states, input methods and constraints. Use the same names for the states in the story, evidence and design record. Keep possible future surfaces out of the list of current product features.
+Write one [story](../../stories/) for each goal, with the [guide and the template](../../../.agents/skills/write-document/references/user-story.md) of the write-document skill. It names the actor, the goal and the reason, the outcomes that someone can observe, the decisions with who owns each one, and the [checks of each outcome](../../../.agents/skills/write-document/references/user-story.md#connect-a-story-to-its-checks). Link it from its task in [AGENTS.md](../../../AGENTS.md#choose-the-task).
 
 ## Review a change
 
