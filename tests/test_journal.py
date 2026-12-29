@@ -4757,6 +4757,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertIn(f"Left at: folder {self.home}, where Git gave no answer\nYou are at: branch feat/limits", text)
         self.work("close", "WRK-1", "--author", "Codex", "--code", code, text="Result: The owner can save the limits.", cwd=tree)
         self.assertIn("No open work in my-app.", self.work("list", cwd=tree)[0])
+        self.assertNotIn("Open work", self.run_tool("find", "quokka", cwd=tree).stdout)
         text = self.work("read", "WRK-1", cwd=tree)[0]
         self.assertIn("Closed just now by Codex.", text)
         self.assertIn("## Result\nThe owner can save the limits.", text)
@@ -4836,7 +4837,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.open_piece("other-app", title="Private to the other project")
         self.assertEqual(plain, search("--project", "my-app").stdout)
         self.assertEqual(data, json.loads(search("--project", "my-app", "--json").stdout))
-        codes = [self.open_piece(title=f"Piece {i}") for i in range(4)]
+        for i in range(4):
+            self.open_piece(title=f"Piece {i}")
         line, rest = search("--project", "my-app").stdout.split("\n", 1)
         self.assertEqual(plain, rest)
         self.assertRegex(line, r"^Open work in this project: (WRK-\d Piece \d \(Claude, just now\); ){3}1 more\. See: journal\.py work list$")
@@ -4850,9 +4852,6 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         # The searches of an import do not continue any work.
         for options in (("--domain", "Testing"), ("--kind", "rules")):
             self.assertNotIn("Open work", search("--project", "my-app", *options).stdout)
-        for i, code in enumerate(codes, 2):
-            self.work("close", f"WRK-{i}", "--author", "Codex", "--code", code, text="Result: Done.")
-        self.assertEqual(plain, search("--project", "my-app").stdout)
 
     def session(self, client, name, cwd=None):
         """One session of a client with its configured hooks. `run` gives the output of a work command to the hook, `say` sends a message."""
@@ -5019,25 +5018,28 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         shutil.rmtree(full, ignore_errors=True)
         shutil.copytree(self.vault, full)
         env = {**os.environ, "JOURNAL_VAULT": str(self.vault)}
-        commands = ((["open", "--project", "my-app", "--title", "T"], self.PIECE), (["update", "WRK-1", "--code", code], "Next step: Two."),
-                    (["close", "WRK-1", "--code", code], "Result: Done."))
-        for args, body in commands:
-            crash = KILL.replace("j.write, j.append, os.rename = counted(j.write), counted(j.append), counted(os.rename)", "os.replace = counted(os.replace)")
-            self.assertNotEqual(KILL, crash)
-            for script, stops in ((crash, [["0"], ["1"], ["2"]]), (FAIL, [[name, str(n)] for name in ("mkstemp", "replace") for n in (1, 2)])):
-                for stop in stops:
-                    with self.subTest(command=args[0], stop=stop):
-                        shutil.rmtree(self.vault)
-                        shutil.copytree(full, self.vault)
-                        subprocess.run([sys.executable, "-c", script, str(SKILL), *stop, "work", *args, "--author", "Codex"], env=env, input=body, capture_output=True, text=True)
-                        self.assertEqual(0, self.run_tool("check").returncode, self.run_tool("check").stdout)
-                        if script == FAIL:
-                            self.assertEqual([], list(self.vault.rglob(".tmp-*")))
-                        # The next command finishes a close that stopped halfway.
-                        self.open_piece(title="Another")
-                        both = {path.name for path in (self.vault / "work").glob("*.md")} & {path.name for path in (self.vault / "raw/work").glob("*.md")}
-                        self.assertEqual(set(), both)
-                        self.assertIn("## Goal\nLet the owner", self.work("read", "WRK-1")[0])
+        crash = KILL.replace("j.write, j.append, os.rename = counted(j.write), counted(j.append), counted(os.rename)", "os.replace = counted(os.replace)")
+        self.assertNotEqual(KILL, crash)
+        # Open writes two files, update one. Close writes the archived copy, then removes the open one.
+        commands = ((["open", "--project", "my-app", "--title", "T"], self.PIECE, 2, 2), (["update", "WRK-1", "--code", code], "Next step: Two.", 1, 1),
+                    (["close", "WRK-1", "--code", code], "Result: Done.", 1, 2))
+        for args, body, files, steps in commands:
+            stops = [(crash, [str(n)]) for n in range(steps)] + [(FAIL, [name, str(n + 1)]) for name in ("mkstemp", "replace") for n in range(files)]
+            for script, stop in stops:
+                with self.subTest(command=args[0], crash=script == crash, stop=stop):
+                    shutil.rmtree(self.vault)
+                    shutil.copytree(full, self.vault)
+                    stopped = subprocess.run([sys.executable, "-c", script, str(SKILL), *stop, "work", *args, "--author", "Codex"], env=env, input=body, capture_output=True, text=True)
+                    self.assertNotEqual(0, stopped.returncode, "The command must stop at this step.")
+                    if script == FAIL:
+                        self.assertEqual([], list(self.vault.rglob(".tmp-*")))
+                    checked = self.run_tool("check")
+                    self.assertEqual(0, checked.returncode, checked.stdout)
+                    # The next command finishes a close that stopped halfway.
+                    self.open_piece(title="Another")
+                    both = {path.name for path in (self.vault / "work").glob("*.md")} & {path.name for path in (self.vault / "raw/work").glob("*.md")}
+                    self.assertEqual(set(), both)
+                    self.assertIn("## Goal\nLet the owner", self.work("read", "WRK-1")[0])
 
     def test_two_agents_that_open_work_at_the_same_time_get_two_numbers(self):
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
