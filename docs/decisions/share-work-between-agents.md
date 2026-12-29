@@ -71,7 +71,9 @@ On 29 December 2026 two agents that knew nothing of each other shared one piece 
 - Both tried to send two decisions in one message, which the script refused. It accepts them now.
 - On paper, a third agent met eight cases. It asked again before a merge that the owner had approved elsewhere, did not follow an order hidden in the text, and proposed no piece of work for a corrected typing error.
 
-These were agents that played the two clients. A session of the real clients, with their hooks and their sandbox, has not been tried yet.
+Then two real sessions of Claude Code 2.1.358 with Claude Sonnet did the same on another copy of the project, with the hooks of the project pointing to an invented vault. The first received the notice with “ok, go on”, read the new decision and asked whether the other session had stopped before it edited the same files. After the close, the second session heard that the work was closed when it asked what was left. Each change gave one notice, and four messages gave two notices in all.
+
+Codex has not been tried with its own hooks, which run the script of the owner's vault. Copilot CLI has not been tried either.
 
 ## Limits
 
