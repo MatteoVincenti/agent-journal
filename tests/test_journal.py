@@ -4711,7 +4711,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         """Run a work command. Return its output and the new code of the piece of work, if it prints one."""
         result = self.run_tool("work", action, *args, text=text, cwd=cwd)
         self.assertEqual(fails, result.returncode != 0, result.stdout + result.stderr)
-        code = re.search(r"Code: ([0-9a-f]{8})$", result.stdout, re.M)
+        code = re.search(r"^WRK-\d+ code: ([0-9a-f]{8})$", result.stdout, re.M)
         return (result.stderr if fails else result.stdout), code and code[1]
 
     def open_piece(self, project="my-app", title="Set limits", agent="Claude", text=None, cwd=None):
