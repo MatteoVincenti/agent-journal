@@ -174,7 +174,7 @@ Run this command, then give the prompt to the agent.
 
 - [User guide]({tag}/README.md): what it does, setup, hooks and updates
 - [Setup]({tag}/skills/journal/SETUP.md): the steps an agent follows, and how to remove it
-- [Procedures]({tag}/skills/journal/SKILL.md): how agents search, record and import
+- [Procedures]({tag}/skills/journal/SKILL.md): how agents search and record, and which file to open in each other case
 - [Format]({tag}/skills/journal/SCHEMA.md): notes, rules and thresholds
 - [Changes]({tag}/CHANGELOG.md): what each release changed
 """
