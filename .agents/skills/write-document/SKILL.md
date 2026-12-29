@@ -1,6 +1,6 @@
 ---
 name: write-document
-description: Write, change, check again, move or remove an Agent Journal document under docs/ and keep the generated AGENTS.md map current. Use for a project rule, guide, reference, decision, research or user story, also when the request only says "write this down" or "this page is wrong". Skip private journal entries, standalone README edits and the guides of a skill.
+description: Write, change, check again, move or remove a document under docs/ and keep the AGENTS.md map current. Use for a rule, guide, reference, decision, research or user story, also for "write this down". Skip the private journal, the README and the guides of a skill.
 metadata:
   internal: "true"
 ---

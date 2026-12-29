@@ -1,6 +1,6 @@
 ---
 name: review-change
-description: Review a change of Agent Journal code, setup, hooks or tests against its purpose and the development rules, with a reviewer that did not write it, and prove each defect before reporting it. Use before a pull request, for a diff or a branch, and for a question such as "is this safe?" or "will this slow down the search?". Skip images, the look of a page, texts alone and private journal notes.
+description: Review a change of code, setup, hooks or tests with a reviewer that did not write it, and prove each defect. Use before a pull request and for "is this safe?" or "will this be slow?". Skip images, the look of a page and texts alone.
 metadata:
   internal: "true"
 ---

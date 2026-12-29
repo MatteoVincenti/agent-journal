@@ -1,6 +1,6 @@
 ---
 name: publish-release
-description: Prepare, merge and publish a version of Agent Journal together with its project page, then check the page online. Use when the owner asks for a release, a new version or a tag, or when the page shows an old version. Skip ordinary pull requests, dependency updates and the update of someone's own journal.
+description: Prepare, merge and publish a version of Agent Journal together with its project page, then check the page online. Use for a release, a new version or a tag. Skip ordinary pull requests, dependency updates and the update of someone's own journal.
 metadata:
   internal: "true"
 ---

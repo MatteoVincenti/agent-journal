@@ -1,6 +1,6 @@
 ---
 name: test-search
-description: Test how a question finds or ranks journal advice, in find and in the prompt hook, on an invented vault. Use after a change to matching, scores, examples or time limits, and when a suggestion is missing, unrelated, repeated or late. Skip a search in someone's own journal and the wording of a single note.
+description: Test how a question finds or ranks journal advice, in find and in the prompt hook, on an invented vault. Use after a change to matching and when a suggestion is missing, unrelated or late. Skip a search in someone's own journal.
 metadata:
   internal: "true"
 ---

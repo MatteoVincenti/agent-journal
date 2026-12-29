@@ -1,6 +1,6 @@
 ---
 name: design-logo
-description: Design, change or judge a logo, a symbol, a wordmark or custom letters, and test them at real sizes, in one colour and on dark backgrounds. Use for a new mark, a small version for a browser tab or lettering that reads badly. Skip illustrations, page layouts and the export of a logo that the owner has already approved.
+description: Design, change or judge a logo, a symbol or custom letters, and test them at small sizes, in one colour and on dark backgrounds. Skip illustrations, page layouts and the export of an approved logo.
 metadata:
   internal: "true"
 ---
