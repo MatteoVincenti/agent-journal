@@ -22,7 +22,7 @@ As a developer who already uses coding agents and knows how to install a skill, 
 6. See the files that make up the journal, then choose a question and see what reaches a session from a `CLAUDE.md` written by hand and from the journal.
 7. Open the five things to ask of the journal, one at a time, each with its command or the message of the agent.
 8. Install: choose the agents, run one command, paste one prompt that already holds the chosen answers, answer the remaining questions of the agent.
-9. Read the five limits and the answers to eight common questions: other memories, privacy, cost, Windows, teams, other agents and languages.
+9. Read the five limits and the answers to nine common questions: work in two agents, other memories, privacy, cost, Windows, teams, other agents and languages.
 10. Find the release with its date, and where to start with a bug, a small fix, a large change or a vulnerability.
 
 The page has no testimonials, no usage figures and no benefit that the project has not measured.
@@ -65,7 +65,7 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | If the browser refuses to copy, the text is selected, a message says so and the button keeps its width, on macOS and on Linux. | `a blocked copy selects the text and says so` |
 | If the browser refuses to copy the prompt from the opening, the page shows it, selected. | `a blocked copy of the prompt from the opening shows the prompt, selected` |
 | The link to the Python check opens the fold that holds it. | `the link to the Python check opens the part that holds it` |
-| The release, five limits, eight questions and four ways to contribute are readable and their links are right. | `the page names the release, the limits and the ways to contribute` |
+| The release, five limits, nine questions and four ways to contribute are readable and their links are right. | `the page names the release, the limits and the ways to contribute` |
 | One button at the end of the page stops all motion, in every section. | `one button at the end of the page stops everything that moves and starts it again` |
 | The page remembers the pause at the next visit. | `a paused page is still paused at the next visit` |
 | With reduced motion every drawing is still and the approval works. | `nothing moves when the device asks for less motion` |

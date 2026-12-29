@@ -355,7 +355,7 @@ test("the page names the release, the limits and the ways to contribute", async 
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Matteo Vincenti" })).toHaveAttribute("href", "https://matteovincenti.com");
   await expect(page.locator("#limits").getByRole("listitem")).toHaveCount(5);
   await expect(page.getByText("The benefit for your work has not been measured.")).toBeVisible();
-  await expect(page.locator("#faq").getByRole("heading", { level: 3 })).toHaveCount(8);
+  await expect(page.locator("#faq").getByRole("heading", { level: 3 })).toHaveCount(9);
   const ways = { "Report a problem": "/issues/new/choose", "Fix something small": "/blob/main/CONTRIBUTING.md", "Change something large": "/issues", "Report a vulnerability": "/blob/main/SECURITY.md" };
   for (const [name, path] of Object.entries(ways)) await expect(page.locator("#contribute").getByRole("link", { name })).toHaveAttribute("href", CODE + path);
 });

@@ -2,14 +2,14 @@
 
 > Agent journal gives Claude Code, Codex and GitHub Copilot CLI one shared memory in plain Markdown. Agents propose what they learned. You approve the rules.
 
-Release 1.11.2, 29 December 2026. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti](https://matteovincenti.com).
+Release 1.12.0, 29 December 2026. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti](https://matteovincenti.com).
 
 ## Install
 
 Run this command, then give the prompt to the agent.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.11.2 --skill journal -g -a claude-code -a codex -a github-copilot
+npx skills add MatteoVincenti/agent-journal@v1.12.0 --skill journal -g -a claude-code -a codex -a github-copilot
 ```
 
 ```text
@@ -34,17 +34,21 @@ Finish with the report of step 7.
 
 Install Agent journal for both. They search and write the same folder of Markdown files on your computer, so Codex can find what Claude Code recorded, and the other way round. GitHub Copilot CLI can use the same folder.
 
+### Can I start in Claude Code and continue in Codex?
+
+Yes. Ask your agent to open a piece of work. It writes the goal, the plan, the next step and your decisions in one file of the journal and gives you a number, such as WRK-12. In the other agent write “continue WRK-12”. If you change your mind there, the first session hears it with your next message, when the optional hooks are on, and stops to ask you if the change goes against its task. A yes that you give in one session never counts in the other. When the work is done, the file goes to the archive of the journal. [Read how it works](https://github.com/MatteoVincenti/agent-journal/blob/v1.12.0/README.md#continue-work-in-another-agent).
+
 ### Claude Code has its own memory. Why add a journal?
 
 Each product has a memory of its own. In December 2026 [Claude Code](https://code.claude.com/docs/en/memory) keeps one for each repository, [Codex](https://learn.chatgpt.com/docs/customization/memories) keeps one after you turn it on, and [Copilot](https://docs.github.com/en/copilot/concepts/prompting-and-context/copilot-memory) keeps facts about a repository and your preferences. Agent journal is one folder that all three read. A note can count in several projects, and a rule counts only after you approve it. You can keep both.
 
 ### Do my notes leave my computer?
 
-The journal has no server and sends your notes to nobody. When an agent reads a note, the text goes to the provider of its model, like any file that the agent opens. Once a day the first search asks GitHub for the latest release. GitHub receives your network address and nothing about your notes. [You can turn this check off](https://github.com/MatteoVincenti/agent-journal/blob/v1.11.2/README.md#hear-about-a-new-release).
+The journal has no server and sends your notes to nobody. When an agent reads a note, the text goes to the provider of its model, like any file that the agent opens. Once a day the first search asks GitHub for the latest release. GitHub receives your network address and nothing about your notes. [You can turn this check off](https://github.com/MatteoVincenti/agent-journal/blob/v1.12.0/README.md#hear-about-a-new-release).
 
 ### What does it cost?
 
-The journal is free, under the MIT license, and its script calls no model. Your agents use your own plan when they search, read and write notes, and when the keeper and the curator run. With the optional hook, a suggestion adds at most 480 characters to your question, and nothing when no note fits.
+The journal is free, under the MIT license, and its script calls no model. Your agents use your own plan when they search, read and write notes, and when the keeper and the curator run. With the optional hooks, suggestions and notices about shared work add at most 480 characters to your message together, and nothing when there is nothing to say.
 
 ### Does it work on Windows?
 
@@ -52,11 +56,11 @@ No. It runs on macOS and Linux. The script locks the folder with a function that
 
 ### Can I share it with a team or a second computer?
 
-No. The journal is made for one computer. Its lock cannot protect a folder that two machines change at the same time, so keep it out of iCloud Drive and similar services. For a text that other people read and edit, [a tool such as Notion fits better](https://github.com/MatteoVincenti/agent-journal/blob/v1.11.2/docs/references/obsidian-or-notion.md).
+No. The journal is made for one computer. Its lock cannot protect a folder that two machines change at the same time, so keep it out of iCloud Drive and similar services. For a text that other people read and edit, [a tool such as Notion fits better](https://github.com/MatteoVincenti/agent-journal/blob/v1.12.0/docs/references/obsidian-or-notion.md).
 
 ### Does it work with Cursor or another agent?
 
-The setup has ready files only for Claude Code, Codex and GitHub Copilot CLI. Another client can use the journal if it reads skills and can run a Python script. Its agent then follows the same procedures without the hooks. [Read how to connect another client](https://github.com/MatteoVincenti/agent-journal/blob/v1.11.2/skills/journal/SETUP.md#another-client).
+The setup has ready files only for Claude Code, Codex and GitHub Copilot CLI. Another client can use the journal if it reads skills and can run a Python script. Its agent then follows the same procedures without the hooks. [Read how to connect another client](https://github.com/MatteoVincenti/agent-journal/blob/v1.12.0/skills/journal/SETUP.md#another-client).
 
 ### Can I ask in my own language?
 
@@ -64,8 +68,8 @@ Yes. The notes are in English, and your agent searches them in English whatever 
 
 ## Documentation
 
-- [User guide](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.2/README.md): what it does, setup, hooks and updates
-- [Setup](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.2/skills/journal/SETUP.md): the steps an agent follows, and how to remove it
-- [Procedures](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.2/skills/journal/SKILL.md): how agents search and record, and which file to open in each other case
-- [Format](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.2/skills/journal/SCHEMA.md): notes, rules and thresholds
-- [Changes](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.11.2/CHANGELOG.md): what each release changed
+- [User guide](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.12.0/README.md): what it does, setup, hooks and updates
+- [Setup](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.12.0/skills/journal/SETUP.md): the steps an agent follows, and how to remove it
+- [Procedures](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.12.0/skills/journal/SKILL.md): how agents search and record, and which file to open in each other case
+- [Format](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.12.0/skills/journal/SCHEMA.md): notes, rules and thresholds
+- [Changes](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.12.0/CHANGELOG.md): what each release changed
