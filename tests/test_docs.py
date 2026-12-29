@@ -66,6 +66,23 @@ class DocsTest(unittest.TestCase):
                 self.command("--check", error=f"{name}: broken local link")
                 page.unlink()
 
+    def test_a_file_of_a_skill_needs_a_link_that_opens_it(self):
+        self.command("--write")
+        guide = ".agents/skills/task/references/guide.md"
+        self.put(guide, "# Guide\n")
+        self.put(".agents/skills/task/SKILL.md", "`[Guide](references/guide.md)`\n")
+        self.command("--check", error=f"{guide}: no page of the skill links to it")
+        self.put(".agents/skills/task/SKILL.md", "[Guide](references/guide.md)\n")
+        self.command("--check")
+        # A guide can open its own template. Evaluation cases and third-party folders need no link.
+        self.put(".agents/skills/task/assets/note.md", "# Template\n")
+        self.command("--check", error="assets/note.md: no page of the skill links to it")
+        self.put(guide, "[Template](../assets/note.md#template)\n")
+        self.put(".agents/skills/task/evals/evals.json", "{}\n")
+        self.put("vendor/skills/task/data/list.md", "# List\n")
+        (self.root / ".agents/skills/task/scripts").symlink_to(self.root / "vendor/skills/task/data")
+        self.command("--check")
+
     def test_rename_replaces_old_links_in_the_generated_block(self):
         self.command("--write")
         (self.root / "docs/a.md").rename(self.root / "docs/moved.md")

@@ -89,14 +89,19 @@ def headings(text):
     return result
 
 
+def local_links(text):
+    """Yield each link to a file or a heading of the repository, with the text as written. Skip inline code."""
+    for match in LINK.finditer(re.sub(r"(`+).+?\1", "", text)):
+        raw = next(group for group in match.groups() if group)
+        url = urlsplit(raw)
+        if not (url.scheme or url.netloc):
+            yield raw, url
+
+
 def check_links(root, pages):
     anchors = {name: headings(text) for name, text in pages.items()}
     for name, text in pages.items():
-        for match in LINK.finditer(re.sub(r"(`+).+?\1", "", text)):
-            raw = next(group for group in match.groups() if group)
-            url = urlsplit(raw)
-            if url.scheme or url.netloc:
-                continue
+        for raw, url in local_links(text):
             path = root / name
             if url.path:
                 path = (path.parent / unquote(url.path)).resolve()
@@ -105,6 +110,22 @@ def check_links(root, pages):
             target = path.relative_to(root).as_posix()
             if url.fragment and target in anchors and unquote(url.fragment) not in anchors[target]:
                 raise ValueError(f"{name}: missing heading {raw}")
+
+
+def check_skills(root, pages):
+    """Every file of a contributor skill needs a link that says when to open it."""
+    for skill in sorted(root.glob(".agents/skills/*/SKILL.md")):
+        folder = skill.parent
+        owned = [path for path in sorted(folder.rglob("*")) if path.is_file() and folder in path.resolve().parents
+                 and path.relative_to(folder).parts[0] in ("references", "examples", "assets", "scripts")
+                 and path.name != ".DS_Store" and "__pycache__" not in path.parts]
+        linked = set()
+        for page in [skill, *(path for path in owned if path.suffix == ".md")]:
+            text = pages.get(page.relative_to(root).as_posix(), "")
+            linked.update((page.parent / unquote(url.path)).resolve() for _, url in local_links(text))
+        for path in owned:
+            if path.resolve() not in linked:
+                raise ValueError(f"{path.relative_to(root).as_posix()}: no page of the skill links to it")
 
 
 def test_names(root):
@@ -250,6 +271,7 @@ def run(root, write, paths=None):
     # A renamed document may still be linked in the old map. Validate its replacement.
     pages["AGENTS.md"] = "\n".join(prose(updated))
     check_links(root, pages)
+    check_skills(root, pages)
     if updated != original:
         if not write:
             raise ValueError("AGENTS.md map is out of date. Run python3 scripts/docs.py --write")
