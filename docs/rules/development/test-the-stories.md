@@ -13,7 +13,7 @@ applies_to: [tests/test_journal.py]
 
 Use [the existing update story](../../stories/update-an-existing-journal.md) as the pattern. Describe the starting state, action and expected result, including what must survive. Keep setup commands in the install guide. Link the story from the task in [AGENTS.md](../../../AGENTS.md#choose-the-task).
 
-For each automated check, give a concrete outcome and a real test method as described in [the documentation rule](../documentation/document-metadata.md#connect-a-story-to-its-checks). Exercise success, refusal and repeated use where they differ. Reproduce destructive paths in disposable vaults. Assert both the output and the resulting files.
+For each automated check, give a concrete outcome and a real test method as described in [the guide on stories](../../../.agents/skills/write-document/references/user-story.md#connect-a-story-to-its-checks). Exercise success, refusal and repeated use where they differ. Reproduce destructive paths in disposable vaults. Assert both the output and the resulting files.
 
 ## Prove the assertion
 

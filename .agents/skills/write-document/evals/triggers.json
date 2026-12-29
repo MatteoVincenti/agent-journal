@@ -1,0 +1,10 @@
+[
+  { "query": "Write down somewhere in the repo that release notes never name a user.", "should_trigger": true },
+  { "query": "The guide on GitHub Pages still gives the old size limit. Fix it.", "should_trigger": true },
+  { "query": "docs.py warns that a page needs its sources rechecked. Can you sort it out?", "should_trigger": true },
+  { "query": "Write the user story for sharing a journal between two computers.", "should_trigger": true },
+  { "query": "Record in the journal why this test was flaky.", "should_trigger": false },
+  { "query": "Add a badge to the README.", "should_trigger": false },
+  { "query": "What do our documents say about pinned actions?", "should_trigger": false },
+  { "query": "Explain in a comment why this lock is not blocking.", "should_trigger": false }
+]

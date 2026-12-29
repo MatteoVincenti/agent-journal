@@ -85,7 +85,7 @@ Check exact source links separately from decisions about a tool's relevance. Con
 
 ## Check the documentation
 
-Before editing, run `python3 scripts/docs.py --for PATH` with one or more repository-relative paths. Read the [metadata rule](docs/rules/documentation/document-metadata.md) and follow the [map procedure](docs/rules/documentation/keep-documentation-map-current.md). Run the first command when the [map](AGENTS.md#documentation-map) needs updating. The second runs offline and leaves the checkout untouched.
+Before editing, run `python3 scripts/docs.py --for PATH` with one or more repository-relative paths. Read the [metadata rule](docs/rules/documentation/document-metadata.md) and follow the [map procedure](.agents/skills/write-document/references/relations-and-map.md). Run the first command when the [map](AGENTS.md#documentation-map) needs updating. The second runs offline and leaves the checkout untouched.
 
 ```bash
 python3 scripts/docs.py --write
