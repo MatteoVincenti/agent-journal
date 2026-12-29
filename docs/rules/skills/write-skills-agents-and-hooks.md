@@ -59,4 +59,4 @@ Before proposing an MCP server, identify the operation a local command cannot pe
 
 ## Verify the route
 
-Use the [client checks](../../guides/verify-client-setup.md) for each affected client. Start fresh with an ordinary task and check which skill, if any, the client chooses. Then invoke the intended skill explicitly and compare its output with the assertions. Report discovery, automatic selection and task completion separately. For a reviewer, repeat with one deliberately missing piece of evidence. A reviewer should identify the gap before reaching a conclusion.
+Use the [client checks](../../../.agents/skills/verify-client/SKILL.md) for each affected client. Start fresh with an ordinary task and check which skill, if any, the client chooses. Then invoke the intended skill explicitly and compare its output with the assertions. Report discovery, automatic selection and task completion separately. For a reviewer, repeat with one deliberately missing piece of evidence. A reviewer should identify the gap before reaching a conclusion.

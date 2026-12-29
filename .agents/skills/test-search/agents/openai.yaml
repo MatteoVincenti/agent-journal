@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test search"
+  short_description: "Compare what a question finds before and after"
+  default_prompt: "Use $test-search to check why this suggestion does not appear."

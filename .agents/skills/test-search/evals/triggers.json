@@ -1,0 +1,10 @@
+[
+  { "query": "The hook suggests a note about backups when I ask about restores.", "should_trigger": true },
+  { "query": "I raised the score limit. Did we lose anything?", "should_trigger": true },
+  { "query": "Prompt searches stop at the time limit more often since yesterday.", "should_trigger": true },
+  { "query": "Check that inflected Italian verbs still find the English note.", "should_trigger": true },
+  { "query": "Search my journal for the lesson on worktrees.", "should_trigger": false },
+  { "query": "Rewrite the title of this entry.", "should_trigger": false },
+  { "query": "Make the page load faster.", "should_trigger": false },
+  { "query": "Review this patch for security problems.", "should_trigger": false }
+]

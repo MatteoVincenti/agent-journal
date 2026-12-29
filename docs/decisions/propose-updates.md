@@ -4,7 +4,6 @@ status: draft
 description: Ask GitHub once a day for the latest release number and let the agent propose the update.
 read_when: Building or reviewing the notice about a new release
 tags: [installation, updates, network, testing]
-related: [guides/verify-client-setup.md]
 ---
 
 # Propose a new release, never install it alone

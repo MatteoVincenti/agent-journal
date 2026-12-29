@@ -3,7 +3,6 @@ type: rule
 status: stable
 description: Estimate work per request and measure changes under the same budget.
 tags: [performance, testing, search]
-related: [guides/test-search.md]
 read_when: Changing searches, loops, caches or work on a prompt
 ---
 
@@ -21,4 +20,4 @@ If `n` notes each scan `a` aliases, that step performs up to `n × a` comparison
 
 Measure elapsed time from the caller, including interpreter startup, parsing and output. Record the median and a tail percentile with the number of observations. Keep timeouts in the denominator. Check whether a speedup changes eligibility, ordering, truncation or duplicate suppression. Preserve a clear implementation if added state cannot justify its cost. If a budget must change, document the affected client, reason, fallback and evidence for the new limit.
 
-Use [the search guide](../../guides/test-search.md) for relevance. Record deadlines separately from empty answers. Include both ordinary and slow cases in the report. For a change to the design checker, measure local files read and confirm it handles LFS pointers offline.
+Use [the search guide](../../../.agents/skills/test-search/SKILL.md) for relevance. Record deadlines separately from empty answers. Include both ordinary and slow cases in the report. For a change to the design checker, measure local files read and confirm it handles LFS pointers offline.

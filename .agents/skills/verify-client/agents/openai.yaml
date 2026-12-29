@@ -1,0 +1,4 @@
+interface:
+  display_name: "Verify client"
+  short_description: "Check what a client finds, receives and does"
+  default_prompt: "Use $verify-client to check the journal in this client with invented data."

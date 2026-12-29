@@ -94,7 +94,7 @@ python3 scripts/docs.py --check
 
 Review the change in `AGENTS.md` and commit it with the documents. CI runs `--check` once on Linux. To test the checker itself, run `python3 -m unittest discover -s tests -p test_docs.py`.
 
-The checker verifies that a story names existing tests. Run those tests to check the behaviour. For changes to retrieval, see [Test search](docs/guides/test-search.md).
+The checker verifies that a story names existing tests. Run those tests to check the behaviour. For changes to retrieval, see [Test search](.agents/skills/test-search/SKILL.md).
 
 ## Test the project page
 
