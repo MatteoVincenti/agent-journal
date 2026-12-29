@@ -4850,6 +4850,167 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.work("close", f"WRK-{i}", "--author", "Codex", "--code", code, text="Result: Done.")
         self.assertEqual(plain, search("--project", "my-app").stdout)
 
+    def session(self, client, name, cwd=None):
+        """One session of a client with its configured hooks. `run` gives the output of a work command to the hook, `say` sends a message."""
+        def event(**fields):
+            return {"session_id": name, "cwd": str(cwd or self.home), "transcript_path": "", **fields}
+
+        def run(*args, text=None, exit_code=0):
+            shown, _ = self.work(*args, text=text, cwd=cwd)
+            command, result = "journal.py work " + shlex.join(args), {"stdout": shown}
+            fields = dict(tool_input={"command": command}, tool_response=result)
+            if client == "codex":  # Codex can send the result as JSON inside a string.
+                fields = dict(tool_input={"cmd": command}, tool_response=json.dumps({"output": shown, "metadata": {"exit_code": exit_code}}))
+            self.assertEqual("", self.configured_hook(client, "PostToolUse", event(tool_name="Bash", **fields)))
+            return shown
+
+        def say(prompt="ok, go on"):
+            shown = self.configured_hook(client, "UserPromptSubmit", event(prompt=prompt))
+            return json.loads(shown)["hookSpecificOutput"]["additionalContext"] if shown else ""
+
+        return run, say
+
+    def code_of(self, key="WRK-1"):
+        return re.search(rf"{key} code: (\w+)", self.work("read", key)[0])[1]
+
+    def test_only_a_session_that_follows_the_work_hears_about_a_change_once(self):
+        for first, second in (("claude", "codex"), ("codex", "claude"), ("claude", "claude")):
+            with self.subTest(first=first, second=second):
+                self.setUp()
+                run, say = self.session(first, "one")
+                other_run, other_say = self.session(second, "two")
+                idle_run, idle_say = self.session(first, "three")
+                run("open", "--project", "my-app", "--title", "Set limits", "--author", "Claude", text=self.PIECE)
+                self.assertEqual("", say(), "A session does not hear about its own change.")
+                self.assertEqual("", other_say())
+                other_run("read", "WRK-1")
+                other_run("update", "WRK-1", "--author", "Codex", "--code", self.code_of(), text="Owner decided: One file for all clients.")
+                # A short message is the one after which an agent goes on with an old plan.
+                shown = say("ok")
+                self.assertEqual("WRK-1 was changed just now by Codex. Codex, the owner decided: One file for all clients. "
+                                 "Before you go on: journal.py work read WRK-1", shown)
+                self.assertEqual("", say("ok"))
+                self.assertEqual("", other_say())
+                self.assertEqual("", idle_say())
+                run("read", "WRK-1")
+                run("update", "WRK-1", "--author", "Claude", "--code", self.code_of(), text="Next step: Ask for a review.")
+                self.assertEqual("", say())
+                self.assertIn("WRK-1 was changed just now by Claude. Next step: Ask for a review. Before", other_say())
+                other_run("close", "WRK-1", "--author", "Codex", "--code", self.code_of(), text="Result: The owner can save the limits.")
+                self.assertEqual("", other_say())
+                self.assertIn("WRK-1 was closed just now by Codex. The owner can save the limits. Before", say())
+                self.assertEqual("", say())
+        usage = (self.vault / "tools/usage.tsv").read_text(encoding="utf-8")
+        self.assertNotIn("WRK", usage)
+        self.assertIn("notice: 3 calls", self.run_tool("stats").stdout)
+
+    def test_a_notice_shares_the_limit_of_the_hook_and_never_hides_behind_a_search(self):
+        run, say = self.session("codex", "one", cwd=self.repository())
+        codes = [self.open_piece(title="T" * 100) for _ in range(3)]
+        for i in range(1, 4):
+            run("read", f"WRK-{i}")
+        for i, code in enumerate(codes, 1):
+            self.work("update", f"WRK-{i}", "--author", "Claude", "--code", code, text="Agent decided: " + "long " * 95)
+        shown = say("why does the quokka linter report E42?")
+        self.assertEqual(2, len(re.findall(r"(?m)^WRK-\d was changed just now by Claude\. .*… Before you go on: journal\.py work read WRK-\d$", shown)))
+        self.assertLessEqual(len(shown), 480)
+        # The third one and the advice come with the next message.
+        shown = say("why does the quokka linter report E42?")
+        self.assertEqual(1, len(re.findall(r"(?m)^WRK-\d was changed", shown)))
+        self.assertIn("JRN-1", shown)
+        self.assertLessEqual(len(shown), 480)
+        self.assertEqual("", say())
+        # A search that stops at its limit cannot take the notice with it.
+        self.work("update", "WRK-1", "--author", "Claude", "--code", self.code_of(), text="Next step: Look.")
+        script = "import sys; sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True\nimport journal as j\n" \
+                 "def late(*args): raise j.PromptDeadline\nj.prompt_search = late; sys.argv = ['journal.py', *sys.argv[2:]]; j.main()"
+        event = json.dumps({"session_id": "one", "cwd": str(self.home), "prompt": "why does the quokka linter report E42?"})
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "HOME": str(self.home), "TMPDIR": str(self.home)}
+        done = subprocess.run([sys.executable, "-c", script, str(self.vault / "tools"), "hook", "prompt", "--client", "codex"], input=event, env=env, capture_output=True, text=True)
+        self.assertIn("WRK-1 was changed", done.stdout, done.stderr)
+
+    def test_a_notice_names_a_new_decision_before_any_later_step(self):
+        run, say = self.session("claude", "one")
+        self.open_piece(text=self.PIECE + "\nAgent decided: An old choice.")
+        run("read", "WRK-1")
+
+        def change(*parts):
+            for part in parts:
+                self.work("update", "WRK-1", "--author", "Codex", "--code", self.code_of(), text=part)
+            return say()
+
+        # The usual order: a decision, then the step that follows from it.
+        self.assertIn("by Codex. Codex, the owner decided: One file. Before", change("Owner decided: One file.", "Next step: Write it."))
+        self.assertIn("by Codex. Next step: Check it. Before", change("Next step: Check it."))
+        self.assertIn("by Codex. 3 new decisions. Codex, the owner decided: Two files. Before",
+                      change("Agent decided: A name.", "Owner decided: Two files.", "Agent decided: A folder."))
+        # A credential that a person wrote into the file is hidden before the line is cut.
+        path = self.vault / "work/WRK-1.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("Check it.", "x " * 60 + "ghp_" + "a1B2" * 9), encoding="utf-8")
+        for shown in (say(), self.run_tool("find", "quokka", "--project", "my-app").stdout, self.work("list", "--project", "my-app")[0]):
+            self.assertNotIn("ghp_", shown)
+
+    def test_the_hooks_keep_no_session_name_and_survive_a_damaged_cache(self):
+        for cache in self.home.glob("journal-work-*"):
+            cache.unlink()  # The tests share one temporary folder.
+        folder, question = self.repository(), "why does the quokka linter report E42?"
+        self.open_piece()
+        for client in ("copilot", "claude"):
+            event = {"session_id": "private-session", "cwd": str(self.home), "transcript_path": "", "tool_input": {"command": "journal.py work read WRK-1"},
+                     "tool_response": {"stdout": self.work("read", "WRK-1")[0]}}
+            self.run_tool("hook", "post-tool", "--client", client, text=json.dumps(event))
+        run, _ = self.session("claude", "private-session", cwd=folder)
+        run("read", "WRK-1")
+        cache, = self.home.glob("journal-work-*")
+        self.assertRegex(cache.read_text(encoding="ascii"), r"\A[0-9a-f]{32} WRK-1 [0-9a-f]{8} 0\n\Z")
+        self.assertEqual(0, cache.stat().st_mode & 0o077)
+        self.work("update", "WRK-1", "--author", "Codex", "--code", self.code_of(), text="Next step: Two.")
+        good = cache.read_bytes()
+        for i, damage in enumerate((b"\xff\xfe" + good, b"one two\n" * 20, b"")):
+            # The advice for the question still arrives, and the next use repairs the file.
+            cache.write_bytes(damage)
+            shown = self.session("claude", f"new-{i}", cwd=folder)[1](question)
+            self.assertIn("JRN-1", shown)
+            self.assertNotIn("WRK-1", shown)
+        cache.write_bytes(good + b"\xff\n")
+        cache.chmod(0o644)
+        self.assertEqual("", self.session("claude", "private-session")[1]())
+        cache.chmod(0o600)
+        self.assertIn("WRK-1 was changed", self.session("claude", "private-session")[1]())
+        self.assertNotIn(b"\xff", cache.read_bytes())
+        for event in ({"prompt": "ok"}, {"prompt": "ok", "session_id": 7}):
+            self.assertEqual("", self.configured_hook("claude", "UserPromptSubmit", {"cwd": str(self.home), **event}))
+
+    def test_a_session_follows_only_the_work_of_its_vault_and_the_version_that_it_saw(self):
+        run, say = self.session("claude", "one")
+        for title in ("One", "Two", "Three"):
+            self.open_piece(title=title)
+        # The same ID in another vault is another piece of work.
+        event = {"session_id": "one", "cwd": str(self.home), "tool_input": {"command": "JOURNAL_VAULT=/other journal.py work read WRK-1"},
+                 "tool_response": {"stdout": "WRK-1 Other\nWRK-1 code: 0a1b2c3d\nClosed WRK-2."}}
+        self.configured_hook("claude", "PostToolUse", event)
+        self.assertEqual("", say())
+        for key in ("WRK-1", "WRK-2", "WRK-3"):
+            run("read", key)
+            self.configured_hook("claude", "PostToolUse", event)
+        for key in ("WRK-2", "WRK-3"):
+            self.work("update", key, "--author", "Codex", "--code", self.code_of(key), text="Next step: Two.")
+        # A file that cannot be read hides no other one, and a removed one gives nothing.
+        (self.vault / "work/WRK-1.md").unlink()
+        (self.vault / "work/WRK-1.md").mkdir()
+        shown = say()
+        self.assertEqual(["WRK-2", "WRK-3"], re.findall(r"(?m)^(WRK-\d) was changed", shown))
+        self.assertEqual("", say())
+        # Two hooks of one session: the one that started earlier cannot bring back the version that it read.
+        script = "import sys; sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True\nimport journal as j\n" \
+                 "old, own, late = ('0' * 8, 0), ('1' * 8, 1), ('2' * 8, 1)\n" \
+                 "j.followed_work('a' * 32, {'WRK-9': old}); before = j.followed_work('a' * 32)\n" \
+                 "j.followed_work('a' * 32, {'WRK-9': own}); j.followed_work('a' * 32, {'WRK-9': late}, before)\n" \
+                 "print(j.followed_work('a' * 32) == {'WRK-9': own}); j.followed_work('a' * 32, {'WRK-9': None}, {'WRK-9': own}); print(j.followed_work('a' * 32))"
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault), "TMPDIR": str(self.home)}
+        done = subprocess.run([sys.executable, "-c", script, str(SKILL)], env=env, capture_output=True, text=True)
+        self.assertEqual("True\n{}\n", done.stdout, done.stderr)
+
     def test_an_interrupted_work_command_leaves_a_whole_file(self):
         code = self.open_piece()
         full = self.home / "full"

@@ -9,7 +9,7 @@ related: [decisions/share-work-between-agents.md]
 
 # Hand a piece of work to another agent
 
-The owner approved this story on 29 December 2026. The commands and the line in a search exist. The notice and the procedures of the agents do not. The [draft decision](../decisions/share-work-between-agents.md) explains the design and the order of work.
+The owner approved this story on 29 December 2026. The commands, the line in a search and the notice exist. The procedures of the agents do not, so no agent uses them by itself. The [draft decision](../decisions/share-work-between-agents.md) explains the design and the order of work.
 
 As a journal owner who uses more than one coding agent, I want the plan, the state and the decisions of a piece of work in one place that every client reads, so that I can continue in Codex what I started in Claude Code, and a decision that I take in one reaches the other before it goes on with an old plan.
 
@@ -52,7 +52,7 @@ flowchart TD
 
 ## Automated checks
 
-The first eleven rows cover the commands and the line in a search. The others protect behaviour that the change must keep. The [draft decision](../decisions/share-work-between-agents.md#build-order) lists the tests to add for the notice.
+The first sixteen rows cover the commands, the line in a search and the notice. The others protect behaviour that the change must keep.
 
 | Expected result | Test |
 | --- | --- |
@@ -60,6 +60,11 @@ The first eleven rows cover the commands and the line in a search. The others pr
 | An agent that has not read the latest version changes nothing and hears who wrote and when. A closed piece of work cannot change. | `test_an_old_code_or_a_closed_piece_of_work_changes_nothing` |
 | Missing, repeated or long parts, headings, code and credentials are refused before anything is written. | `test_work_refuses_what_would_break_the_file_or_hold_a_credential` |
 | A search names up to three open pieces of work of its project in one line and gives the same result as before. | `test_a_search_names_the_open_work_of_the_project_in_one_line` |
+| In both clients, a session that opened, read or changed a piece of work hears once about each change or close by another session, also after a short message. The session that wrote and the ones on something else hear nothing. | `test_only_a_session_that_follows_the_work_hears_about_a_change_once` |
+| Two notices and the advice share 480 characters. A third change waits, and a search that stops at its limit hides no notice. | `test_a_notice_shares_the_limit_of_the_hook_and_never_hides_behind_a_search` |
+| The notice names a new decision even if a step followed it, and the owner's decision before the agent's. | `test_a_notice_names_a_new_decision_before_any_later_step` |
+| The same ID in another vault is not followed. An unreadable file hides no other notice, and an earlier hook cannot bring back an old version. | `test_a_session_follows_only_the_work_of_its_vault_and_the_version_that_it_saw` |
+| The hooks save no session name. A damaged or shared file or a missing session stops no advice and gives no error. | `test_the_hooks_keep_no_session_name_and_survive_a_damaged_cache` |
 | Open work changes no search result, suggestion or briefing. Reading it shows the last five decisions and counts the others. | `test_work_stays_out_of_searches_and_shows_only_the_latest_decisions` |
 | A command that stops halfway leaves whole files, and the next one finishes a close. | `test_an_interrupted_work_command_leaves_a_whole_file` |
 | Agents that open work at the same moment get different numbers. | `test_two_agents_that_open_work_at_the_same_time_get_two_numbers` |
