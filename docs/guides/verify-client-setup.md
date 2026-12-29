@@ -19,7 +19,7 @@ For an update, use the [installation checklist](../../skills/journal/SETUP.md#di
 | Question | Observe | Control |
 | --- | --- | --- |
 | What did the installer offer? | Skill names in default discovery and files installed with `--skill journal`. | A contributor skill must not become a second public choice. |
-| Which files exist? | Shared skill, two filled procedures, active vault script, profiles and chosen hook commands. | A clone may copy only three shared files. The seven-file payload is a release contract. |
+| Which files exist? | Shared skill, two filled procedures, active vault script, profiles and chosen hook commands. | A clone copies only `SKILL.md` and `references/`. The [repository test](../../tests/test_repository.py) lists the files that a release installs. |
 | What did the client discover? | The client's own inventory, with an expected control item in each registry. | If the format changed or the control is missing, record an unknown result. |
 | Which instructions are present? | Resolve intended aliases and compare content with the expected version, allowing the documented substitutions. | Give two invented resources the same name but different output formats. Discovery by name can pass both. |
 | What reached the task? | Distinguish configuration, explicit trust, observed invocation, output and client receipt for this directory. | Use a neutral marker in a fresh test session. A directly invoked command cannot establish delivery. |
