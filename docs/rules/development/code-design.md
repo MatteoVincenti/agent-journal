@@ -24,4 +24,4 @@ Begin with one observable result. Identify its callers and the closest test. For
 3. Keep the public signature as small as the caller permits. Prefer plain values to passing a complete event or a whole vault object through a decision. Switch on a named state where several flags would permit impossible combinations.
 4. Review the ordinary case before adding a cache, abstraction or special case. Exercise the same public call on a neighbouring input. Keep optimisations that have a measured benefit and a tested fallback.
 
-For each review finding, trace the failing input to the observable result. Look for an earlier guard or caller that invalidates the finding. Report the smallest correction and the test that would have caught it.
+The [review-change](../../../.agents/skills/review-change/SKILL.md) skill says how to prove or drop a finding.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review change"
+  short_description: "Review a change and prove each defect"
+  default_prompt: "Use $review-change to review this branch before its pull request."
