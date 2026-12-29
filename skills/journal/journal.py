@@ -99,6 +99,8 @@ def setting(name, default):
 STALE_IMPORT_HOURS = 1
 WORK_PARTS = {"Goal": 600, "Plan": 2500, "Next step": 500, "Owner decided": 500, "Agent decided": 500, "Result": 1000}  # Characters
 STALE_WORK_DAYS = 14
+NOTICE_CHARS = 239  # Two notices and the line break between them fill what a hook may add to a prompt.
+MAX_FOLLOWED = 256
 SHOWN_DECISIONS = 5  # The latest ones say where the work stands. The others stay in the file.
 # A header that does not follow the format still starts a brief: its groups are None and nothing is lost with its neighbour.
 AUTHOR = r"(?!All\b)[A-Z][A-Za-z0-9-]{0,29}"  # One capitalised word: the product that wrote the brief, or Owner.
@@ -4657,6 +4659,18 @@ def prompt_lines(matches, chars):
 
 
 def prompt_context(args, event):
+    """Print the changes of the work that this session follows, then the advice for the question, in one bounded text."""
+    args.chars = min(480, args.chars)
+    notice, versions, seen = work_notice(args.client, event, args.chars)
+    args.chars -= len(notice) + 1 if notice else 0
+    text = "\n".join(filter(None, (notice, prompt_advice(args, event))))
+    if text:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}), flush=True)
+    if versions:
+        followed_work(session_key(args.client, event), versions, seen)  # After the text, so that a client that stops the hook hears it again.
+
+
+def prompt_advice(args, event):
     """Do not mark any IDs seen until a complete search can be delivered."""
     started = time.perf_counter()
     try:
@@ -4664,19 +4678,18 @@ def prompt_context(args, event):
             result = prompt_search(args, event)
     except PromptDeadline:
         record_usage("prompt_budget", 0, 0, started)
-        return
+        return ""
     except Exception:
         record_usage("prompt_error", 0, 0, started)  # The hook stays silent, so this count is the only sign of a defect.
-        raise
+        return ""
     if result is None:
-        return
+        return ""
     header, lines = result
     fresh = unseen(list(lines), args.client, event.get("session_id"))
     text = header + "".join(lines[key] for key in fresh) if fresh else ""
-    if text:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}))
     record_usage("prompt", len(fresh), len(text), started)
     record_note_use("suggested", fresh)
+    return text
 
 
 NUDGE = ("Before you stop: if this session found something a later session would need (the cause of a failure, a command that works, "
@@ -4840,16 +4853,24 @@ def nudge(event):
     return {"decision": "block", "reason": NUDGE}
 
 
-def add_output(event):
-    """Only the output of a successful add can identify a brief."""
+def tool_command(event):
     args = event.get("tool_input") or event.get("toolArgs") or {}
     if isinstance(args, str):
         with contextlib.suppress(ValueError):
             args = json.loads(args)
     command = (args.get("command") or args.get("cmd")) if isinstance(args, dict) else None
-    if not isinstance(command, str) or not re.search(r"\badd\s+--", command):
+    return command if isinstance(command, str) else ""
+
+
+def tool_result(event):
+    return shell_result(event.get("tool_response") or event.get("toolResult") or event.get("tool_output"))
+
+
+def add_output(event):
+    """Only the output of a successful add can identify a brief."""
+    if not re.search(r"\badd\s+--", tool_command(event)):
         return None
-    result = shell_result(event.get("tool_response") or event.get("toolResult") or event.get("tool_output"))
+    result = tool_result(event)
     for value in (event, result, result.get("metadata") if isinstance(result, dict) else None):
         if isinstance(value, dict) and (value.get("is_error") or value.get("error") or value.get("success") is False
                                        or value.get("resultType") == "failure" or value.get("interrupted")
@@ -5029,10 +5050,14 @@ def hook(args):
     try:
         if args.event == "post-tool":
             raw = sys.stdin.read()
-            if "Brief ID:" not in raw:
+            if "Brief ID:" not in raw and "WRK-" not in raw:
                 return
             event = json.loads(raw)
-            note = ground(event, args.client) if isinstance(event, dict) else None
+            if not isinstance(event, dict):
+                return
+            with contextlib.suppress(OSError):
+                follow_own_work(event, args.client)
+            note = ground(event, args.client)
             if note and args.client == "claude":
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note}}))
             return
@@ -5487,7 +5512,7 @@ def stats(args):
     with contextlib.suppress(OSError):
         for command, date, hits, size, elapsed in usage_rows():
             usage[command].append((date, hits, size, elapsed))
-    for command in ("find", "retry", "read", "context", "prompt", "prompt_budget", "prompt_error"):
+    for command in ("find", "retry", "read", "context", "prompt", "prompt_budget", "prompt_error", "notice"):
         sample = usage[command]
         n = len(sample)
         if not n:
@@ -5737,7 +5762,7 @@ def work_title(note):
 
 def open_work_line(notes):
     """Name the open work of a project above a search result, so that a new session learns that it can continue it."""
-    shown = "; ".join(f"{cut(work_title(note), 70)} ({cut(note.props.get('author'), 20)}, {ago(note.props.get('updated'))})" for note in notes[:3])
+    shown = "; ".join(f"{cut(hide(work_title(note)), 70)} ({cut(hide(note.props.get('author')), 20)}, {ago(note.props.get('updated'))})" for note in notes[:3])
     return f"Open work in this project: {shown}" + (f"; {len(notes) - 3} more" if len(notes) > 3 else "") + ". See: journal.py work list"
 
 
@@ -5871,6 +5896,97 @@ def changeable(key, code):
     return path, text
 
 
+def session_key(client, event):
+    session = event.get("session_id") or event.get("sessionId")
+    return session_digest(f"{client}\0{session}") if isinstance(session, str) and session else ""
+
+
+FOLLOWED = re.compile(r"([0-9a-f]{32}) (WRK-[1-9]\d{0,5}) ([0-9a-f]{8}) (\d+)")
+
+
+def followed_work(who, versions=None, expected=None):
+    """Return what a session has seen of each piece of work: the code and the number of decisions. First record `versions`.
+
+    None ends the following. With `expected`, a row that another hook of the same session has changed meanwhile stays.
+    """
+    with session_cache("work") as cache:
+        if cache is None:
+            return {}
+        lines = cache.read(MAX_FOLLOWED * 64).decode("ascii", "replace").splitlines()
+        rows = {(match[1], match[2]): (match[3], int(match[4])) for match in map(FOLLOWED.fullmatch, lines) if match}
+        for key, seen in (versions or {}).items():
+            if expected is None or rows.get((who, key)) == expected.get(key):
+                rows.pop((who, key), None)  # The latest row goes last, and the oldest ones leave first.
+                if seen:
+                    rows[who, key] = seen
+        if versions:
+            cache.seek(0)
+            cache.write("".join(f"{owner} {key} {code} {count}\n" for (owner, key), (code, count) in list(rows.items())[-MAX_FOLLOWED:]).encode("ascii"))
+            cache.truncate()
+        return {key: seen for (owner, key), seen in rows.items() if owner == who}
+
+
+def decisions_of(text):
+    return [line for line in section(text, "Decisions").split("\n") if line.startswith("- ")]
+
+
+def follow_own_work(event, client):
+    """A session follows the work that it opens, reads or changes, and does not hear about its own changes."""
+    who = session_key(client, event)
+    if client == "copilot" or not who or not re.search(r"\bwork\s+(?:open|update|read|close)\b", tool_command(event)):
+        return
+    output = "\n".join(outputs(tool_result(event)))
+    versions = {}
+    for key, code in re.findall(r"(?m)^(WRK-[1-9]\d{0,5}) code: ([0-9a-f]{8})\r?$", output):
+        path = WORK / f"{key}.md"
+        text = load(path) if path.exists() else ""
+        if work_code(text) == code:  # The command can have used another vault, where the same ID is another piece of work.
+            versions[key] = code, len(decisions_of(text))
+    for key in re.findall(r"(?m)^Closed (WRK-[1-9]\d{0,5})\.", output):
+        if (WORK_ARCHIVE / f"{key}.md").exists():
+            versions[key] = None
+    if versions:
+        followed_work(who, versions)
+
+
+def work_notice(client, event, room):
+    """Name the followed work that another session changed, in up to two lines. Return the text, what it reports and what was seen before."""
+    who = session_key(client, event)
+    if client == "copilot" or not who or not WORK.is_dir():
+        return "", {}, {}
+    started, lines, versions, followed = time.perf_counter(), [], {}, {}
+    with contextlib.suppress(OSError):
+        followed = followed_work(who)
+    for key, (code, count) in followed.items():
+        with contextlib.suppress(OSError):  # One unreadable file must not hide the others.
+            path = next((path for path in (WORK_ARCHIVE / f"{key}.md", WORK / f"{key}.md") if path.exists()), None)
+            text = load(path) if path else ""
+            if path is None or work_code(text) == code:
+                continue
+            line = news_line(Note(path, text), count)
+            if len("\n".join([*lines, line])) <= room:
+                lines.append(line)
+                versions[key] = None if path.parent == WORK_ARCHIVE else (work_code(text), len(decisions_of(text)))
+    if lines:
+        record_usage("notice", len(lines), len("\n".join(lines)), started)
+    return "\n".join(lines), versions, followed
+
+
+def news_line(note, seen):
+    """Say what another session did last. A new decision matters more than any step, and the owner's more than the agent's."""
+    closed, new = note.path.parent == WORK_ARCHIVE, decisions_of(note.text)[seen:]
+    if closed:
+        fact = section(note.text, "Result")
+    elif new:
+        latest = next((line for line in reversed(new) if ", the owner decided: " in line), new[-1])
+        fact = (f"{len(new)} new decisions. " if len(new) > 1 else "") + re.sub(r"^- \S+ ", "", latest)  # The line without its time
+    else:
+        fact = "Next step: " + section(note.text, "Next step")
+    head = f"{note.name} was {'closed' if closed else 'changed'} {ago(note.props.get('updated'))} by {cut(hide(note.props.get('author')), 20)}. "
+    tail = f" Before you go on: journal.py work read {note.name}"
+    return head + cut(hide(fact), NOTICE_CHARS - len(head) - len(tail)) + tail
+
+
 def work_open(args):
     parts = work_parts(sys.stdin.read(), ("Goal", "Plan", "Next step"), ("Owner decided", "Agent decided"))
     title = " ".join(args.title.split())
@@ -5960,7 +6076,7 @@ def work_list(args):
         stale = (minutes_since(updated) or 0) >= STALE_WORK_DAYS * 1440
         lines.append(f"{work_title(note)} [{where}{steps.count('x')} of {len(steps)} steps, {note.props.get('author')} {ago(updated)}]"
                      + (" No recent change: ask the owner whether it is still open." if stale else ""))
-        lines.append(f"  Next: {cut(section(note.text, 'Next step'), 160)}")
+        lines.append(f"  Next: {cut(hide(section(note.text, 'Next step')), 160)}")
     if not mine:
         lines.append(f"No open work in {'any project' if args.all_projects else project}.")
     if len(notes) > len(mine):

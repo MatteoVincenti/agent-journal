@@ -8,7 +8,7 @@ tags: [clients, handoff, hooks, testing]
 
 # Share a piece of work through the vault
 
-The owner approved the [story](../stories/hand-work-to-another-agent.md) and the [decisions below](#decisions-of-the-owner) on 29 December 2026. The first two steps of the [build order](#build-order) are built.
+The owner approved the [story](../stories/hand-work-to-another-agent.md) and the [decisions below](#decisions-of-the-owner) on 29 December 2026. The first three steps of the [build order](#build-order) are built.
 
 ## What is missing today
 
@@ -24,12 +24,12 @@ One Markdown file for each piece of work, written only by the script, and one li
 - **Facts from Git.** When the plan or the next step changes, the script records the folder, the branch, the commit and the number of files not committed. `read` shows them beside those of the folder where the next agent is. A decision alone leaves them, because it can come from a session that works elsewhere.
 - **Five commands.** `work open`, `work update`, `work read`, `work list` and `work close`. Text comes from standard input, as for `add`. The script refuses credentials and limits each part, for example 2,500 characters for the plan. `read` shows the last five decisions and counts the earlier ones, so it stays below about 7,000 characters, or 1,800 tokens. A usual piece of work is much shorter.
 - **No lost update.** `read` prints a short code of the version. `update` and `close` take that code and refuse if someone has written since, naming who and when. The agent reads again and repeats. Decisions are only added. The vault's lock covers the write, and an interrupted command leaves the old file.
-- **Follow by using.** A session follows a piece of work after it has opened, read or updated it. The post-tool hook, which already runs in Claude Code and Codex to check the quotes of a brief, sees the ID in the output and remembers a digest of session and version in the temporary folder, as the prompt hook does for suggestions. No session name enters the vault.
-- **One line, once.** If a followed piece of work has a new version from another session, the prompt hook prints one line of at most 240 characters with the ID, the client, the time and the latest decision or step. It fits in the 480 characters that the hook has today and comes before the suggestions. It runs before the search, so a slow search cannot hide it.
+- **Follow by using.** A session follows a piece of work after it has opened, read or updated it, until it is closed. The post-tool hook, which already runs in Claude Code and Codex to check the quotes of a brief, sees the ID in the output and remembers a digest of the session, the ID, the version and the number of decisions in the temporary folder, as the prompt hook does for suggestions. No session name enters the vault.
+- **One line, once.** If a followed piece of work has a new version from another session, the prompt hook prints one line of at most 239 characters with the ID, the client, the time and the fact that matters most: a new decision of the owner, then one of the agent, then the next step. Two lines fit in the 480 characters that the hook has today, and the suggestions get what is left. The notice is ready before the search, so a slow search cannot hide it. A third change waits for the next message.
 - **Found without asking.** When the project has open work, `find` starts with one line that names up to three, above the result so that a long one cannot cut it. This is how a new session, and Copilot CLI, learns that something is open.
 - **An end.** `work close` writes the result and moves the file to `raw/work/`. The agent proposes the lessons first, as in “Close a session”. The number of a piece of work is never used again. The removal of a project covers both folders.
 
-No hook makes a request or calls a model. A project without open work costs nothing in the hook beyond reading an empty folder.
+No hook makes a request or calls a model. On 29 December 2026 the prompt hook took 65 ms without open work and 71 ms with 50 open pieces, five of them followed (the fastest of 25 runs on a busy Mac). Version 1.11.2 took 64 ms.
 
 ## Alternatives
 
@@ -56,7 +56,7 @@ Each step works on its own. The names of the tests are proposals.
 
 1. **Files and commands (done).** `work open`, `update`, `read`, `list` and `close` exist, with `check` and the removal of a project. The [story](../stories/hand-work-to-another-agent.md#automated-checks) lists the tests.
 2. **The line in `find` (done).** The JSON output has the same facts in a `work` field. The searches of an import, by domain or for rules only, leave them out.
-3. **Follow and notify.** Tests with the configured hooks of Claude Code and Codex: one line for a follower, none for the session that wrote, none for the others, none twice, one with a short message, the total length, and the time with 0 and with 50 open files.
+3. **Follow and notify (done).** The tests run the hooks that setup writes for Claude Code and Codex. `stats` counts the notices without naming the work. Whether the running clients deliver them belongs to the manual checks of the story.
 4. **Procedures.** A file `references/work.md` in the journal skill with one row in its table, one line in the global instructions, the schema, the setup guide, the README and the project page. They must say that a yes and an order do not pass from one agent to another.
 5. **Try it for 30 days.** Run the manual checks first, then use it on real work.
 
@@ -65,6 +65,7 @@ New commands and a new folder leave existing journals valid, so the change fits 
 ## Limits
 
 - The other agent hears about a decision with the owner's next message, not while it works. The post-tool hook could tell Claude Code earlier. Whether Codex shows such text during a turn has not been tested, so the first version does without it in both.
+- A client can leave out the post-tool hook when a longer shell command fails after `work update`. That session then hears once about its own change.
 - The script cannot check that the owner took a decision, that the state is true or that the agent asked.
 - Two agents in the same folder can still overwrite each other's files. The recorded folder and branch make it visible. A [worktree for each](../rules/git/keep-worktrees-inside.md) prevents it.
 - It works on one computer, like the journal.

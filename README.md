@@ -216,6 +216,7 @@ Only active shared rules with eligible sources appear. The report does not deter
 | Hook | What it does | Cost |
 | --- | --- | --- |
 | Prompt submission in Codex and Claude Code | Suggests up to two relevant IDs with titles and conditions. Skips common greetings, acknowledgements, weak matches and recently shown IDs. | Local search. Zero extra context when silent, at most 480 characters per match list |
+| Prompt submission, when another session changed a piece of work that this one follows | Names the change once, with its client and the latest decision or step, also after a short message such as “ok”. | Local files. Up to two lines, inside the same 480 characters |
 | After `add` | Uses the printed Brief ID to check quotes against tool output. A match alone cannot establish that the claim is true. Ambiguous results and claimed batches are skipped. | Local text matching |
 | Stop | Once per session, after a long session that recorded no brief (40 lines of transcript, or `JOURNAL_RETRO_LINES`), asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
 
