@@ -5,7 +5,7 @@
 | Source | What to update together |
 | --- | --- |
 | `nextlevelbuilder/ui-ux-pro-max-skill` | `brand`, `design`, `design-system` and `ui-ux-pro-max`, from one release. Reapply the [adaptations](../../../../vendor/README.md#local-adaptations) |
-| `pbakaus/impeccable` | Both client procedures, the shared launcher and the version in both entry points |
+| `pbakaus/impeccable` | Both client procedures, the five specialist roles of each client, the shared launcher and the version in both entry points |
 | `GoogleChrome/modern-web-guidance` | The guides and the version in the entry point |
 | `microsoft/playwright` | Both skills and `@playwright/test`, in one pull request and from the same release. The package is in [site/package.json](../../../../site/package.json) |
 

@@ -18,7 +18,7 @@ Read the [metadata rule](../../../docs/rules/documentation/document-metadata.md)
 
 ## Steps
 
-1. **Look for its home.** Read [the map](../../../AGENTS.md#documentation-map) and run `python3 scripts/docs.py --for PATH` on each affected path. If a document covers the subject, change that one and say why. If the text teaches one kind of work that has a skill, it belongs [in that skill](../../../docs/rules/skills/write-skills-agents-and-hooks.md#choose-the-home-of-a-text).
+1. **Look for its home.** Read [the map](../../../AGENTS.md#documentation-map) and run `python3 scripts/docs.py --for PATH` on each affected path. If a document covers the subject, change that one and say why. If the text teaches one kind of work that has a skill, it belongs [in that skill](../../../docs/rules/skills/write-skills-agents-and-hooks.md#choose-the-home-of-a-text): write it there without a template and go to step 5.
 2. **Choose the type** and copy its template. [Types](references/types.md) solves the doubtful cases.
 
    | The text | Template |
