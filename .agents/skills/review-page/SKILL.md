@@ -1,6 +1,6 @@
 ---
 name: review-page
-description: Review a page, a prototype or captures for usability, accessibility, readable text and agreement with their story, at every width, in both themes and with the keyboard. Use after a redesign, before a publication and for a request such as "does this work on a phone?". Skip the wording of command-line messages, code review and changes to the page.
+description: Review a page, a prototype or captures for usability, accessibility and agreement with their story, at every width and with the keyboard. Skip command-line messages, code review and changes to the page.
 metadata:
   internal: "true"
 ---

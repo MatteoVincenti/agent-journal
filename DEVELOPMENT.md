@@ -21,14 +21,16 @@ Start with [AGENTS.md](AGENTS.md). Claude Code imports the same map. Read the [a
 | --- | --- |
 | Change a mapped document | [write-document](.agents/skills/write-document/SKILL.md) |
 | Prepare or publish a release | [publish-release](.agents/skills/publish-release/SKILL.md) |
-| Inspect or record an approved image | [prepare-image](.agents/skills/prepare-image/SKILL.md) |
+| Draw, inspect or record an image | [prepare-image](.agents/skills/prepare-image/SKILL.md), or [design-logo](.agents/skills/design-logo/SKILL.md) for a logo |
 | Review a patch | [review-change](.agents/skills/review-change/SKILL.md) and the [code reviewer](.claude/agents/code-reviewer.md) |
 | Check a user-facing explanation | [Copy reviewer](.claude/agents/copy-reviewer.md) and [editorial criteria](docs/rules/content/editorial-direction.md) |
 | Prepare or review a requested visual prototype | [build-page](.agents/skills/build-page/SKILL.md), [review-page](.agents/skills/review-page/SKILL.md) and the [page reviewer](.claude/agents/page-reviewer.md) |
-| Change, test or publish the project page | [Page folder](site/README.md), [browser test rule](docs/rules/development/test-web-pages.md) and [publish-page](.agents/skills/publish-page/SKILL.md) |
-| Update optional tools | [Source inventory](vendor/README.md) and [maintenance rule](.agents/skills/update-skills/SKILL.md) |
+| Change, test or publish the project page | [Page folder](site/README.md), [publish-page](.agents/skills/publish-page/SKILL.md) and the [browser test rule](docs/rules/development/test-web-pages.md) |
+| Compare two versions of the search | [test-search](.agents/skills/test-search/SKILL.md) |
+| Check an installation in a client | [verify-client](.agents/skills/verify-client/SKILL.md) |
+| Update optional tools | [update-skills](.agents/skills/update-skills/SKILL.md) and the [source inventory](vendor/README.md) |
 
-Claude Code links to the same contributor skills Codex reads, except for the client-specific Impeccable playbook. Shared evaluation cases live in `.agents/skills/<name>/evals/evals.json`. Optional tools use the [design guide](docs/guides/design/choose-design-tools.md) and require no change to the Python product. Review the [limits of each check](docs/caveats/what-the-checks-prove.md).
+Claude Code links to the same contributor skills Codex reads, except for the client-specific Impeccable playbook. Each skill holds the guides, templates and examples of its task, and `docs` holds what several tasks share, as [the rule](docs/rules/skills/write-skills-agents-and-hooks.md) says. The requests that try a skill are in its `evals` folder. Optional tools use the [design guide](docs/guides/design/choose-design-tools.md) and require no change to the Python product. Review the [limits of each check](docs/caveats/what-the-checks-prove.md).
 
 For an independent code review, give `code-reviewer` the purpose and the complete diff, including new files. The [Codex profile](.codex/agents/code-reviewer.toml) directs the reviewer to the same instructions. Verify effective tool permissions in the client. The reviewer has no authority to approve or merge. For parallel changes use [an isolated worktree](docs/rules/git/keep-worktrees-inside.md).
 

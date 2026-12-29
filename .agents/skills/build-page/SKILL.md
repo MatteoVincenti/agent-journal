@@ -1,6 +1,6 @@
 ---
 name: build-page
-description: Plan, prototype or build a page, a screen or an interaction for Agent Journal, from a brief to a version that works at every width, with the keyboard and without scripts. Use for a new view, a new part of the project page or a change to how one behaves. Skip corrections of text on the published page, Python commands, setup and requests that only ask for an opinion.
+description: Plan, prototype or build a page, a screen or an interaction that works at every width, with the keyboard and without scripts. Skip corrections of published text, Python commands, setup and requests for an opinion.
 metadata:
   internal: "true"
 ---

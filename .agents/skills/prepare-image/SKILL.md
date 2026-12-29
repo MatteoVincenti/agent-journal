@@ -1,6 +1,6 @@
 ---
 name: prepare-image
-description: Check, draw, export or record an image of this repository, such as a README illustration, a page drawing, an icon, a photo or a social preview, and keep its approved source in the design kit. Use for a new draft, a review of an export, a replacement or a removal. Skip the construction of a logo, diagrams generated from journal data and text-only changes.
+description: Check, draw, export or record an image of this repository, such as an illustration, an icon, a photo or a social preview, and keep its approved source. Skip the construction of a logo, generated diagrams and text-only changes.
 metadata:
   internal: "true"
 ---

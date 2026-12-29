@@ -1,6 +1,6 @@
 ---
 name: verify-client
-description: Check that Claude Code, Codex or Copilot CLI finds and uses the installed journal, skill, agents and hooks, with a disposable home and invented data. Use after a change to the installer, SETUP.md, a client profile or a hook, before a release, and when a client seems to ignore the journal. Skip repairs of someone's own setup and tests of search results.
+description: Check that Claude Code, Codex or Copilot CLI finds and uses the installed journal and its hooks, with a disposable home. Use after a change to setup, a profile or a hook, and before a release. Skip repairs of a personal setup.
 metadata:
   internal: "true"
 ---

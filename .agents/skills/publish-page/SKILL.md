@@ -1,6 +1,6 @@
 ---
 name: publish-page
-description: Change the text or the facts of the project page, publish it on GitHub Pages, check it online, register it in Search Console, or correct and withdraw it. Use when the page says something old, a deployment fails, the sitemap or a shared link does not work, or another repository needs a page. Skip a new version of the journal and a change of the design.
+description: Correct the text or facts of the project page, publish it on GitHub Pages, check it online, or solve a failed deployment, the sitemap and Search Console. Skip a new version of the journal and a new design.
 metadata:
   internal: "true"
 ---

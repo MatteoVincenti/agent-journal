@@ -1,6 +1,6 @@
 ---
 name: update-skills
-description: Compare the third-party skills in vendor/ with their sources, review what a newer version changes, update one source or retire it. Use before a visual task, when a skill looks old, when a source is archived and when the owner asks for a newer version of Impeccable, UI UX Pro Max, Modern Web Guidance or Playwright. Skip the journal skill, npm and Python packages and GitHub Actions.
+description: Compare the third-party skills in vendor/ with their sources, then review, update or retire one. Use before a visual task or when a source looks old. Skip the journal skill, packages and GitHub Actions.
 metadata:
   internal: "true"
 ---
