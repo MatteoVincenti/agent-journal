@@ -3,6 +3,7 @@
 import ast
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -18,7 +19,9 @@ TOOL = SKILL / "journal.py"
 class RepositoryTest(unittest.TestCase):
     def test_only_the_journal_is_distributed(self):
         expected = {"SKILL.md", "SETUP.md", "SCHEMA.md", "instructions.md", "journal.py",
-                    "references/curator.md", "references/keeper.md"}
+                    "references/corrections.md", "references/curator.md", "references/evidence.md", "references/evolve.md",
+                    "references/import.md", "references/keeper.md", "references/projects.md", "references/release.md",
+                    "references/translations.md"}
         self.assertEqual([SKILL], list((ROOT / "skills").iterdir()))
         actual = set()
         for path in SKILL.rglob("*"):
@@ -28,6 +31,24 @@ class RepositoryTest(unittest.TestCase):
         self.assertEqual(expected, actual)
         self.assertIn("\nname: journal\n", (SKILL / "SKILL.md").read_text(encoding="utf-8"))
         self.assertRegex((ROOT / "README.md").read_text(encoding="utf-8"), r"npx skills add .* --skill journal ")
+
+    def test_the_journal_skill_stays_short_and_opens_every_case(self):
+        """Clients load SKILL.md again after each summary of a conversation. A rare case belongs in references."""
+        text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        self.assertLess(len(text), 10_000)
+        cases = {path.name for path in (SKILL / "references").glob("*.md")} - {"keeper.md", "curator.md"}
+        rows = re.findall(r"(?m)^\| (.+) \| \[(.+)\]\(references/(.+)\) \|$", text)
+        self.assertEqual(cases, {name for _, _, name in rows})
+        self.assertEqual(len(cases), len(rows))
+        for _, title, name in rows:
+            case = (SKILL / "references" / name).read_text(encoding="utf-8")
+            self.assertTrue(case.startswith(f"# {title}\n"), name)
+            # The path of the vault is filled in once. A second copy could point somewhere else.
+            self.assertIn("`$J` is the path at the start of [SKILL.md](../SKILL.md).", case)
+            self.assertNotIn("{{VAULT}}", case)
+        named = "".join((SKILL / name).read_text(encoding="utf-8") for name in ("journal.py", "instructions.md"))
+        for title in set(re.findall(r'ollow \\?"([A-Z][a-z ]+)\\?" in the `?journal`? skill', named)):
+            self.assertIn(title, text)
 
     def test_vault_tool_runs_on_its_own(self):
         tree = ast.parse(TOOL.read_text(encoding="utf-8"))
