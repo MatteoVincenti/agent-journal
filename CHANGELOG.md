@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `journal.py work` keeps the goal, the plan, the next step and the decisions of a piece of work in one file of the vault, so that an agent in another client can continue it. It has `open`, `update`, `read`, `list` and `close`. Searches do not read these files. `check` and the removal of a project cover them. Existing journals need no migration.
+
 ## [1.11.2] - 2026-12-29
 
 ### Changed

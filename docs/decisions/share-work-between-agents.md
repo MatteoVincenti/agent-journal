@@ -8,7 +8,7 @@ tags: [clients, handoff, hooks, testing]
 
 # Share a piece of work through the vault
 
-The owner approved the [story](../stories/hand-work-to-another-agent.md) and the [decisions below](#decisions-of-the-owner) on 29 December 2026. No step is built yet.
+The owner approved the [story](../stories/hand-work-to-another-agent.md) and the [decisions below](#decisions-of-the-owner) on 29 December 2026. The first step of the [build order](#build-order) is built.
 
 ## What is missing today
 
@@ -21,13 +21,13 @@ The owner approved the [story](../stories/hand-work-to-another-agent.md) and the
 One Markdown file for each piece of work, written only by the script, and one line for the sessions that follow it.
 
 - **A file outside the wiki.** `work/WRK-12.md` holds the project, the goal, the plan with its finished steps, the next step and the decisions with time, client and reason. Each decision says whether the owner took it or the agent. The folder holds only open work. Searches, imports, examples and rules never read it.
-- **Facts from Git.** On each write the script records the folder, the branch, the commit and the number of files not committed. The agent does not have to remember them, and the next one can compare them with what it finds.
-- **Five commands.** `work open`, `work update`, `work read`, `work list` and `work close`. Text comes from standard input, as for `add`. The script refuses credentials and a file over 6,000 characters, about 1,500 tokens, and says what to shorten.
-- **No lost update.** `read` prints a short code of the version. `update` takes that code and refuses if someone has written since, showing what is new. Decisions are only added. The vault's lock covers the write, and an interrupted command leaves the old file.
+- **Facts from Git.** When the plan or the next step changes, the script records the folder, the branch, the commit and the number of files not committed. `read` shows them beside those of the folder where the next agent is. A decision alone leaves them, because it can come from a session that works elsewhere.
+- **Five commands.** `work open`, `work update`, `work read`, `work list` and `work close`. Text comes from standard input, as for `add`. The script refuses credentials and limits each part, for example 2,500 characters for the plan. `read` shows the last five decisions and counts the earlier ones, so it stays below about 7,000 characters, or 1,800 tokens. A usual piece of work is much shorter.
+- **No lost update.** `read` prints a short code of the version. `update` and `close` take that code and refuse if someone has written since, naming who and when. The agent reads again and repeats. Decisions are only added. The vault's lock covers the write, and an interrupted command leaves the old file.
 - **Follow by using.** A session follows a piece of work after it has opened, read or updated it. The post-tool hook, which already runs in Claude Code and Codex to check the quotes of a brief, sees the ID in the output and remembers a digest of session and version in the temporary folder, as the prompt hook does for suggestions. No session name enters the vault.
 - **One line, once.** If a followed piece of work has a new version from another session, the prompt hook prints one line of at most 240 characters with the ID, the client, the time and the latest decision or step. It fits in the 480 characters that the hook has today and comes before the suggestions. It runs before the search, so a slow search cannot hide it.
 - **Found without asking.** When the project has open work, `find` ends with one line that names up to three. This is how a new session, and Copilot CLI, learns that something is open.
-- **An end.** `work close` writes the result and moves the file to `raw/work/`. The agent proposes the lessons first, as in “Close a session”. The removal of a project covers both folders.
+- **An end.** `work close` writes the result and moves the file to `raw/work/`. The agent proposes the lessons first, as in “Close a session”. The number of a piece of work is never used again. The removal of a project covers both folders.
 
 No hook makes a request or calls a model. A project without open work costs nothing in the hook beyond reading an empty folder.
 
@@ -54,7 +54,7 @@ No hook makes a request or calls a model. A project without open work costs noth
 
 Each step works on its own. The names of the tests are proposals.
 
-1. **Files and commands.** Open, update, read, list and close, with the lock, the version code, the limits, `check` and the removal of a project. Tests: a second writer with an old code changes nothing; an interrupted write leaves the old file; credentials and long text are refused; a worktree finds the work of its repository; another project does not; a closed one leaves the list; a purge covers open and closed work.
+1. **Files and commands (done).** `work open`, `update`, `read`, `list` and `close` exist, with `check` and the removal of a project. The [story](../stories/hand-work-to-another-agent.md#automated-checks) lists the tests.
 2. **The line in `find`.** Tests: no line without open work, at most three names, the same results as before, and the JSON output.
 3. **Follow and notify.** Tests with the configured hooks of Claude Code and Codex: one line for a follower, none for the session that wrote, none for the others, none twice, one with a short message, the total length, and the time with 0 and with 50 open files.
 4. **Procedures.** A file `references/work.md` in the journal skill with one row in its table, one line in the global instructions, the schema, the setup guide, the README and the project page. They must say that a yes and an order do not pass from one agent to another.

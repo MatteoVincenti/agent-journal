@@ -37,6 +37,9 @@ VAULT = Path(os.environ.get("JOURNAL_VAULT") or Path(__file__).resolve().parents
 WIKI, RAW, INBOX = VAULT / "wiki", VAULT / "raw" / "entries", VAULT / "inbox"
 ARCHIVE = VAULT / "raw" / "briefs"
 DECISIONS = VAULT / "raw" / "decisions"
+WORK = VAULT / "work"  # Only open work. Searches, imports and rules never read it.
+WORK_ARCHIVE = VAULT / "raw" / "work"
+WORK_NUMBER = WORK / ".number"
 USAGE = VAULT / "tools" / "usage.tsv"
 NOTE_USE = VAULT / "tools" / "note-use.tsv"
 NOTE_USE_OFF = VAULT / "tools" / "note-use.off"  # The owner's choice, kept apart so that the log can be deleted at any time.
@@ -94,6 +97,9 @@ def setting(name, default):
 
 
 STALE_IMPORT_HOURS = 1
+WORK_PARTS = {"Goal": 600, "Plan": 2500, "Next step": 500, "Owner decided": 500, "Agent decided": 500, "Result": 1000}  # Characters
+STALE_WORK_DAYS = 14
+SHOWN_DECISIONS = 5  # The latest ones say where the work stands. The others stay in the file.
 # A header that does not follow the format still starts a brief: its groups are None and nothing is lost with its neighbour.
 AUTHOR = r"(?!All\b)[A-Z][A-Za-z0-9-]{0,29}"  # One capitalised word: the product that wrote the brief, or Owner.
 NAME_OF_MODEL = r"[A-Za-z0-9][A-Za-z0-9._:/+-]*(?: [A-Za-z0-9._:/+-]+){0,5}"  # The model as the client names it, optional.
@@ -2215,7 +2221,7 @@ def register_domain(args):
         if any(folded(n) == folded(page) and n != page for n in notes):
             die("Use the existing domain page's exact spelling.")
         if not row:
-            used = {r[1].upper() for r in rows.values()}
+            used = {"WRK", *(r[1].upper() for r in rows.values())}  # WRK-1 is a piece of work.
             used.update(key.split("-")[0] for guide in notes.values() if guide.kind == "guidelines"
                         for key, _, _ in rules(guide))
             if args.prefix in used:
@@ -2543,7 +2549,7 @@ def decision_problems():
 
 def file_problems(loaded, unreadable):
     """Read every note and brief, also those that are not in the wiki. Do not report an unreadable note twice."""
-    for path in [*VAULT.glob("wiki/**/*.md"), *VAULT.glob("raw/**/*.md"), *INBOX.glob("*.md")]:
+    for path in [*VAULT.glob("wiki/**/*.md"), *VAULT.glob("raw/**/*.md"), *INBOX.glob("*.md"), *WORK.glob("*.md")]:
         try:
             text = loaded[path] if path in loaded else load(path)
         except OSError as error:
@@ -2580,6 +2586,7 @@ def inspect(args):
     for guide in guides:
         found += guide_problems(guide, notes)
     found += decision_problems()
+    found += work_problems()
     found += file_problems({note.path: note.text for note in notes.values()}, unreadable)
     changed, fixed, problems = sync(notes, index)  # Last, because it corrects the notes in memory.
     found += problems
@@ -2678,7 +2685,7 @@ def archives(named):
     return found
 
 
-FOLDERS = {"inbox", "raw", "wiki", "tools", "entries", "briefs", "guidelines", "domains", "topics", "projects"}
+FOLDERS = {"inbox", "raw", "wiki", "tools", "entries", "briefs", "guidelines", "domains", "topics", "projects", "work"}
 
 
 def everything():
@@ -2708,12 +2715,18 @@ def traces(files, named, ids):
             yield path, count + 1, lines[count]
 
 
+def work_of(project, notes):
+    """The files of the open and closed work of one project."""
+    return [path for folder in (WORK, WORK_ARCHIVE) for path in sorted(folder.glob("WRK-*.md")) if in_project(Note(path, load(path)), project, notes)]
+
+
 def purge_plan(project, keep, drop):
     """Simulate the whole purge in memory. Returns the files to change or delete, and blockers."""
     notes = load_wiki()
     page = notes.get(f"Project — {project}")
-    if page is None and any(belongs(m, project) for folder in (INBOX, ARCHIVE) for path in folder.glob("*.md") for m, _ in split_briefs(load(path))[1]):
-        page = Note(WIKI / "projects" / f"Project — {project}.md", "")  # Only briefs, waiting or dropped by an import: no page was ever written.
+    work = work_of(project, notes)
+    if page is None and (work or any(belongs(m, project) for folder in (INBOX, ARCHIVE) for path in folder.glob("*.md") for m, _ in split_briefs(load(path))[1])):
+        page = Note(WIKI / "projects" / f"Project — {project}.md", "")  # Only work or briefs, waiting or dropped by an import: no page was ever written.
     if project == ALL or page is None:
         die(f"No project page or brief named {project!r}.")
     names = [project, *as_list(page.props.get("aliases")), *(repo.split("/")[-1] for repo in as_list(page.props.get("repos")))]
@@ -2768,6 +2781,7 @@ def purge_plan(project, keep, drop):
         state[note.path] = None
         state[RAW / f"{short(note.name)}.md"] = None
     state[page.path] = None
+    state.update(dict.fromkeys(work))
     removed = []
     for path in folder(ARCHIVE):
         head, briefs = split_briefs(old[path])
@@ -2813,7 +2827,7 @@ def purge_plan(project, keep, drop):
     digest = hashlib.sha256("\0".join(looks).encode("utf-8", "surrogateescape"))
     for path in sorted(changes):
         digest.update(f"{path}\0{old.get(path)}\0{changes[path]}\0".encode("utf-8", "surrogateescape"))
-    return dict(changes=changes, gone=gone, looks=looks, names=names, others=others, kept=kept, page=page, briefs=removed, blockers=blockers, named=named,
+    return dict(changes=changes, gone=gone, work=work, looks=looks, names=names, others=others, kept=kept, page=page, briefs=removed, blockers=blockers, named=named,
                 ids=ids, code=digest.hexdigest()[:12])
 
 
@@ -2872,6 +2886,8 @@ def purge(args):
                 print(f"  - {cut(note.name, 120)}")
             print(f"Keep without the project name: {', '.join(short(n.name) for n in plan['kept']) or 'none'}")
             print(f"Remove {len(plan['briefs'])} waiting or archived briefs.")
+            if plan["work"]:
+                print(f"Remove {len(plan['work'])} pieces of work: {', '.join(path.stem for path in plan['work'])}.")
             print(f"Edit {len(plan['changes']) - len(deleted)} other files (links, diagrams, index, log, inbox).")
             gone = {short(note.name) for note in plan["gone"]}
             if used := sum(key in gone for _, _, key in note_use_rows()):
@@ -5667,6 +5683,274 @@ def update(args):
         die(problem, 1)
 
 
+# ---------- work that two agents share ----------
+
+def work_id(text):
+    if not re.fullmatch(r"(?i)WRK-[1-9]\d{0,5}", text):
+        raise argparse.ArgumentTypeError("write the ID of a piece of work, such as WRK-12")
+    return text.upper()
+
+
+def work_code(text):
+    """Name one version of a file, so that an agent cannot replace a change that it has not read."""
+    return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:8]
+
+
+def open_work():
+    """The open pieces of work, latest change first. A file that also has an archived copy was closed by an interrupted command."""
+    notes = []
+    for path in WORK.glob("WRK-*.md"):
+        if not (WORK_ARCHIVE / path.name).exists():
+            with contextlib.suppress(FileNotFoundError):  # Another session can close it meanwhile.
+                notes.append(Note(path, load(path)))
+    return sorted(notes, key=lambda note: str(note.props.get("updated")), reverse=True)
+
+
+def in_project(note, project, pages):
+    """A project can get its page or another name after the work was opened."""
+    saved = str(note.props.get("project") or "")
+    return bool(saved) and current_project(pages, saved)[0].casefold() == project.casefold()
+
+
+def finish_closes():
+    """Complete a close that stopped between its two steps. Call it with the lock held.
+
+    A copy that a person brought back from the archive says when it was closed. It stays, and check reports it.
+    """
+    for path in WORK.glob("WRK-*.md"):
+        if (WORK_ARCHIVE / path.name).exists() and not properties(load(path)).get("closed"):
+            inside(path).unlink()
+
+
+def next_work_number():
+    """One more than the highest number ever given, also after the removal of a project."""
+    saved = load(WORK_NUMBER).strip() if WORK_NUMBER.exists() else ""
+    used = [int(path.stem[4:]) for folder in (WORK, WORK_ARCHIVE) for path in folder.glob("WRK-*.md") if path.stem[4:].isdigit()]
+    return max([int(saved) if saved.isdigit() else 0, *used]) + 1
+
+
+def work_place():
+    """What Git says about the current folder. The next agent compares it with what it finds."""
+    def git(*command):
+        try:
+            done = subprocess.run(("git", "--no-optional-locks", *command), capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    folder = git("rev-parse", "--show-toplevel")
+    if not folder:
+        with contextlib.suppress(FileNotFoundError):  # The folder was deleted while the session was open.
+            folder = str(Path.cwd())
+        return {"folder": folder or "unknown", "branch": "none", "commit": "none", "uncommitted": "unknown"}
+    changes = git("status", "--porcelain")
+    return {"folder": folder, "branch": git("branch", "--show-current") or "none", "commit": git("rev-parse", "--short", "HEAD") or "none",
+            "uncommitted": "unknown" if changes is None else str(len(changes.splitlines()))}
+
+
+def place_line(place):
+    if (place.get("branch"), place.get("commit")) == ("none", "none"):
+        return f"folder {place.get('folder')}, where Git gave no answer"
+    return (f"branch {place.get('branch')}, commit {place.get('commit')}, files not committed: {place.get('uncommitted')}, "
+            f"folder {place.get('folder')}")
+
+
+def work_parts(text, needed, optional=()):
+    """Read the labelled parts that an agent sends. Refuse what would break the file or hide a change."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    pieces = re.split(r"(?m)^(" + "|".join(WORK_PARTS) + r"):", text)
+    labels, values = pieces[1::2], [value.strip() for value in pieces[2::2]]
+    problems = [f"missing '{label}:'" for label in needed if label not in labels]
+    if pieces[0].strip():
+        problems.append("start with a label: " + ", ".join(f"'{label}:'" for label in (*needed, *optional)))
+    if not labels and not needed:
+        problems.append("nothing to change")
+    for label, value in zip(labels, values):
+        limit = WORK_PARTS[label]
+        if label not in (*needed, *optional):
+            problems.append(f"'{label}:' does not belong to this command")
+        elif labels.count(label) > 1:
+            problems.append(f"duplicate '{label}:'")
+        elif not value:
+            problems.append(f"empty '{label}:'")
+        elif len(value) > limit:
+            problems.append(f"'{label}:' has {len(value):,} characters, the limit is {limit:,}; keep what the next agent needs")
+        if re.search(r"(?m)^ {0,3}(#{1,6} |---\s*$|```|~~~)", value) or re.search(f"[{CONTROL}]", re.sub(r"[\n\t]", "", value)):
+            problems.append(f"'{label}:' holds a heading, a code block or control characters")
+        if label == "Plan" and not all(re.match(r"- \[[ x]\] \S|  ", line) for line in value.split("\n") if line.strip()):
+            problems.append("write each step of the plan as '- [ ] step', or '- [x] step' when it is done")
+    if problems:
+        die("Refused: " + "; ".join(dict.fromkeys(problems)) + ".")
+    if SECRETS.search(text):
+        die("Refused: it holds text that looks like a credential. Describe it without the value.", 3)
+    return dict(zip(labels, values))
+
+
+def with_facts(text, facts):
+    """Set these fields of the frontmatter and leave every other line as it is."""
+    head, body = split_note(text)
+    for key, value in facts.items():
+        line = f"{key}: {json.dumps(value, ensure_ascii=False)}\n"
+        head, found = re.subn(rf"(?m)^{key}:.*\n", lambda _, line=line: line, head, count=1)
+        head = head if found else head[:-len("---\n")] + line + "---\n"
+    return head + body
+
+
+def changed_work(text, parts, agent, place):
+    """Return the file with the new parts. A decision joins the earlier ones, any other part replaces the old one."""
+    now = utc_now()
+    clients = [name for name in str(properties(text).get("clients", "")).split(", ") if name]
+    text = with_facts(text, {"updated": now, "author": agent, "clients": ", ".join(dict.fromkeys([*clients, agent])), **place})
+    for label, value in sorted(parts.items(), key=lambda part: list(WORK_PARTS).index(part[0])):
+        if label.endswith(" decided"):
+            line = f"- {now} {agent}, {'the owner' if label.startswith('Owner') else 'the agent'} decided: {' '.join(value.split())}"
+            earlier = section(text, "Decisions")
+            text = replace_section(text, "Decisions", f"{earlier}\n{line}" if earlier else line)
+        else:
+            text = replace_section(text, label, value)
+    return text
+
+
+def minutes_since(moment):
+    """The age of a saved time, or None if it is damaged."""
+    with contextlib.suppress(ValueError):
+        then = dt.datetime.strptime(str(moment), MOMENT).replace(tzinfo=dt.timezone.utc)
+        return int((dt.datetime.now(dt.timezone.utc) - then).total_seconds() // 60)
+    return None
+
+
+def ago(moment):
+    minutes = minutes_since(moment)
+    if minutes is None:
+        return "at an unknown time"
+    if minutes < 2:
+        return "just now"
+    return f"{minutes} min ago" if minutes < 120 else f"{minutes // 60} h ago" if minutes < 48 * 60 else f"{minutes // 1440} days ago"
+
+
+def changeable(key, code):
+    """The open file, if the agent has read its latest version."""
+    path = WORK / f"{key}.md"
+    if (WORK_ARCHIVE / path.name).exists():
+        die(f"Refused: {key} is closed. Open a new piece of work and name {key} in its goal.")
+    if not path.exists():
+        die(f"No piece of work {key}. Run work list.")
+    text = load(inside(path))
+    if work_code(text) != code.lower():
+        props = properties(text)
+        die(f"Refused: {props.get('author')} changed {key} {ago(props.get('updated'))}. Run work read {key}, compare it with your change, then repeat with the new code.")
+    return path, text
+
+
+def work_open(args):
+    parts = work_parts(sys.stdin.read(), ("Goal", "Plan", "Next step"), ("Owner decided", "Agent decided"))
+    title = " ".join(args.title.split())
+    pages = load_wiki(("projects",))
+    project, _ = current_project(pages, args.project.strip())
+    if not title or len(title) > 100 or re.search(f"[{CONTROL}]", title):
+        die("Refused: give a title of 1 to 100 characters.")
+    if project == ALL or not project or len(project) > 80 or UNFIT.search(project):
+        die("Refused: a piece of work belongs to one project. Run this in its folder, or give its short name with --project.")
+    if SECRETS.search(title) or SECRETS.search(project):
+        die("Refused: it holds text that looks like a credential. Describe it without the value.", 3)
+    place = work_place()
+    WORK.mkdir(exist_ok=True)
+    with locked():
+        finish_closes()
+        value = next_work_number()
+        key, now = f"WRK-{value}", utc_now()
+        text = with_facts(f"---\nid: {key}\n---\n# {key} {title}\n", {"project": project, "opened": now})
+        text = changed_work(text, parts, args.author, place)
+        others = [note.name for note in open_work() if in_project(note, project, pages)]
+        write_together({WORK_NUMBER: f"{value}\n", WORK / f"{key}.md": text})
+    print(f"Opened {key} in {project}. Code: {work_code(text)}")
+    if others:
+        print(f"Also open in this project: {', '.join(others[:5])}" + (f" and {len(others) - 5} more." if len(others) > 5 else "."))
+
+
+def work_update(args):
+    parts = work_parts(sys.stdin.read(), (), ("Goal", "Plan", "Next step", "Owner decided", "Agent decided"))
+    # A decision alone can come from a session that works elsewhere, so it does not move the work to that folder.
+    place = work_place() if {"Plan", "Next step"} & parts.keys() else {}
+    with locked():
+        finish_closes()
+        path, text = changeable(args.id, args.code)
+        text = changed_work(text, parts, args.author, place)
+        write(path, text)
+    print(f"Updated {args.id}. Code: {work_code(text)}")
+
+
+def work_close(args):
+    parts = work_parts(sys.stdin.read(), ("Result",))
+    place = work_place()
+    WORK_ARCHIVE.mkdir(parents=True, exist_ok=True)
+    with locked():
+        finish_closes()
+        path, text = changeable(args.id, args.code)
+        text = with_facts(changed_work(text, parts, args.author, place), {"closed": utc_now()})
+        write(WORK_ARCHIVE / path.name, text)
+        path.unlink()
+    print(f"Closed {args.id}. It is in raw/work and no list names it again.")
+
+
+def work_read(args):
+    path = next((path for path in (WORK_ARCHIVE / f"{args.id}.md", WORK / f"{args.id}.md") if path.exists()), None)
+    if path is None:
+        die(f"No piece of work {args.id}. Run work list.")
+    text = load(inside(path))
+    props, body = properties(text), split_note(text)[1]
+    closed = path.parent == WORK_ARCHIVE
+    lines = [(re.search(r"(?m)^# (.+)$", body) or [None, args.id])[1],
+             f"Project {props.get('project')}. {'Closed' if closed else 'Last change'} {ago(props.get('updated'))} by {props.get('author')}."
+             + ("" if closed else f" Code: {work_code(text)}")]
+    if props.get("folder"):
+        lines.append("Left at: " + place_line(props))
+        here = work_place()
+        if not closed and any(here.get(key) != props.get(key) for key in ("folder", "branch", "commit", "uncommitted")):
+            lines.append("You are at: " + place_line(here))
+    for heading, content in blocks(text)[1:]:
+        if heading == "Decisions" and not args.all:
+            decisions = content.split("\n")
+            hidden = len(decisions) - SHOWN_DECISIONS
+            content = "\n".join(([f"{hidden} earlier decisions: work read {args.id} --all"] if hidden > 0 else []) + decisions[-SHOWN_DECISIONS:])
+        lines.append(f"\n## {heading}\n{content}")
+    emit("\n".join(lines))
+
+
+def work_list(args):
+    pages = load_wiki(("projects",))
+    project, _ = current_project(pages, args.project.strip())
+    notes = open_work()
+    mine = [note for note in notes if args.all_projects or in_project(note, project, pages)]
+    lines = []
+    for note in mine:
+        steps = re.findall(r"(?m)^- \[([ x])\]", section(note.text, "Plan"))
+        title = (re.search(r"(?m)^# (.+)$", note.text) or [None, note.name])[1]
+        where = f"{note.props.get('project')}, " if args.all_projects else ""
+        updated = note.props.get("updated")
+        stale = (minutes_since(updated) or 0) >= STALE_WORK_DAYS * 1440
+        lines.append(f"{title} [{where}{steps.count('x')} of {len(steps)} steps, {note.props.get('author')} {ago(updated)}]"
+                     + (" No recent change: ask the owner whether it is still open." if stale else ""))
+        lines.append(f"  Next: {cut(section(note.text, 'Next step'), 160)}")
+    if not mine:
+        lines.append(f"No open work in {'any project' if args.all_projects else project}.")
+    if len(notes) > len(mine):
+        lines.append(f"{len(notes) - len(mine)} more in other projects (--all-projects).")
+    emit("\n".join(lines))
+
+
+def work_problems():
+    """A piece of work needs its ID, its project and the parts that the next agent reads. Only an archived one was closed."""
+    for folder in (WORK, WORK_ARCHIVE):
+        for path in sorted(folder.glob("WRK-*.md")):
+            with contextlib.suppress(OSError):  # file_problems names an unreadable file.
+                text = load(path)
+                props = properties(text)
+                complete = props.get("project") and all(section(text, part) for part in ("Goal", "Plan", "Next step"))
+                if props.get("id") != path.stem or not complete or bool(props.get("closed")) != (folder == WORK_ARCHIVE):
+                    yield "bad-work", path.relative_to(VAULT).as_posix()
+
+
 # ---------- command line ----------
 
 class OtherCommand:
@@ -5677,6 +5961,15 @@ class OtherCommand:
 
     def add_mutually_exclusive_group(self):
         return self
+
+    def add_subparsers(self, **options):
+        return self
+
+    def add_parser(self, *names, **options):
+        return self
+
+    def set_defaults(self, **options):
+        pass
 
 
 def command_parser(requested=None):
@@ -5807,6 +6100,27 @@ def command_parser(requested=None):
     mode = sub.add_mutually_exclusive_group()
     mode.add_argument("--check", choices=("on", "off"), help="save whether the journal may ask once a day; makes no request")
     mode.add_argument("--skip", metavar="VERSION", help="stop proposing this release until a later one exists; makes no request")
+    actions = command("work", None, "keep the plan and the decisions of a piece of work that two agents continue").add_subparsers(dest="action", required=True)
+    for action, run, text in (("open", work_open, "open a piece of work from stdin: Goal, Plan, Next step"),
+                              ("update", work_update, "change it from stdin: Goal, Plan, Next step, Owner decided, Agent decided"),
+                              ("close", work_close, "archive it with the Result from stdin")):
+        sub = actions.add_parser(action, help=text, description=text)
+        sub.set_defaults(run=run)
+        if action == "open":
+            sub.add_argument("--title", required=True, help="a short name, up to 100 characters")
+            sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
+        else:
+            sub.add_argument("id", type=work_id, metavar="WRK-ID")
+            sub.add_argument("--code", required=True, help="the code that the last open, read or update printed")
+        sub.add_argument("--author", type=author, metavar="NAME", required=True, help="the product you run in, such as Claude or Codex")
+    sub = actions.add_parser("read", help="show one piece of work, open or closed", description="show one piece of work, open or closed")
+    sub.set_defaults(run=work_read)
+    sub.add_argument("id", type=work_id, metavar="WRK-ID")
+    sub.add_argument("--all", action="store_true", help=f"show every decision, not only the last {SHOWN_DECISIONS}")
+    sub = actions.add_parser("list", help="list the open work of a project", description="list the open work of a project")
+    sub.set_defaults(run=work_list)
+    sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
+    sub.add_argument("--all-projects", action="store_true")
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
     sub.add_argument("--impact", action="store_true", help="group sources needing review by eligible shared rule")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")

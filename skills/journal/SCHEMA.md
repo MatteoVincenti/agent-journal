@@ -25,6 +25,8 @@ Characters `\ / : # ^ [ ] |` are replaced with ` - ` in a filename. Repeated spa
 | Raw entry | `raw/entries/` | `JRN-<number>.md` |
 | Briefs of a finished import | `raw/briefs/` | `briefs-<timestamp>-<random>.md` |
 | Keeper decisions | `raw/decisions/` | `decisions-<timestamp>-<random>.md` |
+| Open work | `work/` | `WRK-<number>.md` |
+| Closed work | `raw/work/` | `WRK-<number>.md` |
 | Wiki entry | `wiki/entries/` | `JRN-<number> <title>.md` |
 | Wiki guideline | `wiki/guidelines/` | `Guideline — <title>.md` |
 | Domain hub | `wiki/domains/` | `Domain — <name>.md` |
@@ -356,7 +358,11 @@ Each Markdown decision record keeps the rows and a digest of each original brief
 
 **Lint.** `check` reports missing fields, invalid `checked` and `valid_until` dates, rule sources that do not exist, duplicate numbers and bodies, broken or one-sided links, diagrams that disagree with Links, incomplete rules, index gaps and text that looks like a credential. Expired dates remain valid data. Two Current entries that contradict each other need a reader: the keeper and the curator look for them in the notes they handle.
 
-**Delete a project.** Only the owner decides it, in words, after seeing the list. A missing folder, a 404, a private or archived repository or a network failure is never a reason. `purge --project <name>` is a dry run that prints the list and a code. The code proves that the notes did not change since the dry run; asking the owner is up to the agent. `purge ... --confirm <code>` deletes the project's entries, raw notes, hub, briefs, index and log lines, removes the links to them, and checks that no file of the vault names the project. Lines that start with LOOK show similar names and zip archives, which a person must judge. The code stops working when any of those notes changes. A note shared with other projects is kept only when it stands without naming the project. No list of deleted projects is kept.
+**Work.** `work/` holds one file for each open piece of work that two agents can continue. It is a plan, not knowledge: searches, imports, vocabulary and rules never read it. The commands `work open`, `update` and `close` write it from labelled text on standard input (`Goal:`, `Plan:`, `Next step:`, `Owner decided:`, `Agent decided:`, `Result:`). `work read WRK-12` prints it with a code of its version, and `update` and `close` refuse an older code. `work list` shows the open work of the current project and marks what has not changed for 14 days.
+
+The frontmatter holds the project, the times, the last `author`, all `clients` that wrote, and the folder, branch, commit and number of files not committed at the last step. Decisions are only added, each with its time, its client and who took it. `close` adds the result and moves the file to `raw/work/`. The number of a piece of work is never used again, and `WRK` cannot be the prefix of a domain. To look at closed work again, read it with `work read`; a copy moved back to `work/` stays there, but `check` reports it. Edit the file by hand only while no agent works on it.
+
+**Delete a project.** Only the owner decides it, in words, after seeing the list. A missing folder, a 404, a private or archived repository or a network failure is never a reason. `purge --project <name>` is a dry run that prints the list and a code. The code proves that the notes did not change since the dry run; asking the owner is up to the agent. `purge ... --confirm <code>` deletes the project's entries, raw notes, hub, briefs, open and closed work, index and log lines, removes the links to them, and checks that no file of the vault names the project. Lines that start with LOOK show similar names and zip archives, which a person must judge. The code stops working when any of those notes changes. A note shared with other projects is kept only when it stands without naming the project. No list of deleted projects is kept.
 
 **Receipt replay.** `review --receipt ID --transcript PATH` requires one visible brief and the matching receipt in a local session log. It checks distinct quotations of 6–200 characters against recognized earlier tool output, ignoring terminal colors and normalizing Unicode to NFC. It returns counts and one-based unmatched positions without storing the log or modifying the original result.
 
