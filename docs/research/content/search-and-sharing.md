@@ -5,7 +5,7 @@ description: Search terms for the project page, the tags that search engines and
 read_when: Choosing the title, description, tags or social image of the project page
 tags: [content, github, search, website]
 requires: [references/github-pages.md]
-related: [guides/publish-project-page.md, rules/content/editorial-direction.md, rules/content/keep-project-page-current.md]
+related: [rules/content/editorial-direction.md, rules/content/keep-project-page-current.md]
 verified: 2026-12-25
 stale_after: 2027-03-25
 ---

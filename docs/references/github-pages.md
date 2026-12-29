@@ -65,4 +65,4 @@ A project site can have [its own domain](https://docs.github.com/en/pages/config
 
 ## Recommendation for this project
 
-Use GitHub Pages with an [Actions workflow](../guides/publish-project-page.md). The page needs no server and its content belongs with the code. Choose another host if the page has to send custom headers, show public previews or take payments.
+Use GitHub Pages with an [Actions workflow](../../.agents/skills/publish-page/SKILL.md). The page needs no server and its content belongs with the code. Choose another host if the page has to send custom headers, show public previews or take payments.

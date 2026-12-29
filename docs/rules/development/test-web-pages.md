@@ -53,6 +53,6 @@ Use [playwright-cli](../../../.agents/skills/playwright-cli/SKILL.md) to explore
 
 ## What the tests cannot tell
 
-The WebKit of Playwright is not Safari on an iPhone, and this configuration leaves out Firefox. The tests do not judge clarity or appearance, and a pass before publication says nothing about the online copy. Report these gaps and repeat the [online checks](../../guides/publish-project-page.md#check-what-visitors-receive).
+The WebKit of Playwright is not Safari on an iPhone, and this configuration leaves out Firefox. The tests do not judge clarity or appearance, and a pass before publication says nothing about the online copy. Report these gaps and repeat the [online checks](../../../.agents/skills/publish-page/references/check-online.md#after-a-first-publication-or-a-change-of-address).
 
 CI runs only the two Chrome projects. Run the WebKit one on your computer before a pull request that changes the page.

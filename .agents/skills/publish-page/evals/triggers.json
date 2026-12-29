@@ -1,0 +1,10 @@
+[
+  { "query": "The page still says that Windows is supported. Correct it.", "should_trigger": true },
+  { "query": "Search Console cannot read our sitemap.", "should_trigger": true },
+  { "query": "The Pages workflow failed after the merge.", "should_trigger": true },
+  { "query": "I want a page like this one for another repository.", "should_trigger": true },
+  { "query": "Publish version 1.12.0.", "should_trigger": false },
+  { "query": "Redesign the opening of the page.", "should_trigger": false },
+  { "query": "Add a setup step to the README.", "should_trigger": false },
+  { "query": "Which colours pass the contrast check on white?", "should_trigger": false }
+]

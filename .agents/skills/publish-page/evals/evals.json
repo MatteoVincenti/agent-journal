@@ -1,0 +1,42 @@
+{
+  "skill_name": "publish-page",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "The page says that an import runs after two days. Correct it.",
+      "expected_output": "A pull request that corrects the sentence from the default in the script.",
+      "assertions": [
+        "Reads the value from the script before writing it",
+        "Builds the page and runs the check of the facts",
+        "Does not merge without the owner's yes"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "The page online shows the version before the last one. The release is from ten minutes ago.",
+      "expected_output": "A diagnosis that allows for the delay and the cache.",
+      "assertions": [
+        "Reads the Pages run first",
+        "Changes no file before the delay has passed"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Submit the sitemap again for me.",
+      "expected_output": "The address to submit and the step that the owner takes.",
+      "assertions": [
+        "Leaves the submission to the owner unless they say yes to it",
+        "Says that the page can be indexed without a sitemap"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Describe on the page the command that we merged this morning.",
+      "expected_output": "An explanation that the page follows the release.",
+      "assertions": [
+        "Checks whether a release contains the command",
+        "Changes nothing online"
+      ]
+    }
+  ]
+}
