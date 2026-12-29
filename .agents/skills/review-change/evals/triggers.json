@@ -1,0 +1,10 @@
+[
+  { "query": "Is this patch to the prompt hook safe to merge?", "should_trigger": true },
+  { "query": "Look at my branch and tell me what could break existing journals.", "should_trigger": true },
+  { "query": "Will this loop slow down the search with a thousand notes?", "should_trigger": true },
+  { "query": "Check the diff of the installer block.", "should_trigger": true },
+  { "query": "Approve this social image.", "should_trigger": false },
+  { "query": "Is the new paragraph of the README clear?", "should_trigger": false },
+  { "query": "Does the menu work with the keyboard?", "should_trigger": false },
+  { "query": "Find the note about lock files.", "should_trigger": false }
+]
