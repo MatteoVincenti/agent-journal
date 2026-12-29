@@ -8,7 +8,7 @@ tags: [clients, handoff, hooks, testing]
 
 # Share a piece of work through the vault
 
-The owner approved the [story](../stories/hand-work-to-another-agent.md) and the [decisions below](#decisions-of-the-owner) on 29 December 2026. The first four steps of the [build order](#build-order) are built. The trial is open.
+The owner approved the [story](../stories/hand-work-to-another-agent.md) and the [decisions below](#decisions-of-the-owner) on 29 December 2026. The first four steps of the [build order](#build-order) are built and version 1.12.0 publishes them. The 30 days of use began on 29 December 2026.
 
 ## What is missing today
 
@@ -73,7 +73,9 @@ On 29 December 2026 two agents that knew nothing of each other shared one piece 
 
 Then two real sessions of Claude Code 2.1.358 with Claude Sonnet did the same on another copy of the project, with the hooks of the project pointing to an invented vault. The first received the notice with “ok, go on”, read the new decision and asked whether the other session had stopped before it edited the same files. After the close, the second session heard that the work was closed when it asked what was left. Each change gave one notice, and four messages gave two notices in all.
 
-Codex has not been tried with its own hooks, which run the script of the owner's vault. Copilot CLI has not been tried either.
+After the release, Codex CLI 0.180.0 and Claude Code shared one piece of work with the hooks of an ordinary installation, a Mac with 1.12.0, an invented vault in `JOURNAL_VAULT` and messages in Italian. Codex opened the work and stopped after one step. Claude Code continued it and recorded that the owner had changed a decision. Codex then received “ok, vai avanti” with the notice, read the change and asked whether Claude had finished before it edited the same files. It closed the work after the answer, and Claude Code heard about the close.
+
+Copilot CLI has not been tried.
 
 ## Limits
 

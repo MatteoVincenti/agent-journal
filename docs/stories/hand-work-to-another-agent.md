@@ -9,7 +9,7 @@ related: [decisions/share-work-between-agents.md]
 
 # Hand a piece of work to another agent
 
-The owner approved this story on 29 December 2026. The commands, the line in a search, the notice and the [procedure of the agents](../../skills/journal/references/work.md) exist. The manual checks and the 30 days of use are open. The [draft decision](../decisions/share-work-between-agents.md) explains the design and the order of work.
+The owner approved this story on 29 December 2026. The commands, the line in a search, the notice and the [procedure of the agents](../../skills/journal/references/work.md) exist. The [trial](../decisions/share-work-between-agents.md#trial) covers the first two manual checks in Claude Code and Codex. The others have been tried on paper or not at all, and the 30 days of use are open. The [draft decision](../decisions/share-work-between-agents.md) explains the design and the order of work.
 
 As a journal owner who uses more than one coding agent, I want the plan, the state and the decisions of a piece of work in one place that every client reads, so that I can continue in Codex what I started in Claude Code, and a decision that I take in one reaches the other before it goes on with an old plan.
 
