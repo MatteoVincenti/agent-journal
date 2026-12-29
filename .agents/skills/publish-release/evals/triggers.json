@@ -1,0 +1,10 @@
+[
+  { "query": "Publish the next patch version.", "should_trigger": true },
+  { "query": "What is missing before we can tag 1.12.0?", "should_trigger": true },
+  { "query": "The fix is merged. Release it.", "should_trigger": true },
+  { "query": "The tag exists but the page still installs the old one.", "should_trigger": true },
+  { "query": "Update my journal to the latest release.", "should_trigger": false },
+  { "query": "Merge the pull request that bumps an action.", "should_trigger": false },
+  { "query": "Correct a sentence on the page.", "should_trigger": false },
+  { "query": "Which version introduced the thresholds command?", "should_trigger": false }
+]

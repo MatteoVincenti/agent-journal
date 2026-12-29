@@ -16,6 +16,12 @@ A visitor installs what the project page says, so the tag, the release and the p
 5. Create the release on the merged commit at once. The merge has already sent the page online, and its command names the new tag. A published release cannot be changed, so read its notes again first.
 6. When the Pages workflow ends, [compare the online page](../publish-page/references/check-online.md#check-it-after-a-release) with the repository. An old version after 20 minutes needs the log of the workflow.
 
+## Easy to miss
+
+- [Release 1.11.1](https://github.com/MatteoVincenti/agent-journal/releases/tag/v1.11.1) and its [changelog entry](../../../CHANGELOG.md) show the form of the notes.
+- “Recent changes” in the footer is written by hand. Its number stays at the old release until you change it.
+- A change that a draft decision covers waits for the owner, even if its code is merged.
+
 Do not separate the page from the release to save time. If the page cannot be corrected now, the release waits.
 
 Report the version, the link of the release, the result of the online check and what you did not check. Remove the worktree and the branch. The update of the owner's own journal is a separate task with its own yes.
