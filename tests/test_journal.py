@@ -4815,13 +4815,40 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         for i in range(7):
             code = self.work("update", "WRK-1", "--author", "Claude", "--code", code, text=f"Agent decided: Choice {i}\n  because of the linter.")[1]
         question = question.replace('"s"', '"t"')
-        self.assertEqual(before, [self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout, self.run_tool("hook", "prompt", text=question).stdout,
+        after = self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout
+        self.assertEqual(before, [after.split("\n", 1)[1], self.run_tool("hook", "prompt", text=question).stdout,
                                   self.run_tool("context", "--project", "my-app").stdout])
         shown = self.work("read", "WRK-1")[0]
         self.assertIn("2 earlier decisions: work read WRK-1 --all\n", shown)
         self.assertNotIn("Choice 1", shown)
         self.assertIn("Choice 2 because of the linter.", shown)
         self.assertIn("Choice 0", self.work("read", "WRK-1", "--all")[0])
+
+    def test_a_search_names_the_open_work_of_the_project_in_one_line(self):
+        def search(*options, words=("quokka", "linter")):
+            return self.run_tool("find", *words, *options)
+
+        plain, data = search("--project", "my-app").stdout, json.loads(search("--project", "my-app", "--json").stdout)
+        self.open_piece("other-app", title="Private to the other project")
+        self.assertEqual(plain, search("--project", "my-app").stdout)
+        self.assertEqual(data, json.loads(search("--project", "my-app", "--json").stdout))
+        codes = [self.open_piece(title=f"Piece {i}") for i in range(4)]
+        line, rest = search("--project", "my-app").stdout.split("\n", 1)
+        self.assertEqual(plain, rest)
+        self.assertRegex(line, r"^Open work in this project: (WRK-\d Piece \d \(Claude, just now\); ){3}1 more\. See: journal\.py work list$")
+        self.assertLess(len(line), 300)
+        # A clipped result keeps the line, and a search without a match shows it too.
+        self.assertIn(line, search("--project", "my-app", "--chars", "400").stdout)
+        self.assertIn("Open work in this project", search("--project", "my-app", words=("zzz",)).stdout)
+        found = json.loads(search("--project", "my-app", "--json").stdout)
+        self.assertEqual({f"Piece {i}" for i in range(4)}, {item["title"].split(" ", 1)[1] for item in found.pop("work")})
+        self.assertEqual(data, found)
+        # The searches of an import do not continue any work.
+        for options in (("--domain", "Testing"), ("--kind", "rules")):
+            self.assertNotIn("Open work", search("--project", "my-app", *options).stdout)
+        for i, code in enumerate(codes, 2):
+            self.work("close", f"WRK-{i}", "--author", "Codex", "--code", code, text="Result: Done.")
+        self.assertEqual(plain, search("--project", "my-app").stdout)
 
     def test_an_interrupted_work_command_leaves_a_whole_file(self):
         code = self.open_piece()
