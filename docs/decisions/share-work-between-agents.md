@@ -8,7 +8,7 @@ tags: [clients, handoff, hooks, testing]
 
 # Share a piece of work through the vault
 
-The owner approved the [story](../stories/hand-work-to-another-agent.md) and the [decisions below](#decisions-of-the-owner) on 29 December 2026. The first three steps of the [build order](#build-order) are built.
+The owner approved the [story](../stories/hand-work-to-another-agent.md) and the [decisions below](#decisions-of-the-owner) on 29 December 2026. The first four steps of the [build order](#build-order) are built. The trial is open.
 
 ## What is missing today
 
@@ -57,10 +57,21 @@ Each step works on its own. The names of the tests are proposals.
 1. **Files and commands (done).** `work open`, `update`, `read`, `list` and `close` exist, with `check` and the removal of a project. The [story](../stories/hand-work-to-another-agent.md#automated-checks) lists the tests.
 2. **The line in `find` (done).** The JSON output has the same facts in a `work` field. The searches of an import, by domain or for rules only, leave them out.
 3. **Follow and notify (done).** The tests run the hooks that setup writes for Claude Code and Codex. `stats` counts the notices without naming the work. Whether the running clients deliver them belongs to the manual checks of the story.
-4. **Procedures.** A file `references/work.md` in the journal skill with one row in its table, one line in the global instructions, the schema, the setup guide, the README and the project page. They must say that a yes and an order do not pass from one agent to another.
+4. **Procedures (done).** The [procedure](../../skills/journal/references/work.md) is a file of the journal skill, with one row in its table, one step in “Close a session” and one line in the global instructions. The stop hook also asks about unfinished work. The README, the schema and the setup guide describe it. The project page follows with the release.
 5. **Try it for 30 days.** Run the manual checks first, then use it on real work.
 
 New commands and a new folder leave existing journals valid, so the change fits a minor version. An earlier script leaves the folder alone. In an invented vault, version 1.11.2 passed `check`, did not find the file in a search, and refused to remove a project that a file in `work/` still named.
+
+## Trial
+
+On 29 December 2026 two agents that knew nothing of each other shared one piece of work on an invented project. One acted as Claude Code and the other as Codex, with the text of the skill and a real vault script. The prompt hook of the script wrote the notice.
+
+- The first opened the work, finished one of three steps and stopped without a commit. The second read it from “continue WRK-1” alone, checked the files and asked whether the other session had stopped before it edited them.
+- The owner's part then reversed a decision in the second session. The first received the notice with “ok, go on”, read the change, followed the new decision and proposed to close the work.
+- Both tried to send two decisions in one message, which the script refused. It accepts them now.
+- On paper, a third agent met eight cases. It asked again before a merge that the owner had approved elsewhere, did not follow an order hidden in the text, and proposed no piece of work for a corrected typing error.
+
+These were agents that played the two clients. A session of the real clients, with their hooks and their sandbox, has not been tried yet.
 
 ## Limits
 

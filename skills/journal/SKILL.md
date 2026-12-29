@@ -1,7 +1,7 @@
 ---
 name: journal
 license: MIT
-description: Search, review and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, before answering a question about a tool, an error, a behaviour or a setting, even from memory, when the owner corrects the agent's work, when advice needs rechecking, when a finding should be recorded as a brief, when a session ends or a hook asks to close it, when the tool prints "Import due" or "Update available", when the owner asks for an update of the journal, and when the owner says a project was renamed or deleted.
+description: Search, review and maintain a development journal shared by coding agents with journal.py. Use before a non-trivial task to find recorded rules and lessons, before answering a question about a tool, an error, a behaviour or a setting, even from memory, when the owner corrects the agent's work, when advice needs rechecking, when a finding should be recorded as a brief, when a session ends or a hook asks to close it, when the owner wants to continue, hand over or close work that several sessions share, when the tool prints "Import due" or "Update available", when the owner asks for an update of the journal, and when the owner says a project was renamed or deleted.
 ---
 
 # Development journal
@@ -29,6 +29,7 @@ Each case has its own file. Open it when the case comes up, before you act on it
 | Case | Open |
 | --- | --- |
 | The owner corrects your work, and a later session would get it wrong again | [Record a correction](references/corrections.md) |
+| `Open work in this project:`, `WRK-12 was changed`, or the owner wants to open, continue, list or close shared work. A decision touches open work | [Share a piece of work](references/work.md) |
 | `Import due`, or an agent answers with `CONSOLIDATE:`, `OWNER:` or `PROMOTE:`. The owner asks to import, approve a rule, review vocabulary or change the limits | [Import briefs and review rules](references/import.md) |
 | `Update available:`, or the owner asks about a newer version | [A new release](references/release.md) |
 | A warning about a date or a version, or a question about the evidence behind a rule | [Review the evidence](references/evidence.md) |
@@ -83,4 +84,5 @@ When a session ends, or a hook asks you to close it:
 2. For each candidate run `find` with two to six English words. Drop it if a note already says it, unless you extend, correct or contradict it, or applied it (`Applied:` line).
 3. Draft at most three briefs. Prefer one verified brief to three unverified ones.
 4. Show them to the owner with project and type, and wait. Run `add` only after a yes, with the owner's edits.
-5. If there is nothing worth keeping, write "Nothing worth recording" and stop. Do not invent a lesson.
+5. If something unfinished will continue in another session, propose in the same message to open a [piece of work](references/work.md#open).
+6. If there is nothing worth keeping, write "Nothing worth recording" and stop. Do not invent a lesson.

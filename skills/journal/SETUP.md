@@ -12,7 +12,7 @@ The journal is a folder of Markdown notes outside every repository. Agents searc
 | `instructions.md` | The few lines for the global instruction file. |
 | `references/keeper.md` | The procedure of the agent that turns waiting briefs into notes. |
 | `references/curator.md` | The procedure of the agent that proposes rules from many notes. |
-| Other files in `references/` | One case each: a correction, an import, a release, the evidence, a translation, a new skill, a project that goes away. |
+| Other files in `references/` | One case each: a correction, work that several sessions share, an import, a release, the evidence, a translation, a new skill, a project that goes away. |
 
 ## Rules for the agent that runs this
 
@@ -499,7 +499,7 @@ If an extra file appears, compare its path and contents with the previous releas
 
 ## What the tool touches
 
-`journal.py` keeps notes and usage counts in the journal folder. The counts include the IDs of the notes that agents receive or open. `stats --notes --log off` stops recording them. It runs `git` in the current folder to recognise the project. `projects --refresh` also runs `gh`, which asks GitHub for the current name of a repository. `find` asks GitHub for the number of the latest release at most once a day, and `update` asks at once. `update --check off` stops the daily request. The request holds no project, note, path or installed version. GitHub receives the network address of the computer, as for any visit. Nothing else uses the network. The variable `JOURNAL_VAULT` points the tool to another journal.
+`journal.py` keeps notes and usage counts in the journal folder. The counts include the IDs of the notes that agents receive or open. `stats --notes --log off` stops recording them. It runs `git` in the current folder to recognise the project and, for a piece of work, to note the folder, the branch, the commit and the number of files not committed. `projects --refresh` also runs `gh`, which asks GitHub for the current name of a repository. `find` asks GitHub for the number of the latest release at most once a day, and `update` asks at once. `update --check off` stops the daily request. The request holds no project, note, path or installed version. GitHub receives the network address of the computer, as for any visit. Nothing else uses the network. The variable `JOURNAL_VAULT` points the tool to another journal.
 
 Prompt matching reads no transcript and saves no prompt text. When the client supplies a session ID, the prompt hook keeps up to 256 hashes of client, session and delivered note ID in a private `journal-seen-*` file per vault in the system temporary directory. Repeats are possible if the file is unavailable, removed or full. It is safe to remove. A similar file, `journal-work-*`, holds what a session has seen of each piece of work that it opened, read or changed: a hash of client and session, the ID, a code and the number of decisions. The post-tool hook writes it and the prompt hook uses it to name a change by another session. It keeps the latest 256 rows. Without its row a session hears about no change until it reads the work again.
 

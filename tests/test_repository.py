@@ -21,7 +21,7 @@ class RepositoryTest(unittest.TestCase):
         expected = {"SKILL.md", "SETUP.md", "SCHEMA.md", "instructions.md", "journal.py",
                     "references/corrections.md", "references/curator.md", "references/evidence.md", "references/evolve.md",
                     "references/import.md", "references/keeper.md", "references/projects.md", "references/release.md",
-                    "references/translations.md"}
+                    "references/translations.md", "references/work.md"}
         self.assertEqual([SKILL], list((ROOT / "skills").iterdir()))
         actual = set()
         for path in SKILL.rglob("*"):
