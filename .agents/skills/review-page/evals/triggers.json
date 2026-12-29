@@ -1,0 +1,10 @@
+[
+  { "query": "Does the new menu work on a phone?", "should_trigger": true },
+  { "query": "Check the page with the keyboard only.", "should_trigger": true },
+  { "query": "Is the text readable in the dark theme?", "should_trigger": true },
+  { "query": "Look at these captures and tell me what is wrong.", "should_trigger": true },
+  { "query": "Is this error message of the tool clear?", "should_trigger": false },
+  { "query": "Build a page for the settings.", "should_trigger": false },
+  { "query": "Review the patch to the build script.", "should_trigger": false },
+  { "query": "Publish the page.", "should_trigger": false }
+]

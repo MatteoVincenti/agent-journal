@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review page"
+  short_description: "Review how a page works for its visitors"
+  default_prompt: "Use $review-page to check this page on a phone and with the keyboard."
