@@ -1,0 +1,4 @@
+interface:
+  display_name: "Publish page"
+  short_description: "Change, publish and check the project page"
+  default_prompt: "Use $publish-page to check that the page online matches the repository."

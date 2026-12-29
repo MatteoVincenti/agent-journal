@@ -14,7 +14,7 @@ A visitor installs what the project page says, so the tag, the release and the p
 3. Build the page and check it. If more than the marked facts changed, also run the [browser tests](../../../DEVELOPMENT.md#test-the-project-page). Say in the pull request what changed on the page, or that only the marked facts did.
 4. Merge after the owner's yes, when every check has passed on the commit that you merge. Read the `Page` job too, because `main` does not require it.
 5. Create the release on the merged commit at once. The merge has already sent the page online, and its command names the new tag. A published release cannot be changed, so read its notes again first.
-6. When the Pages workflow ends, [compare the online page](../../../docs/guides/publish-project-page.md#check-it-after-a-release) with the repository. An old version after 20 minutes needs the log of the workflow.
+6. When the Pages workflow ends, [compare the online page](../publish-page/references/check-online.md#check-it-after-a-release) with the repository. An old version after 20 minutes needs the log of the workflow.
 
 Do not separate the page from the release to save time. If the page cannot be corrected now, the release waits.
 

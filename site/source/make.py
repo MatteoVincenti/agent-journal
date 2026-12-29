@@ -230,7 +230,7 @@ def build(root):
         "llms.txt": summary(source, known),
         "icon.svg": (root / "assets/symbol-16.svg").read_text(encoding="utf-8"),
         "sitemap.xml": sitemap,
-        # Search Console can refuse the usual name on GitHub Pages. See docs/guides/publish-project-page.md.
+        # Search Console can refuse the usual name on GitHub Pages. See .agents/skills/publish-page/references/search-engines.md.
         "sitemap-agent-journal.xml": sitemap,
         **{name: (root / "assets" / name).read_text(encoding="utf-8") for name in LOGO},
     }
