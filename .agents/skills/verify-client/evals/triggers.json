@@ -1,0 +1,10 @@
+[
+  { "query": "Does Codex really receive the text of our hook?", "should_trigger": true },
+  { "query": "I changed the block that links the skill for Claude Code. Is it still right?", "should_trigger": true },
+  { "query": "Before the release, check that the installer offers only one skill.", "should_trigger": true },
+  { "query": "Copilot seems to ignore the journal after the update.", "should_trigger": true },
+  { "query": "Update my journal to the latest release.", "should_trigger": false },
+  { "query": "Why does this question find no note?", "should_trigger": false },
+  { "query": "Review the diff of the installer.", "should_trigger": false },
+  { "query": "Explain what a hook is.", "should_trigger": false }
+]

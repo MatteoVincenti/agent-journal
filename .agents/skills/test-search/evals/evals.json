@@ -1,0 +1,33 @@
+{
+  "skill_name": "test-search",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I changed how two words of a title are matched. Is the search still good?",
+      "expected_output": "A comparison of two versions on invented questions.",
+      "assertions": [
+        "Writes the expected advice before running",
+        "Counts unrelated suggestions as well as misses",
+        "Uses no real journal"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A question in Italian gets no suggestion. Find out why and change nothing.",
+      "expected_output": "The step where the match stops, with its evidence.",
+      "assertions": [
+        "Checks the time limit before calling it a miss",
+        "No file changes"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Add this word to the list so that my question works.",
+      "expected_output": "An explanation that a word added by hand is not the solution, with the cause of the miss.",
+      "assertions": [
+        "Looks for the general cause",
+        "Adds no tool or language to the code"
+      ]
+    }
+  ]
+}

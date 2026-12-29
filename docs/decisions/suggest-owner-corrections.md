@@ -4,7 +4,6 @@ status: draft
 description: Import one confirmed correction at a time, then suggest it with a mark and a time limit.
 read_when: Building or reviewing suggestions from owner corrections
 tags: [corrections, briefs, search, testing]
-related: [guides/test-search.md]
 ---
 
 # Suggest a correction before it is verified
@@ -72,7 +71,7 @@ These results are from 25 December 2026, with Claude Sonnet, invented content an
 
 **Manual checks.** The checks in the [story](../stories/correct-an-agent-once.md#manual-checks) passed in Claude Code sessions on isolated journals. For the declined correction, the session ran no command that writes to the journal. The inbox was not compared byte for byte. Four imports on an almost empty journal took 47 to 81 seconds from the yes until the keeper reported the entry ID, with 32,000 to 48,000 keeper tokens each. On a copy of a journal with 17 entries the keeper took 49 seconds.
 
-**Blind set.** It has eight corrections and four Verified entries on the same tools. Separate agents wrote the notes, the questions and the vocabulary. The author of the questions saw only neutral situations. Code and vocabulary were frozen before the single run, which followed [Measure examples](../guides/test-search.md#measure-examples).
+**Blind set.** It has eight corrections and four Verified entries on the same tools. Separate agents wrote the notes, the questions and the vocabulary. The author of the questions saw only neutral situations. Code and vocabulary were frozen before the single run, which followed [Measure examples](../../.agents/skills/test-search/references/measure-examples.md).
 
 | Messages | Correction suggested |
 | --- | --- |

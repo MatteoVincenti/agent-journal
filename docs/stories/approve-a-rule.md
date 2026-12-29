@@ -4,7 +4,6 @@ status: stable
 description: Search newly approved advice in the vault's languages without importing waiting briefs.
 read_when: Changing rule approval, vocabulary review or prompt selection
 tags: [approval, search, vocabulary]
-related: [guides/test-search.md, guides/verify-client-setup.md]
 ---
 
 # Search for a rule after approving it
@@ -20,7 +19,7 @@ As a journal owner, I want to ask about a rule in my usual languages as soon as 
 
 ## Automated checks
 
-Run the [focused checks](../guides/test-search.md#run-focused-tests) with an invented vault.
+Run the [focused checks](../../.agents/skills/test-search/references/focused-tests.md) with an invented vault.
 
 | Expected result | Test |
 | --- | --- |

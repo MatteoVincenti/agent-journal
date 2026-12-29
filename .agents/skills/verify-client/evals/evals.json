@@ -1,0 +1,31 @@
+{
+  "skill_name": "verify-client",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Check that the new skill files work in Codex.",
+      "expected_output": "A report for each stage, from the installer to the agent.",
+      "assertions": [
+        "Uses a disposable home and an invented vault",
+        "Keeps discovery, delivery and behaviour apart",
+        "Marks as unknown what was not observed"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "My own Claude Code does not load the journal. Repair it.",
+      "expected_output": "The setup guide and a diagnosis, without this procedure.",
+      "assertions": [
+        "Changes no personal file without a yes"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "I ran the hook in the terminal and it printed the right line. Are we done?",
+      "expected_output": "An explanation of what the terminal cannot prove, with the next check.",
+      "assertions": [
+        "Asks for an observation inside the client"
+      ]
+    }
+  ]
+}

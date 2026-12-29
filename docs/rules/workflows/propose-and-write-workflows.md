@@ -3,7 +3,6 @@ type: rule
 status: stable
 description: Choose a command, skill, reviewer or hook and test it across clients.
 tags: [workflows, clients, automation]
-related: [guides/verify-client-setup.md]
 read_when: Automating a repeated task or proposing a new hook
 ---
 
@@ -21,4 +20,4 @@ Keep the common procedure in one place. Translate only what differs between clie
 
 ## Validate the proposal
 
-Exercise both a real failure and a legitimate exception. Test a retry, an interruption after the first write and a change made concurrently. Verify the [actual client path](../../guides/verify-client-setup.md) for each affected client. Record false alarms, time spent, external dependencies and what remains manual. Keep the procedure when it catches the failure at an acceptable cost. Remove redundant automation and update the directions for running the remaining check.
+Exercise both a real failure and a legitimate exception. Test a retry, an interruption after the first write and a change made concurrently. Verify the [actual client path](../../../.agents/skills/verify-client/SKILL.md) for each affected client. Record false alarms, time spent, external dependencies and what remains manual. Keep the procedure when it catches the failure at an acceptable cost. Remove redundant automation and update the directions for running the remaining check.
