@@ -8,7 +8,7 @@ tags: [clients, handoff, hooks, testing]
 
 # Share a piece of work through the vault
 
-This is a proposal. The [story](../stories/hand-work-to-another-agent.md) describes what the owner would see. On 29 December 2026 the owner chose who opens a piece of work and the size of the first version. The [open decisions](#open-decisions) wait for their yes.
+The owner approved the [story](../stories/hand-work-to-another-agent.md) and the [decisions below](#decisions-of-the-owner) on 29 December 2026. No step is built yet.
 
 ## What is missing today
 
@@ -43,10 +43,12 @@ No hook makes a request or calls a model. A project without open work costs noth
 | Open a piece of work in every session | Most sessions end what they start. The list would fill with nothing to continue. |
 | Tell every session of the project | A session on something else would receive lines that it cannot use. |
 
-## Open decisions
+## Decisions of the owner
 
-1. **The line also comes with a short message.** Today the hook is silent on “ok, go on”. That is the message after which an agent continues with an old plan, so the notice would be the only exception. Without a change in a followed piece of work the hook stays as silent as now.
-2. **A yes before writing in another session's work.** An agent updates freely the piece of work that it is on. To record a decision in one that it does not follow, it asks once.
+1. **A piece of work opens on request, or after a yes to a proposal** at the end of a session with something unfinished.
+2. **The first version stays small.** It leaves out notices during the work of the other agent, notices in Copilot CLI, more than one computer and automatic deletion.
+3. **The line also comes with a short message.** Today the hook is silent on “ok, go on”. That is the message after which an agent continues with an old plan, so the notice would be the only exception. Without a change in a followed piece of work the hook stays as silent as now.
+4. **A yes before writing in another session's work.** An agent updates freely the piece of work that it is on. To record a decision in one that it does not follow, it asks once.
 
 ## Build order
 

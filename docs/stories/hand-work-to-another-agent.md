@@ -9,7 +9,7 @@ related: [decisions/share-work-between-agents.md]
 
 # Hand a piece of work to another agent
 
-This story is a proposal. No code implements it. The [draft decision](../decisions/share-work-between-agents.md) explains the design, the order of work and what waits for the owner.
+The owner approved this story on 29 December 2026. No code implements it yet. The [draft decision](../decisions/share-work-between-agents.md) explains the design and the order of work.
 
 As a journal owner who uses more than one coding agent, I want the plan, the state and the decisions of a piece of work in one place that every client reads, so that I can continue in Codex what I started in Claude Code, and a decision that I take in one reaches the other before it goes on with an old plan.
 
