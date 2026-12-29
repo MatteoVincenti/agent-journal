@@ -4668,7 +4668,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertEqual(int(first[4:]) + 1, int(self.create().stdout.split()[1][4:]))
 
     def test_an_interrupted_purge_is_completed_by_the_next_one(self):
-        before = self.tree()
+        before = {**self.tree(), "work/.number": b"1"}
+        self.open_piece("zebra-tool")
         self.create(title="Zebra one")
         self.create(title="Zebra two", related=["JRN-1"])
         self.run_tool("add", "--author", "Codex", "--project", "zebra-tool", text=BODY)
@@ -4691,6 +4692,226 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.assertEqual(before, self.tree(), f"stopped before write {stop + 1}: {again.stdout}{again.stderr}")
         self.assertGreater(stop, 8)
         self.assertEqual(0, killed.returncode, killed.stderr)
+
+    # ---------- work that two agents share ----------
+
+    PIECE = "Goal: Let the owner change the limits.\nPlan:\n- [x] Read the defaults\n- [ ] Save a choice\nNext step: Write the file."
+
+    def repository(self, name="one", remote="https://example.test/team/my-app.git"):
+        """An invented repository with one commit. Its remote gives the project."""
+        folder = self.home / "repositories" / name
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        for command in (("init", "-q", "-b", "main"), ("remote", "add", "origin", remote), ("add", "-A"),
+                        ("-c", "user.name=T", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "First")):
+            subprocess.run(["git", *command], cwd=folder, check=True, capture_output=True)
+        return folder
+
+    def work(self, action, *args, text=None, cwd=None, fails=False):
+        """Run a work command. Return its output and the new code of the piece of work, if it prints one."""
+        result = self.run_tool("work", action, *args, text=text, cwd=cwd)
+        self.assertEqual(fails, result.returncode != 0, result.stdout + result.stderr)
+        code = re.search(r"Code: ([0-9a-f]{8})$", result.stdout, re.M)
+        return (result.stderr if fails else result.stdout), code and code[1]
+
+    def open_piece(self, project="my-app", title="Set limits", agent="Claude", text=None, cwd=None):
+        return self.work("open", "--project", project, "--title", title, "--author", agent, text=text or self.PIECE, cwd=cwd)[1]
+
+    def test_a_piece_of_work_passes_from_one_client_to_another(self):
+        folder = self.repository()
+        other = self.repository("two", "https://example.test/team/other-app.git")
+        shown, code = self.work("open", "--title", "Set limits", "--author", "Claude", text=self.PIECE, cwd=folder)
+        self.assertIn("Opened WRK-1 in my-app.", shown)
+        subprocess.run(["git", "worktree", "add", "-q", "-b", "feat/limits", "../tree"], cwd=folder, check=True, capture_output=True)
+        tree = folder.parent / "tree"
+        self.addCleanup(shutil.rmtree, folder.parent, True)
+        listed = self.work("list", cwd=tree)[0]
+        self.assertIn("WRK-1 Set limits [1 of 2 steps, Claude just now]\n  Next: Write the file.", listed)
+        self.assertNotIn("WRK-1", self.work("list", cwd=other)[0])
+        self.assertIn("1 more in other projects", self.work("list", cwd=other)[0])
+        self.assertIn("[my-app, 1 of 2 steps", self.work("list", "--all-projects", cwd=other)[0])
+        (tree / "draft.txt").write_text("x", encoding="utf-8")
+        text, seen = self.work("read", "wrk-1", cwd=tree)
+        self.assertEqual(code, seen)
+        self.assertIn(f"Left at: branch main, commit {text.split('commit ')[1][:7]}, files not committed: 0, folder {folder}", text)
+        self.assertIn(f"You are at: branch feat/limits, commit {text.split('commit ')[2][:7]}, files not committed: 1, folder {tree}", text)
+        plan = "Plan:\n- [x] Read the defaults\n- [x] Save a choice\nNext step: Ask for a review.\nOwner decided: One file for all clients."
+        code = self.work("update", "WRK-1", "--author", "Codex", "--code", code, text=plan, cwd=tree)[1]
+        text = self.work("read", "WRK-1", cwd=tree)[0]
+        for part in ("by Codex", "- [x] Save a choice", "Ask for a review.", "Codex, the owner decided: One file for all clients.", "Left at: branch feat/limits"):
+            self.assertIn(part, text)
+        self.assertNotIn("You are at", text)
+        self.assertIn('clients: "Claude, Codex"', (self.vault / "work/WRK-1.md").read_text(encoding="utf-8"))
+        # A decision from a session that works elsewhere joins the file and leaves the place alone.
+        code = self.work("update", "WRK-1", "--author", "Codex", "--code", code, text="Agent decided: Keep the name.", cwd=folder)[1]
+        text = self.work("read", "WRK-1", cwd=tree)[0]
+        self.assertLess(text.index("One file for all clients."), text.index("the agent decided: Keep the name."))
+        self.assertIn("Left at: branch feat/limits", text)
+        # Progress in a folder without Git replaces the old facts and claims nothing about files.
+        code = self.work("update", "WRK-1", "--author", "Codex", "--code", code, text="Next step: Ask again.", cwd=self.home)[1]
+        text = self.work("read", "WRK-1", cwd=tree)[0]
+        self.assertIn(f"Left at: folder {self.home}, where Git gave no answer\nYou are at: branch feat/limits", text)
+        self.work("close", "WRK-1", "--author", "Codex", "--code", code, text="Result: The owner can save the limits.", cwd=tree)
+        self.assertIn("No open work in my-app.", self.work("list", cwd=tree)[0])
+        text = self.work("read", "WRK-1", cwd=tree)[0]
+        self.assertIn("Closed just now by Codex.", text)
+        self.assertIn("## Result\nThe owner can save the limits.", text)
+        self.assertEqual("", self.run_tool("check").stderr)
+        self.assertEqual(0, self.run_tool("check").returncode)
+
+    def test_an_old_code_or_a_closed_piece_of_work_changes_nothing(self):
+        first = self.open_piece()
+        second = self.work("update", "WRK-1", "--author", "Codex", "--code", first, text="Next step: Two.")[1]
+        self.assertNotEqual(first, second)
+        before = self.tree()
+        for action, body in (("update", "Next step: Three."), ("close", "Result: Done.")):
+            shown = self.work(action, "WRK-1", "--author", "Claude", "--code", first, text=body, fails=True)[0]
+            self.assertIn("Codex changed WRK-1 just now", shown)
+            self.assertIn("work read WRK-1", shown)
+        self.assertIn("No piece of work WRK-9", self.work("update", "WRK-9", "--author", "Claude", "--code", first, text="Next step: x", fails=True)[0])
+        self.assertIn("No piece of work WRK-9", self.work("read", "WRK-9", fails=True)[0])
+        self.assertIn("such as WRK-12", self.work("read", "../inbox", fails=True)[0])
+        self.assertEqual(before, self.tree())
+        self.work("close", "WRK-1", "--author", "Claude", "--code", second, text="Result: Done.")
+        before = self.tree()
+        self.assertIn("WRK-1 is closed", self.work("update", "WRK-1", "--author", "Codex", "--code", second, text="Next step: x", fails=True)[0])
+        self.assertEqual(before, self.tree())
+
+    def test_work_refuses_what_would_break_the_file_or_hold_a_credential(self):
+        before = self.tree()
+        key = "ghp_" + "a1B2" * 9
+        for old, new, problem in (
+                ("Goal: Let the owner change the limits.\n", "", "missing 'Goal:'"),
+                ("Goal:", "Hello\nGoal:", "start with a label"),
+                ("Write the file.", "", "empty 'Next step:'"),
+                ("Write the file.", "Write.\nNext step: Again.", "duplicate 'Next step:'"),
+                ("Write the file.", "x" * 501, "501 characters, the limit is 500"),
+                ("Write the file.", "Write.\n## Goal\nOther", "a heading"),
+                ("Write the file.", "Write.\n---\n", "a heading"),
+                ("Write the file.", "```\ncode", "a code block"),
+                ("Write the file.", "Write \u202etxt", "control characters"),
+                ("Write the file.", "Write.\nResult: Done.", "'Result:' does not belong"),
+                ("- [ ] Save a choice", "Save a choice", "write each step"),
+                ("Write the file.", f"Use {key}", "credential")):
+            with self.subTest(problem=problem, new=new[:20]):
+                shown = self.work("open", "--project", "my-app", "--title", "T", "--author", "Claude", text=self.PIECE.replace(old, new), fails=True)[0]
+                self.assertIn(problem, shown)
+                self.assertNotIn(key, shown)
+        for title, project, problem in ((" ", "my-app", "a title"), ("x" * 101, "my-app", "a title"), (key, "my-app", "credential"), ("T", "All projects", "one project"),
+                                        ("T", "team/my-app", "short name"), ("T", "x" * 81, "short name")):
+            self.assertIn(problem, self.work("open", "--project", project, "--title", title, "--author", "Claude", text=self.PIECE, fails=True)[0])
+        self.assertIn("short name", self.work("open", "--title", "T", "--author", "Claude", text=self.PIECE, cwd="/", fails=True)[0])
+        self.assertIn("one capitalised word", self.work("open", "--project", "my-app", "--title", "T", "--author", "claude", text=self.PIECE, fails=True)[0])
+        self.assertEqual(before, self.tree())
+        code = self.open_piece()
+        for body, problem in (("", "nothing to change"), ("Result: Done.", "does not belong"), ("Owner decided: a\nOwner decided: b", "duplicate")):
+            self.assertIn(problem, self.work("update", "WRK-1", "--author", "Claude", "--code", code, text=body, fails=True)[0])
+
+    def test_work_stays_out_of_searches_and_shows_only_the_latest_decisions(self):
+        question = json.dumps({"session_id": "s", "cwd": str(self.home), "prompt": "how do I set the quokka linter for E42?"})
+        before = [self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout, self.run_tool("hook", "prompt", text=question).stdout,
+                  self.run_tool("context", "--project", "my-app").stdout]
+        code = self.open_piece(title="Quokka linter E42", text=self.PIECE.replace("limits", "quokka linter E42"))
+        for i in range(7):
+            code = self.work("update", "WRK-1", "--author", "Claude", "--code", code, text=f"Agent decided: Choice {i}\n  because of the linter.")[1]
+        question = question.replace('"s"', '"t"')
+        self.assertEqual(before, [self.run_tool("find", "quokka", "linter", "--project", "my-app").stdout, self.run_tool("hook", "prompt", text=question).stdout,
+                                  self.run_tool("context", "--project", "my-app").stdout])
+        shown = self.work("read", "WRK-1")[0]
+        self.assertIn("2 earlier decisions: work read WRK-1 --all\n", shown)
+        self.assertNotIn("Choice 1", shown)
+        self.assertIn("Choice 2 because of the linter.", shown)
+        self.assertIn("Choice 0", self.work("read", "WRK-1", "--all")[0])
+
+    def test_an_interrupted_work_command_leaves_a_whole_file(self):
+        code = self.open_piece()
+        full = self.home / "full"
+        shutil.rmtree(full, ignore_errors=True)
+        shutil.copytree(self.vault, full)
+        env = {**os.environ, "JOURNAL_VAULT": str(self.vault)}
+        commands = ((["open", "--project", "my-app", "--title", "T"], self.PIECE), (["update", "WRK-1", "--code", code], "Next step: Two."),
+                    (["close", "WRK-1", "--code", code], "Result: Done."))
+        for args, body in commands:
+            crash = KILL.replace("j.write, j.append, os.rename = counted(j.write), counted(j.append), counted(os.rename)", "os.replace = counted(os.replace)")
+            self.assertNotEqual(KILL, crash)
+            for script, stops in ((crash, [["0"], ["1"], ["2"]]), (FAIL, [[name, str(n)] for name in ("mkstemp", "replace") for n in (1, 2)])):
+                for stop in stops:
+                    with self.subTest(command=args[0], stop=stop):
+                        shutil.rmtree(self.vault)
+                        shutil.copytree(full, self.vault)
+                        subprocess.run([sys.executable, "-c", script, str(SKILL), *stop, "work", *args, "--author", "Codex"], env=env, input=body, capture_output=True, text=True)
+                        self.assertEqual(0, self.run_tool("check").returncode, self.run_tool("check").stdout)
+                        if script == FAIL:
+                            self.assertEqual([], list(self.vault.rglob(".tmp-*")))
+                        # The next command finishes a close that stopped halfway.
+                        self.open_piece(title="Another")
+                        both = {path.name for path in (self.vault / "work").glob("*.md")} & {path.name for path in (self.vault / "raw/work").glob("*.md")}
+                        self.assertEqual(set(), both)
+                        self.assertIn("## Goal\nLet the owner", self.work("read", "WRK-1")[0])
+
+    def test_two_agents_that_open_work_at_the_same_time_get_two_numbers(self):
+        with concurrent.futures.ThreadPoolExecutor(6) as pool:
+            codes = list(pool.map(lambda i: self.open_piece(title=f"Piece {i}"), range(6)))
+        self.assertTrue(all(codes))
+        self.assertEqual({f"WRK-{i}.md" for i in range(1, 7)}, {path.name for path in (self.vault / "work").glob("*.md")})
+        self.assertEqual({f"Piece {i}" for i in range(6)}, set(re.findall(r"WRK-\d (Piece \d)", self.work("list", "--project", "my-app")[0])))
+        self.assertIn("Also open in this project:", self.work("open", "--project", "my-app", "--title", "T", "--author", "Codex", text=self.PIECE)[0])
+
+    def test_the_removal_of_a_project_covers_its_work_and_frees_no_number(self):
+        self.open_piece()
+        before = self.tree()
+        self.work("close", "WRK-2", "--author", "Codex", "--code", self.open_piece("zebra-tool"), text="Result: Done.")
+        self.open_piece("zebra-tool")
+        # A project can have work and nothing else.
+        self.assertIn("Remove 2 pieces of work: WRK-3, WRK-2.", self.run_tool("purge", "--project", "zebra-tool").stdout)
+        self.assertEqual(0, self.purge().returncode)
+        self.assertEqual({**before, "work/.number": b"3"}, self.tree())
+        self.open_piece()
+        self.assertTrue((self.vault / "work/WRK-4.md").exists())
+        # Another project that names it stops the removal, as a note does.
+        self.create()
+        self.open_piece(text=self.PIECE.replace("Write the file.", "Compare it with zebra-tool."))
+        self.assertIn("BLOCKED: still named in work/WRK-5.md", self.run_tool("purge", "--project", "zebra-tool").stdout)
+
+    def test_work_follows_a_project_that_gets_another_name(self):
+        self.create()
+        self.open_piece("zebra-local")
+        self.work("close", "WRK-2", "--author", "Codex", "--code", self.open_piece("zebra-local"), text="Result: Done.")
+        self.assertNotIn("WRK-1", self.work("list", "--project", "zebra-tool")[0])
+        page = self.vault / "wiki/projects/Project — zebra-tool.md"
+        page.write_text(re.sub(r"(?m)^aliases:.*\n(  - .*\n)*", "", page.read_text(encoding="utf-8")).replace("---\n", "---\naliases:\n  - zebra-local\n", 1), encoding="utf-8")
+        for name in ("zebra-tool", "zebra-local"):
+            self.assertIn("WRK-1 Set limits", self.work("list", "--project", name)[0])
+        self.assertIn("Remove 2 pieces of work: WRK-1, WRK-2.", self.run_tool("purge", "--project", "zebra-tool").stdout)
+        self.assertEqual(0, self.purge().returncode)
+
+    def test_files_that_a_person_puts_beside_the_work_stay(self):
+        code = self.open_piece()
+        self.work("close", "WRK-1", "--author", "Codex", "--code", code, text="Result: Done.")
+        (self.vault / "work/ideas.md").write_text("# My ideas\n", encoding="utf-8")
+        self.assertEqual(0, self.run_tool("check").returncode)
+        restored = self.vault / "work/WRK-1.md"
+        restored.write_text((self.vault / "raw/work/WRK-1.md").read_text(encoding="utf-8") + "A line of mine.\n", encoding="utf-8")
+        self.open_piece()
+        self.assertIn("A line of mine.", restored.read_text(encoding="utf-8"))
+        self.assertIn("bad-work: 1 (work/WRK-1.md)", self.run_tool("check").stdout)
+        self.assertIn("Rule prefix already in use", self.run_tool("domain", "Workflows", "--prefix", "WRK", "--scope", "All projects", "--topics", "workflow").stderr)
+
+    def test_old_or_damaged_work_is_reported(self):
+        self.open_piece()
+        path = self.vault / "work/WRK-1.md"
+        text = path.read_text(encoding="utf-8")
+        old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=15)).strftime("%Y-%m-%dT%H:%MZ")
+        path.write_text(re.sub(r'updated: ".*"', f'updated: "{old}"', text), encoding="utf-8")
+        self.assertIn("Claude 15 days ago] No recent change: ask the owner", self.work("list", "--project", "my-app")[0])
+        self.assertEqual(0, self.run_tool("check").returncode)
+        path.write_text(re.sub(r'updated: ".*"', 'updated: "soon"', text), encoding="utf-8")
+        self.assertIn("at an unknown time", self.work("list", "--project", "my-app")[0])
+        path.write_text(text.replace("## Next step\nWrite the file.", ""), encoding="utf-8")
+        self.assertIn("bad-work: 1 (work/WRK-1.md)", self.run_tool("check").stdout)
+        path.write_text(text + "\nghp_" + "a1B2" * 9, encoding="utf-8")
+        self.assertIn("possible-secret", self.run_tool("check").stdout)
+        self.assertNotIn("ghp_a1B2", self.work("read", "WRK-1")[0])
 
     # ---------- two processes, a crash, a name that stays ----------
 
