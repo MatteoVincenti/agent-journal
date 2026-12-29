@@ -6,7 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
-- `journal.py work` keeps the goal, the plan, the next step and the decisions of a piece of work in one file of the vault, so that an agent in another client can continue it. It has `open`, `update`, `read`, `list` and `close`. Searches do not read these files. `find` names the open work of the project in one line above the result. When another session changes work that a session follows, the prompt hook of Claude Code and Codex names the change once, inside the same limit of 480 characters. `check` and the removal of a project cover them. Existing journals need no migration.
+- `journal.py work` keeps the goal, the plan, the next step and the decisions of a piece of work in one file of the vault, so that an agent in another client can continue it. It has `open`, `update`, `read`, `list` and `close`. Searches do not read these files. `find` names the open work of the project in one line above the result. When another session changes work that a session follows, the prompt hook of Claude Code and Codex names the change once, inside the same limit of 480 characters. The skill says when to propose a piece of work, how to keep it current and what to do when it changes, and the stop hook also asks about unfinished work. To make agents more reliable at this, replace the journal section in your global instruction files. `check` and the removal of a project cover them. Existing journals need no migration.
 
 ## [1.11.2] - 2026-12-29
 

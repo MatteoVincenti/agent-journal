@@ -110,6 +110,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Tell the journal a rule worked or failed | an `Applied: TST-12 held` line in the next brief |
 | Record one finding now | `journal.py add` |
 | Carry a correction to the next sessions | correct the agent and answer yes when it proposes the brief ([how it works](#correct-an-agent-once)) |
+| Continue in Codex what you started in Claude Code, or the other way round | write “continue WRK-12” ([how it works](#continue-work-in-another-agent)) |
 | Import one brief without waiting for the others | ask the agent, which runs `journal.py claim --receipt ID` and starts the keeper |
 | Turn a recurring procedure into a skill | "Evolve a skill": the agent explains the skill and asks you; nothing is generated without your yes |
 | Check the journal | `journal.py check`, `stats` |
@@ -159,6 +160,22 @@ When you correct something that a later session would get wrong again, the agent
 After your yes, the keeper imports that brief alone and the agent gives you the note's ID. For the next 30 days the prompt hook can suggest the note in that project, marked “owner said, not verified”. The mark disappears when the keeper verifies the advice. After 30 days without proof only `find` shows it.
 
 The hook suggests a correction only when it finds no Verified note or Approved rule for the question. If your correction contradicts an Approved rule, the agent shows you both. The rule stays in force until you approve the change that the curator proposes. If a correction was wrong, tell the agent. It records what holds now, and the keeper replaces the old note.
+
+## Continue work in another agent
+
+Sessions of different clients cannot talk to each other. A **piece of work** gives them one place in your vault for the goal, the plan, the next step and the decisions.
+
+1. Ask for it, for example “open a piece of work for the import limits”. The agent can also propose it when a session ends with something unfinished. It opens nothing without your words or your yes, and gives you an ID such as `WRK-12`.
+2. The agent keeps it current after each decision and each finished step. The script notes the branch, the commit and how many files are not committed.
+3. In the other client, write “continue WRK-12”. The agent tells you what is done, what comes next and who wrote last. If the other session may still be at work in the same folder, it asks first.
+4. Take a decision in one client. If it touches work that is open elsewhere, the agent asks whether to record it there. The other session gets one line with your next message, reads the change and stops to ask you if it goes against its task.
+5. When the work is done, the agent proposes the result and up to three lessons. After your yes the file goes to the archive of the vault. Nothing is deleted.
+
+A yes that you give in one session never counts in another: each agent asks again before it merges, publishes, pays or deletes.
+
+The line needs the optional prompt and post-tool hooks of Claude Code or Codex. It arrives with your next message, because no client can be called while it waits. Copilot CLI and sessions without hooks see open work when they search the journal. An agent that has not read the latest change cannot overwrite it. It all happens on one computer.
+
+`journal.py work list` shows what is open in the current project and marks what has not changed for 14 days. Searches for advice never read these files.
 
 ## Review imports and rule changes
 

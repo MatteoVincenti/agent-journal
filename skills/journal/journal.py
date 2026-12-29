@@ -4694,7 +4694,8 @@ def prompt_advice(args, event):
 
 NUDGE = ("Before you stop: if this session found something a later session would need (the cause of a failure, a command that works, "
          "a decision, a dead end), follow \"Close a session\" in the journal skill: propose at most three briefs and wait for the owner's yes. "
-         "If it found nothing, stop without comment.")
+         "If something unfinished will continue in another session, propose to open a piece of work too. "
+         "If there is neither, stop without comment.")
 
 
 # ---------- client events, receipts and quote checks ----------
