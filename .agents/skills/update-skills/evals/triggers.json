@@ -1,0 +1,10 @@
+[
+  { "query": "Is our copy of Impeccable old?", "should_trigger": true },
+  { "query": "Bring the Playwright skills to the version of the package.", "should_trigger": true },
+  { "query": "Which design skills can we retire?", "should_trigger": true },
+  { "query": "Check the sources in vendor before we work on the page.", "should_trigger": true },
+  { "query": "Update the journal on my computer.", "should_trigger": false },
+  { "query": "Bump the pinned action in the workflow.", "should_trigger": false },
+  { "query": "Improve the description of review-change.", "should_trigger": false },
+  { "query": "Write a new skill for the changelog.", "should_trigger": false }
+]

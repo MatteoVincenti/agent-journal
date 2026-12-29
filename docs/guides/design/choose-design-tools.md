@@ -4,7 +4,7 @@ status: stable
 description: A task-based guide to the optional design tools and their boundaries.
 read_when: Choosing a tool for an explicit visual, prototype or browser task
 tags: [design, clients, tools]
-related: [rules/design/keep-approved-designs.md, rules/design/write-web-pages.md, rules/development/test-web-pages.md, rules/skills/keep-skills-updated.md]
+related: [rules/design/keep-approved-designs.md, rules/design/write-web-pages.md, rules/development/test-web-pages.md]
 ---
 
 # Choose a tool from the requested result

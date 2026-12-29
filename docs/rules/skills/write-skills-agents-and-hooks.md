@@ -4,7 +4,7 @@ status: stable
 description: What a skill holds and what stays in docs, client-specific exceptions, safe automation and routing checks.
 tags: [skills, clients, review]
 read_when: Creating or changing contributor skills, reviewers or hooks
-applies_to: [.agents/skills/**, .claude/skills/**, .claude/agents/**, .codex/agents/**, .githooks/**]
+applies_to: [.agents/skills/**, .claude/skills/**, .claude/agents/**, .codex/agents/**, .githooks/**, vendor/**]
 related: [rules/workflows/propose-and-write-workflows.md]
 ---
 
@@ -43,7 +43,7 @@ Add a folder only when it has something to hold. `python3 scripts/docs.py --chec
 
 Check the current [Codex](https://developers.openai.com/codex/skills) and [Claude Code](https://code.claude.com/docs/en/skills) instructions before changing discovery. Put the procedure in `.agents/skills/<verb-object>/SKILL.md` and link `.claude/skills/<verb-object>` to it. Match the directory name in the header. State when to use the skill and what to skip in a single description of up to 1,024 characters. Set `internal: "true"` under `metadata`. Keep the body under 500 words. Link each reference, example and template at the step that needs it, with the condition that opens it. Finish with a check that can fail, how to recover and what to report.
 
-The [source inventory](../../../vendor/README.md) records exceptions. Impeccable has distinct client procedures and role files. Share the launcher and keep the two internal entry points separately linked to the appropriate source. Check the [update procedure](keep-skills-updated.md) before changing the snapshot. Do not copy upstream permission grants into the entry point.
+The [source inventory](../../../vendor/README.md) records exceptions. Impeccable has distinct client procedures and role files. Share the launcher and keep the two internal entry points separately linked to the appropriate source. Check the [update procedure](../../../.agents/skills/update-skills/SKILL.md) before changing the snapshot. Do not copy upstream permission grants into the entry point.
 
 Put representative requests, expected outcomes and verifiable assertions in `evals/evals.json` beside each skill. Include a request that should leave files untouched and one with an easy-to-miss constraint. Put at least three requests that must start the skill and three that must not in `evals/triggers.json`. Invent them: never copy a request from a real session. Test in isolation. [Repository tests](../../../tests/test_repository.py) verify the structure. Evaluate actual routing and behaviour separately. Repeat [installer discovery](../../../DEVELOPMENT.md#check-the-installer-or-a-live-client) after any change to skill locations or headers.
 

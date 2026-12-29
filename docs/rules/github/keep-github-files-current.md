@@ -5,7 +5,7 @@ description: Which repository policy, template or check must move with a GitHub 
 read_when: Editing GitHub files, checks, labels, permissions or dependencies
 tags: [github, review, dependencies]
 applies_to: [.github/**]
-related: [rules/development/packages.md, rules/skills/keep-skills-updated.md]
+related: [rules/development/packages.md]
 ---
 
 # Keep GitHub files consistent with the checkout

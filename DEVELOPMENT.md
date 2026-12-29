@@ -26,7 +26,7 @@ Start with [AGENTS.md](AGENTS.md). Claude Code imports the same map. Read the [a
 | Check a user-facing explanation | [Copy reviewer](.claude/agents/copy-reviewer.md) and [editorial criteria](docs/rules/content/editorial-direction.md) |
 | Prepare or review a requested visual prototype | [build-page](.agents/skills/build-page/SKILL.md), [review-page](.agents/skills/review-page/SKILL.md) and the [page reviewer](.claude/agents/page-reviewer.md) |
 | Change, test or publish the project page | [Page folder](site/README.md), [browser test rule](docs/rules/development/test-web-pages.md) and [publish-page](.agents/skills/publish-page/SKILL.md) |
-| Update optional tools | [Source inventory](vendor/README.md) and [maintenance rule](docs/rules/skills/keep-skills-updated.md) |
+| Update optional tools | [Source inventory](vendor/README.md) and [maintenance rule](.agents/skills/update-skills/SKILL.md) |
 
 Claude Code links to the same contributor skills Codex reads, except for the client-specific Impeccable playbook. Shared evaluation cases live in `.agents/skills/<name>/evals/evals.json`. Optional tools use the [design guide](docs/guides/design/choose-design-tools.md) and require no change to the Python product. Review the [limits of each check](docs/caveats/what-the-checks-prove.md).
 
