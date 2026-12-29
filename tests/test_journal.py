@@ -4749,6 +4749,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         text = self.work("read", "WRK-1", cwd=tree)[0]
         self.assertLess(text.index("One file for all clients."), text.index("the agent decided: Keep the name."))
         self.assertIn("Left at: branch feat/limits", text)
+        code = self.work("update", "WRK-1", "--author", "Codex", "--code", code, text="Agent decided: First.\nOwner decided: Second.\nAgent decided: Third.", cwd=folder)[1]
+        self.assertRegex(self.work("read", "WRK-1")[0], r"the agent decided: First\.\n.* the owner decided: Second\.\n.* the agent decided: Third\.")
         # Progress in a folder without Git replaces the old facts and claims nothing about files.
         code = self.work("update", "WRK-1", "--author", "Codex", "--code", code, text="Next step: Ask again.", cwd=self.home)[1]
         text = self.work("read", "WRK-1", cwd=tree)[0]
@@ -4806,7 +4808,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.assertIn("one capitalised word", self.work("open", "--project", "my-app", "--title", "T", "--author", "claude", text=self.PIECE, fails=True)[0])
         self.assertEqual(before, self.tree())
         code = self.open_piece()
-        for body, problem in (("", "nothing to change"), ("Result: Done.", "does not belong"), ("Owner decided: a\nOwner decided: b", "duplicate")):
+        for body, problem in (("", "nothing to change"), ("Result: Done.", "does not belong"), ("Next step: a\nNext step: b", "duplicate")):
             self.assertIn(problem, self.work("update", "WRK-1", "--author", "Claude", "--code", code, text=body, fails=True)[0])
 
     def test_work_stays_out_of_searches_and_shows_only_the_latest_decisions(self):

@@ -5810,7 +5810,7 @@ def place_line(place):
 
 
 def work_parts(text, needed, optional=()):
-    """Read the labelled parts that an agent sends. Refuse what would break the file or hide a change."""
+    """Read the labelled parts that an agent sends, in their order. Refuse what would break the file or hide a change."""
     text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     pieces = re.split(r"(?m)^(" + "|".join(WORK_PARTS) + r"):", text)
     labels, values = pieces[1::2], [value.strip() for value in pieces[2::2]]
@@ -5823,7 +5823,7 @@ def work_parts(text, needed, optional=()):
         limit = WORK_PARTS[label]
         if label not in (*needed, *optional):
             problems.append(f"'{label}:' does not belong to this command")
-        elif labels.count(label) > 1:
+        elif labels.count(label) > 1 and not label.endswith(" decided"):
             problems.append(f"duplicate '{label}:'")
         elif not value:
             problems.append(f"empty '{label}:'")
@@ -5837,7 +5837,7 @@ def work_parts(text, needed, optional=()):
         die("Refused: " + "; ".join(dict.fromkeys(problems)) + ".")
     if SECRETS.search(text):
         die("Refused: it holds text that looks like a credential. Describe it without the value.", 3)
-    return dict(zip(labels, values))
+    return list(zip(labels, values))
 
 
 def with_facts(text, facts):
@@ -5855,7 +5855,8 @@ def changed_work(text, parts, agent, place):
     now = utc_now()
     clients = [name for name in str(properties(text).get("clients", "")).split(", ") if name]
     text = with_facts(text, {"updated": now, "author": agent, "clients": ", ".join(dict.fromkeys([*clients, agent])), **place})
-    for label, value in sorted(parts.items(), key=lambda part: list(WORK_PARTS).index(part[0])):
+    order = [label for label in WORK_PARTS if label != "Agent decided"]
+    for label, value in sorted(parts, key=lambda part: order.index(part[0].replace("Agent", "Owner"))):  # Decisions keep the order of the agent.
         if label.endswith(" decided"):
             line = f"- {now} {agent}, {'the owner' if label.startswith('Owner') else 'the agent'} decided: {' '.join(value.split())}"
             earlier = section(text, "Decisions")
@@ -6016,7 +6017,7 @@ def work_open(args):
 def work_update(args):
     parts = work_parts(sys.stdin.read(), (), ("Goal", "Plan", "Next step", "Owner decided", "Agent decided"))
     # A decision alone can come from a session that works elsewhere, so it does not move the work to that folder.
-    place = work_place() if {"Plan", "Next step"} & parts.keys() else {}
+    place = work_place() if {"Plan", "Next step"} & dict(parts).keys() else {}
     with locked():
         finish_closes()
         path, text = changeable(args.id, args.code)
