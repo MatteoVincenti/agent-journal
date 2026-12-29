@@ -146,6 +146,8 @@ class JournalTest(unittest.TestCase):
         shutil.rmtree(self.vault, ignore_errors=True)
         shutil.copytree(self.seed, self.vault)
         self.inbox = self.vault / "inbox/inbox.md"
+        for cache in self.home.glob("journal-work-*"):
+            cache.unlink()  # The tests share one temporary folder, so a session could follow the work of an earlier test.
 
     @classmethod
     def run_tool(cls, *args, text=None, cwd=None):
@@ -4951,8 +4953,6 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.assertNotIn("ghp_", shown)
 
     def test_the_hooks_keep_no_session_name_and_survive_a_damaged_cache(self):
-        for cache in self.home.glob("journal-work-*"):
-            cache.unlink()  # The tests share one temporary folder.
         folder, question = self.repository(), "why does the quokka linter report E42?"
         self.open_piece()
         for client in ("copilot", "claude"):
