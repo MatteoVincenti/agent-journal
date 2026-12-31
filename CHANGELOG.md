@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The author's name on the project page now links directly to his English profile. The page and the source code identify the same author in the structured data.
+
 ## [1.12.0] - 2026-12-29
 
 ### Added

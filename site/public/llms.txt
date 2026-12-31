@@ -2,7 +2,7 @@
 
 > Agent journal gives Claude Code, Codex and GitHub Copilot CLI one shared memory in plain Markdown. Agents propose what they learned. You approve the rules.
 
-Release 1.12.0, 29 December 2026. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti](https://matteovincenti.com).
+Release 1.12.0, 29 December 2026. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti](https://www.matteovincenti.com/en/profile).
 
 ## Install
 
