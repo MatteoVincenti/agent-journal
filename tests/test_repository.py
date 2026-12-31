@@ -18,7 +18,7 @@ TOOL = SKILL / "journal.py"
 
 class RepositoryTest(unittest.TestCase):
     def test_only_the_journal_is_distributed(self):
-        expected = {"SKILL.md", "SETUP.md", "SCHEMA.md", "instructions.md", "journal.py",
+        expected = {"SKILL.md", "SETUP.md", "SCHEMA.md", "instructions.md", "journal.py", "opencode.js",
                     "references/corrections.md", "references/curator.md", "references/evidence.md", "references/evolve.md",
                     "references/import.md", "references/keeper.md", "references/projects.md", "references/release.md",
                     "references/translations.md", "references/work.md"}

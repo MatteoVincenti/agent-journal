@@ -7,6 +7,7 @@ The journal is a folder of Markdown notes outside every repository. Agents searc
 | File | What it is |
 | --- | --- |
 | `journal.py` | The tool. Python standard library only. |
+| `opencode.js` | The optional [OpenCode plugin](#opencode). Read it before enabling it. |
 | `SCHEMA.md` | The shape of the notes and the rules that keep them consistent. |
 | `SKILL.md` | The skill that tells an agent how to search and record, and which file to open in each other case. |
 | `instructions.md` | The few lines for the global instruction file. |
@@ -39,10 +40,10 @@ Check the existing client instructions and the folder they name before suggestin
 - A folder with `Index.md`, `Schema.md`, `entries/` and individual files in `inbox/` is a legacy journal. Follow "Upgrade a legacy journal".
 - For any other existing folder, inspect the contents with the owner before changing anything. Use step 3 only for a new folder.
 
-Also look for a line `## Development journal` in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`. If present, show the user the path, check its layout as above and reuse the answers already given.
+Also look for a line `## Development journal` in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md` and `~/.config/opencode/AGENTS.md`. If present, show the user the path, check its layout as above and reuse the answers already given.
 
 1. **Where does the journal live?** Any absolute path the user chooses outside every project repository, for example `~/Journal` or a folder that Obsidian opens. Avoid a folder that a service synchronises, such as iCloud Drive: two machines must not write to it at the same time. It will hold private notes about the user's work.
-2. **Which agents use it?** Claude Code, Codex, GitHub Copilot CLI, or another one (see "Another client").
+2. **Which agents use it?** Claude Code, Codex, GitHub Copilot CLI, [OpenCode](#opencode) or [another client](#another-client).
 3. **Is there already a journal, a memory folder or a notes section in the instruction files?** If so, agree with the user on what happens to it before you continue.
 4. **Which languages do you use for questions?** English is included. For any others, agree on the short ISO 639 codes to put in the vault's `synonyms.md`. Leave the default when the user has no preference.
 5. **When should imports and consolidation run?** Offer the defaults of 40 waiting briefs or 72 hours and 20 shared entries per domain. For a new vault, save any requested changes after step 3 using [the threshold command](#check-the-active-thresholds). For an existing vault, keep saved preferences without asking again.
@@ -59,6 +60,8 @@ This is a supervised conversion. There is no automatic conversion for arbitrary 
 5. After approval, move the previous journal files into the backup and put the converted files at the original path. Preserve the editor settings. Regenerate step 4 with the final path, including the schema path, before connecting clients. Follow step 5 and repeat the checks. On failure, restore the previous files and client settings from the backup. Retain the backup and filename map. A second setup should now detect an installed journal.
 
 ## Step 2. Get the files
+
+For the [OpenCode plugin](#opencode), use a checkout containing `skills/journal/opencode.js`. Set `SRC` to that checkout's `skills/journal` folder. Use its guide, plugin and vault script together. Skip the release download below.
 
 For both installation and updates, use `~/.agents/skills/journal` after `npx skills add`. The installer replaces the distributed files in this folder on each update. Steps 4 and 5 put the vault path back into the skill and the two procedures. Keep notes and journal settings in the vault.
 
@@ -121,7 +124,7 @@ For the additional languages chosen in step 1, add a single line such as `Langua
 
 ## Step 4. Fill in the paths
 
-The other files hold the placeholder `{{VAULT}}`. This block writes the finished files to `$VAULT/setup`. It also writes the two agents and the hooks for each client. Skills and `AGENTS.md` have a shared format, but each client defines agents in its own way, so these files are short and only point to the procedures. They name no model: Claude Code and Codex then use the one of the session, and Copilot its default.
+The other files hold the placeholder `{{VAULT}}`. This block writes the finished files to `$VAULT/setup`. It also writes the two agents and the hooks for Claude Code, Codex and Copilot CLI. Their agent files point to the shared procedures. They name no model. Claude Code and Codex use the one of the session, and Copilot its default. OpenCode uses the procedures directly.
 
 ```bash
 (
@@ -185,6 +188,8 @@ ls "$VAULT/setup"
 Then show the user the table "Domains and topics" in `$VAULT/SCHEMA.md` and adapt the rows to their work. Keep the section heading and column names. The keeper can register missing domains during imports.
 
 ## Step 5. Connect the agents
+
+For [OpenCode](#opencode) alone, set all three switches to `no` in each block. The first block still installs the shared skill.
 
 Set `CLAUDE`, `CODEX` and `COPILOT` to `yes` or `no` from the answer to question 2. The block creates missing files only, and fills in the files of the skill that `npx skills add` leaves with their placeholder. It prints `EXISTS` for a file that differs and that it did not touch: show the user the difference and ask. The procedures stay in `~/.agents/skills/journal`, which Codex and Copilot read directly and Claude Code reads through a link.
 
@@ -258,10 +263,11 @@ The journal waits for a question. Setup registers no startup hook. Claude Code a
 
 - At `UserPromptSubmit`, `journal.py hook prompt` reads each question locally from standard input. It skips common greetings and acknowledgements, possible credentials and prompts over 8,192 characters. It first compares the question with the examples that the keeper wrote for each item. For an item without examples it looks for two distinct concepts together, an exact diagnostic or an unambiguous compound keyword. Advice specific to a recorded tool needs that tool's name in the question. General notes remain available. The [schema](SCHEMA.md#operations) explains the scope checks. No extra hook or service is required. The hook returns up to two references within 480 characters, drawn from Approved rules and visible Current, Verified entries with valid dates. If these give nothing, it can suggest one unverified correction of the owner in its own project, marked as such. A miss adds no context. Keep the three-second client timeout. The hook stops the search after two seconds. Check `stats` for `prompt_budget` if a slow search returns nothing.
 - `hook prompt` also names a change to a piece of work that this session follows, once and before any suggestion, inside the same 480 characters. It does so after a short message too. Without work that two sessions share it adds nothing.
-- The post-tool hook runs on shell commands. After `work open`, `read`, `update` or `close` it notes which version of the work this session has seen. After a successful `add`, it needs the command, one Brief ID in the tool result and a readable transcript. It checks quotes against recognized tool results, skips missing or ambiguous receipts and leaves claimed batches untouched. A match can come from echoed text. Review the source before trusting it. In Claude Code the hook reports the number of unmatched quotes.
-- At stop, `journal.py hook stop` asks the agent once per session to close it, and only after a long session that recorded no brief: 40 lines of transcript, or the number in `JOURNAL_RETRO_LINES`. The agent then proposes briefs and waits for the owner. It needs the client to pass a transcript; without one it does nothing.
+- After `work open`, `read`, `update` or `close`, Claude Code, Codex and the [OpenCode plugin](#opencode) record the version seen, so later prompts can report changes.
+- After a successful shell `add`, all four clients need the command and one Brief ID in the result. Claude Code, Codex and Copilot CLI check quotes against tool results in a readable transcript. OpenCode uses earlier results still in context. Missing or ambiguous receipts and claimed batches are skipped. A match can come from echoed text. Review the source before trusting it.
+- At stop, Claude Code, Codex and Copilot CLI need a transcript to ask the agent to propose briefs. The reminder runs once after 40 lines without a saved brief, or the number in `JOURNAL_RETRO_LINES`. OpenCode counts messages in the current context and can remind the agent with the next model request. The agent waits for the owner's approval before saving a brief.
 
-Hook errors are silent. Stop can request one follow-up. `JOURNAL_HOOK=off` in the environment turns them off. Ask the user which hooks they want for each client. Remove unselected events from the generated files in `$VAULT/setup/hooks/` before running the block. Set a client to `no` here if it should have no hooks. The block creates missing files only.
+Hook errors are silent. `JOURNAL_HOOK=off` in the environment turns the hooks off. Ask the user which hooks they want for each client. The block below covers Claude Code, Codex and Copilot CLI. Remove unselected events from the generated files in `$VAULT/setup/hooks/` before running the block. Set a client to `no` here if it should have no hooks. The block creates missing files only.
 
 ```bash
 (
@@ -288,6 +294,19 @@ To check prompt matching, start a fresh session in a project folder and send a g
 ### Another client
 
 A client that reads `~/.agents/skills` finds the skill without more work. For one that does not, link `~/.agents/skills/journal` into its own skill folder. Add the section of `instructions.md` to its global instruction file, if it has one. It needs no agent files: the skill tells a session to give the procedure to a general agent or to follow it itself.
+
+### OpenCode
+
+OpenCode CLI 2.7.0 and 1.19.6 [find the shared skill](https://opencode.ai/docs/skills/#discovery) in `~/.agents/skills/journal`. Follow the [procedure for another client](#another-client) for the keeper and curator. Show the owner `$VAULT/setup/instructions.md` and ask before adding its section once to `~/.config/opencode/AGENTS.md`. Creating that file can [replace the fallback to Claude's global instructions](https://opencode.ai/docs/instructions/#claudemd-fallback). Review any instructions the owner wants to keep.
+
+The optional [plugin](opencode.js) can put note IDs, titles, conditions and changes to shared work in requests to the configured model. It checks quotes after a successful `add` through `shell` in OpenCode 2 or `bash` in OpenCode 1. When the current context reaches 40 messages (`JOURNAL_RETRO_LINES`) with no successful `add` visible, the plugin can send one reminder with the next model request. It does not start another turn. The owner still approves each brief.
+
+1. Use the [source files from step 2](#step-2-get-the-files). Confirm that the vault script comes from the same revision, allowing for reviewed edits the owner approved. Run `python3 "$VAULT/tools/journal.py" hook --help` and look for `opencode` among the client choices. If it is missing, leave the plugin disabled and [update the script](#update-it) with the owner's approval. The published `v1.12.0` script lacks this option.
+2. Check the path in the installed skill's `J=` line. The plugin uses that absolute script path unless OpenCode inherits `JOURNAL_VAULT`, which must name the intended vault by its absolute path.
+3. Show the owner the script path, plugin and destination. After approval, copy `$SRC/opencode.js` to `~/.config/opencode/plugins/agent-journal.js`, creating the directory if needed. If the file exists, compare it and ask before replacing a different copy. Keep a single copy in the [plugin directories](https://opencode.ai/docs/plugins/#discover). Both versions use the same file. Check it again after updates.
+4. Restart OpenCode in a project with a verified note. For OpenCode 2, try `opencode run --standalone` with the question as an argument to start a fresh server. Use two distinctive terms from its title in a question and ask the agent to name any suggested ID before using tools. Compare the ID with the note. If no ID appears, check the script path, client version and plugin loading. A rise in the `prompt` count in `stats` proves that a search ran. Delivery to the model needs a separate check.
+
+To pause the hooks, start OpenCode with `JOURNAL_HOOK=off` in the server’s environment. In OpenCode 2, `JOURNAL_HOOK=off opencode run --standalone` with a question pauses the plugin for that run. To uninstall the plugin, remove only the approved plugin copy and restart OpenCode. The shared skill and journal stay available.
 
 ### Remove the working folder
 
@@ -360,7 +379,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 - If a suggestion seems unrelated, check the item's conditions and title with `read`. The hook checks applicable tool names in the conditions first. Test a second task on the same tool as well as a question that should match.
 - For a project briefing on request, run `python3 "$VAULT/tools/journal.py" context`. It fits the latest verified project entries and the best-supported Approved rules into 1,800 characters. It also reports pending imports and date checks. `find` and `add` continue to report when an import is due.
 - When a briefing or search warns about a date, run `review`. If you know the version in use, include `--tool "NAME=VERSION"`. Inspect the evidence before applying flagged advice.
-- After approval, run one `add` per shell tool call. Use `review --project NAME --receipt ID` before the next write. Use the optional `Command:` line before `Evidence:` for commands and quote only actual output in the evidence. To inspect missing quotes, add `--transcript /path/to/session.jsonl` to the receipt review. Never repeat a successful write to retry a quote check.
+- After approval, run one `add` per shell tool call. Use `review --project NAME --receipt ID` before the next write. Use the optional `Command:` line before `Evidence:` for commands and quote only actual output in the evidence. To inspect missing quotes, add `--transcript /path/to/session.jsonl` to the receipt review if the original log is available. Never repeat a successful write to retry a quote check.
 - When the owner corrects the agent, it fixes the work and proposes one brief, following "Record a correction" of the skill. After a yes it runs `add --correction` and `claim --receipt ID` and launches the keeper for that brief alone.
 - When a session ends, or the stop hook asks, the agent follows "Close a session" of the skill: at most three briefs, recorded after the owner says yes.
 - In a brief, an `Applied:` line says whether a rule or note held. The keeper confirms what holds and sends what fails to the curator.
@@ -411,7 +430,7 @@ JOURNAL_VAULT="${VAULT:?}" python3 "${SRC:?}/journal.py" thresholds --briefs 20 
 
 1. Recover `VAULT` and the selected clients from the existing global instructions. Skip step 3 and the demo in step 6. The demo would claim pending briefs. Run `python3 "$VAULT/tools/journal.py" --version` and `python3 "$VAULT/tools/journal.py" check`. [Check the active thresholds](#check-the-active-thresholds) in each available client. For versions before 1.6, use the [older script check](#upgrading-from-a-script-without-the-thresholds-command) instead.
 2. Compare `$VAULT/tools/journal.py` with `skills/journal/journal.py` from the **tag matching the vault version**. A freshly downloaded skill may already be newer. [Find local edits](#find-local-edits) does it for the script and the skill. Record what it shows. Environment settings still apply after an update if the client keeps passing them. If you still need to run `npx`, save custom edits to the skill outside its installation folder first.
-3. Use the target release already downloaded with `npx` or Git. If you still need it, choose a [published tag](https://github.com/MatteoVincenti/agent-journal/releases) with the owner and run the README install command with that tag. Set `SRC` as in [Get the files](#step-2-get-the-files). Read the new guide and the files it lists. Compare `python3 "$SRC/journal.py" --version` with the vault version. Confirm any downgrade with the owner.
+3. Use the target release already downloaded with `npx` or Git. If you still need it, choose a [published tag](https://github.com/MatteoVincenti/agent-journal/releases) with the owner and run the README install command with that tag. For the [OpenCode plugin](#opencode), use the agreed checkout instead. Set `SRC` as in [Get the files](#step-2-get-the-files). Read the new guide and the files it lists. Compare `python3 "$SRC/journal.py" --version` with the vault version. Confirm any downgrade with the owner.
 4. [Fill in the paths](#step-4-fill-in-the-paths) even if the versions match. The installer may have restored the placeholders. Reapply any agreed skill edits to the prepared files in `$VAULT/setup`. Compare them with their destinations. A file is without local edits when it matches the version of the installed release with the same paths filled in.
    - If the owner has already said yes to this version, for example after an `Update available:` line, that yes covers the script and the skill files without local edits. Replace those and list them in the report.
    - In every other case, show the differences and ask before replacing. Always do so for a file with local edits, for the owner's global instruction files, for client settings and for `SCHEMA.md`.
@@ -493,7 +512,9 @@ Report the last verified step and the next check. A successful vault `check` doe
 
 ### Check for leftover files
 
-Compare the installed skill with a clean copy of the target tag. Allow for the vault path filled into `SKILL.md`, `references/keeper.md` and `references/curator.md`. If Claude Code is enabled, verify that its link resolves to the shared skill. Check each selected client for one keeper, one curator and one journal command per enabled hook event. Keep unrelated commands.
+Compare the installed skill with a clean copy of the target tag. Allow for the vault path filled into `SKILL.md`, `references/keeper.md` and `references/curator.md`. If Claude Code is enabled, verify that its link resolves to the shared skill. For each selected client among Claude Code, Codex and Copilot CLI, check for one keeper, one curator and one journal command per enabled hook event. Keep unrelated commands.
+
+OpenCode uses the shared procedures without separate agent profiles. If the owner enabled the [plugin](#opencode), compare the single installed copy with `$SRC/opencode.js` and check its vault path again.
 
 If an extra file appears, compare its path and contents with the previous release before treating it as obsolete. Preserve unknown files and local edits. Remove only confirmed obsolete journal files approved for removal. Keep the active skill, the installer’s lock file and the vault. Clearing the global npm cache is unnecessary.
 
@@ -505,15 +526,17 @@ Prompt matching reads no transcript and saves no prompt text. When the client su
 
 The keeper saves generic vocabulary from eligible entries in `synonyms.md`. The optional `Languages:` line holds the owner's preferences. Only `read` with `--suggest` queues generic term pairs in `inbox/synonym-candidates.md`. Optional `--language` records a short code. Codes of accepted suggestions apply to that import only. The queue file disappears after the last review. To opt out of suggestions from questions, tell the agent to omit `--suggest`. No new hook or service is required.
 
-The post-tool and stop hooks read the session transcript locally. The [Copilot CLI post-tool event](https://docs.github.com/en/copilot/reference/hooks-reference) can omit the transcript path. After a successful `add`, the hook then checks [`session-state/<sessionId>/events.jsonl`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state) under `COPILOT_HOME` or `~/.copilot`. It skips a missing log, a link or a mismatched session header.
+For Claude Code, Codex and GitHub Copilot CLI, the post-tool and stop hooks read the session transcript locally. The [Copilot CLI post-tool event](https://docs.github.com/en/copilot/reference/hooks-reference) can omit the transcript path. After a successful `add`, the hook then checks [`session-state/<sessionId>/events.jsonl`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state) under `COPILOT_HOME` or `~/.copilot`. It skips a missing log, a link or a mismatched session header.
 
 Copilot CLI can start a hook while earlier results still wait to be written. Before counting a quote as missing or prompting the agent, the hook waits up to one second for its matching event in the log. If the event never appears, the hook stays silent. The stop hook creates an empty marker in the system temporary directory to avoid asking twice.
 
+The [OpenCode plugin](#opencode) passes earlier successful tool results from the current model context to the local script in memory. In OpenCode 2 the plugin checks the session’s directory through the client API and only counts results it saw complete during this turn. It never requests session history. Compaction can remove evidence or a previous `add` from view. The plugin skips comparison if the results exceed 1,024 outputs or 2 MiB. Check the original evidence if a comparison is missing or incomplete. Never resubmit the brief.
+
 ## Remove it
 
-Remove the journal commands from the three hook configurations first. Keep other hooks and settings. Check for local adapters and remove only the entries that the owner chose to uninstall. Restart the affected clients.
+Remove the journal commands from the three hook configurations first. If installed, remove the [OpenCode plugin](#opencode). Keep other hooks and settings. Check for local adapters and remove only the entries that the owner chose to uninstall. Restart the affected clients.
 
-1. In `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.copilot/copilot-instructions.md`, delete the section from the line `## Development journal` to the line before the next `## ` heading, or to the end of the file.
+1. In `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.copilot/copilot-instructions.md` and `~/.config/opencode/AGENTS.md`, delete the section from the line `## Development journal` to the line before the next `## ` heading, or to the end of the file.
 2. Remove the skill with `npx skills remove journal -g`. If it was installed from a clone, delete `~/.agents/skills/journal` and the link `~/.claude/skills/journal`.
 3. Delete `journal-keeper.md` and `journal-curator.md` in `~/.claude/agents`, the two `.toml` files with the same names in `~/.codex/agents`, and the two `.agent.md` files in `~/.copilot/agents`.
 4. Delete the journal folder, after the user has said that its notes can go.

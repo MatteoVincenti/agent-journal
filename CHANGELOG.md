@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- The optional [OpenCode plugin](skills/journal/SETUP.md#opencode) suggests notes and reports changes to shared work. It uses the current model context to check quotes and remind the agent to propose briefs without starting another turn.
+
 ### Changed
 
 - The author's name on the project page now links directly to his English profile. The page and the source code identify the same author in the structured data.

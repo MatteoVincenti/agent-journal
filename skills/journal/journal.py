@@ -73,7 +73,7 @@ COMMON_RATIO = 10  # Require more than ubiquitous terms when the question has a 
 LANGUAGE_CODE = re.compile(r"[A-Za-z]{2,3}")
 ALL = "All projects"
 CORRECTION_DAYS = 30  # How long the hook can suggest what the owner said before someone verifies it.
-NUDGE_LINES = 40  # transcript lines before a session counts as long enough for a retro; JOURNAL_RETRO_LINES changes it
+NUDGE_LINES = 40  # Transcript lines, or messages in OpenCode. JOURNAL_RETRO_LINES changes it.
 THRESHOLDS = VAULT / "tools" / "thresholds.json"
 LIMITS = {
     "briefs": ("JOURNAL_IMPORT_BRIEFS", 40),
@@ -4825,13 +4825,12 @@ def transcript_rows(path, event, receipt=None):
             yield row
 
 
-def nudge(event):
+def nudge(event, client):
     """Block once per long session unless a tool result already reports a successful add."""
     if event.get("stop_hook_active") or event.get("stopHookActive"):
         return None
     session = str(event.get("session_id") or event.get("sessionId") or "")
-    transcript = Path(str(event.get("transcript_path") or event.get("transcriptPath") or ""))
-    if not session or not transcript.is_file():
+    if not session:
         return None
     key = hashlib.sha256(f"{VAULT}\0{session}".encode()).hexdigest()[:32]
     import tempfile
@@ -4839,12 +4838,20 @@ def nudge(event):
     marker = Path(tempfile.gettempdir()) / f"journal-retro-{key}"
     if marker.exists():
         return None
-    count = 0
-    for row in transcript_rows(transcript, event):
-        count += 1
-        if any(ADDED.search(line) for text in tool_results(row) if "Added." in text
-               for line in outputs(shell_result(text))):
+    if client == "opencode":
+        count = event.get("message_count")
+        if type(count) is not int or count < 0 or event.get("has_added") is not False:
             return None
+    else:
+        transcript = Path(str(event.get("transcript_path") or event.get("transcriptPath") or ""))
+        if not transcript.is_file():
+            return None
+        count = 0
+        for row in transcript_rows(transcript, event):
+            count += 1
+            if any(ADDED.search(line) for text in tool_results(row) if "Added." in text
+                   for line in outputs(shell_result(text))):
+                return None
     if count < setting("JOURNAL_RETRO_LINES", NUDGE_LINES):
         return None
     try:
@@ -4958,13 +4965,13 @@ def evidence_quotes(body):
     return list(dict.fromkeys(next(filter(None, group)) for group in re.findall(pattern, quote_text(evidence))))
 
 
-def compare_quotes(transcript, event, receipt, body, *, replay=False):
+def compare_quotes(rows, receipt, body, *, replay=False):
     """Match only earlier tool outputs. A replay must find the original add receipt."""
     items = evidence_quotes(body)
     missing = dict(enumerate(items, 1))
     compared = False
     found = False
-    for row in transcript_rows(transcript, event, receipt):
+    for row in rows:
         for text in tool_results(row):
             if receipt in text and ADDED.search(text) and receipt_id(text) == receipt:
                 found = True
@@ -5008,10 +5015,19 @@ def ground(event, client):
         return None
     match, body = pair
     try:
-        transcript = post_tool_transcript(event, client)
-        if not transcript or not transcript.is_file():
-            return skipped_quotes([receipt], "transcript_unavailable")
-        result = compare_quotes(transcript, event, receipt, body)
+        if client == "opencode":
+            # The plugin sends earlier successful tool outputs in memory. Never open a path from this event.
+            texts = event.get("prior_outputs")
+            if (not isinstance(texts, list) or len(texts) > 1024 or not all(isinstance(t, str) for t in texts)
+                    or sum(len(t.encode("utf-8")) for t in texts) > 2 * 1024 * 1024):
+                return skipped_quotes([receipt], "no_tool_output")
+            rows = ({"role": "tool", "content": text} for text in texts)
+        else:
+            transcript = post_tool_transcript(event, client)
+            if not transcript or not transcript.is_file():
+                return skipped_quotes([receipt], "transcript_unavailable")
+            rows = transcript_rows(transcript, event, receipt)
+        result = compare_quotes(rows, receipt, body)
     except TimeoutError:
         return skipped_quotes([receipt], "incomplete_log")
     except (OSError, ValueError):
@@ -5044,35 +5060,49 @@ def enter_session_folder(folder):
         os.chdir(os.sep)
 
 
+def valid_opencode_event(kind, event):
+    """Only accept the fields supplied by the plugin, including an explicit successful shell result."""
+    session = event.get("session_id")
+    if not isinstance(session, str) or not session.strip():
+        return False
+    if kind == "prompt":
+        folder = event.get("cwd")
+        return isinstance(folder, str) and os.path.isabs(folder) and isinstance(event.get("prompt"), str)
+    if kind == "post-tool":
+        args, result = event.get("tool_input"), event.get("tool_response")
+        return (isinstance(args, dict) and set(args) == {"command"} and isinstance(args["command"], str)
+                and isinstance(result, dict) and set(result) == {"output", "exit_code"}
+                and isinstance(result["output"], str) and type(result["exit_code"]) is int and result["exit_code"] == 0)
+    return kind == "stop"
+
+
 def hook(args):
     """Entry point for client hooks. It never fails and never blocks a session on an error. JOURNAL_HOOK=off turns it off."""
     if os.environ.get("JOURNAL_HOOK", "on").strip().casefold() in ("off", "0", "no", "false"):
         return
     try:
+        # Older installations may still call session-start. Stay silent until a question arrives.
+        if args.event == "session-start" or (args.event == "prompt" and sys.stdin.isatty()):
+            return
+        raw = sys.stdin.read()
+        if args.event == "post-tool" and "Brief ID:" not in raw and "WRK-" not in raw:
+            return
+        event = json.loads(raw or "{}")
+        if not isinstance(event, dict) or (args.client == "opencode" and not valid_opencode_event(args.event, event)):
+            return
         if args.event == "post-tool":
-            raw = sys.stdin.read()
-            if "Brief ID:" not in raw and "WRK-" not in raw:
-                return
-            event = json.loads(raw)
-            if not isinstance(event, dict):
-                return
             with contextlib.suppress(OSError):
                 follow_own_work(event, args.client)
             note = ground(event, args.client)
-            if note and args.client == "claude":
+            if note and args.client in ("claude", "opencode"):
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note}}))
             return
         if args.event == "stop":
-            event = json.loads(sys.stdin.read() or "{}")
-            answer = nudge(event) if isinstance(event, dict) else None
+            answer = nudge(event, args.client)
             if answer:
                 print(json.dumps(answer))
             return
-        # Older installations may still call session-start. Stay silent until a question arrives.
-        if args.event == "prompt" and not sys.stdin.isatty():
-            event = json.loads(sys.stdin.read() or "{}")
-            if not isinstance(event, dict):
-                return
+        if args.event == "prompt":
             if event.get("cwd"):
                 enter_session_folder(event["cwd"])
             prompt_context(args, event)
@@ -5370,7 +5400,8 @@ def review(args):
         if reason:
             line += f" Reason: {reason}. {SKIP_REASONS.get(reason, 'Check the hook settings.')} Do not resubmit."
         if args.transcript:
-            result = compare_quotes(args.transcript, {}, args.receipt, bodies[0], replay=True)
+            rows = transcript_rows(args.transcript, {}, args.receipt)
+            result = compare_quotes(rows, args.receipt, bodies[0], replay=True)
             if result is None:
                 die("No usable tool output before the receipt.")
             briefs["replay"] = result
@@ -6229,7 +6260,7 @@ def command_parser(requested=None):
     sub.add_argument("--chars", type=int, default=1800)
     sub = command("hook", hook, "client hooks for prompt matches, quote checks and session close. JOURNAL_HOOK=off disables them")
     sub.add_argument("event", choices=("session-start", "prompt", "post-tool", "stop"), help="session-start is a silent compatibility command")
-    sub.add_argument("--client", choices=("claude", "codex", "copilot"), default="claude")
+    sub.add_argument("--client", choices=("claude", "codex", "copilot", "opencode"), default="claude")
     sub.add_argument("--rules", type=int, help=argparse.SUPPRESS)
     sub.add_argument("--chars", type=int, default=480, help="limit extra prompt context to at most 480 characters")
     sub = command("stats", stats, "counts of notes and of tool use")

@@ -19,6 +19,8 @@ The [project page](https://matteovincenti.github.io/agent-journal/) follows one 
 
 ## Set it up with your agent
 
+**OpenCode CLI 2.7.0 and 1.19.6** can use the shared skill. For automatic suggestions, quote checks and a reminder during long sessions, follow [OpenCode setup](skills/journal/SETUP.md#opencode) from a checkout containing the plugin. The release command below installs `v1.12.0`, which predates the plugin.
+
 If you already have a journal, follow [Update an existing journal](#update-an-existing-journal).
 
 For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.12.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
@@ -105,8 +107,8 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | --- | --- |
 | Look something up before a task | `journal.py find WORDS`, then `read ID` |
 | Request a project briefing | `journal.py context` shows recent verified project entries and the best-supported Approved rules in up to 1,800 characters |
-| Find notes relevant to a new question | the optional `UserPromptSubmit` hook for Codex and Claude Code, or `journal.py find` in any client |
-| Record what a session taught | "Close a session" in the skill: at most three briefs, recorded after your yes; the stop hook asks for it once per long session |
+| Find notes relevant to a new question | the optional `UserPromptSubmit` hook for Codex and Claude Code, the [OpenCode plugin](skills/journal/SETUP.md#opencode) or `journal.py find` in any client |
+| Record what a session taught | "Close a session" in the skill proposes at most three briefs and waits for your yes. The [hooks](#hooks) can remind the agent once in a long session. |
 | Tell the journal a rule worked or failed | an `Applied: TST-12 held` line in the next brief |
 | Record one finding now | `journal.py add` |
 | Carry a correction to the next sessions | correct the agent and answer yes when it proposes the brief ([how it works](#correct-an-agent-once)) |
@@ -173,7 +175,7 @@ Sessions of different clients cannot talk to each other. A **piece of work** giv
 
 A yes that you give in one session never counts in another: each agent asks again before it merges, publishes, pays or deletes.
 
-The line needs the optional prompt and post-tool hooks of Claude Code or Codex. It arrives with your next message, because no client can be called while it waits. Copilot CLI and sessions without hooks see open work when they search the journal. An agent that has not read the latest change cannot overwrite it. It all happens on one computer.
+The line needs the optional prompt and post-tool hooks of Claude Code or Codex, or the [OpenCode plugin](skills/journal/SETUP.md#opencode). It arrives with your next message, because no client can be called while it waits. Copilot CLI and sessions without hooks see open work when they search the journal. An agent that has not read the latest change cannot overwrite it. It all happens on one computer.
 
 `journal.py work list` shows what is open in the current project and marks what has not changed for 14 days. Searches for advice never read these files.
 
@@ -230,12 +232,14 @@ Only active shared rules with eligible sources appear. The report does not deter
 
 **The journal sends no briefing when a session opens or resumes.** The first useful question starts a local search in Codex and Claude Code. Later questions can surface different notes. Run `journal.py context` when you want an overview.
 
+The optional [OpenCode plugin](skills/journal/SETUP.md#opencode) also searches on questions and checks quotes after `add`. If the current model context contains at least 40 messages and no successful `add`, the plugin can deliver one reminder with the next request. It starts no extra turn.
+
 | Hook | What it does | Cost |
 | --- | --- | --- |
 | Prompt submission in Codex and Claude Code | Suggests up to two relevant IDs with titles and conditions. Skips common greetings, acknowledgements, weak matches and recently shown IDs. | Local search. Zero extra context when silent, at most 480 characters per match list |
 | Prompt submission, when another session changed a piece of work that this one follows | Names the change once, with its client and the latest decision or step, also after a short message such as “ok”. | Local files. Up to two lines, inside the same 480 characters |
 | After `add` | Uses the printed Brief ID to check quotes against tool output. A match alone cannot establish that the claim is true. Ambiguous results and claimed batches are skipped. | Local text matching |
-| Stop | Once per session, after a long session that recorded no brief (40 lines of transcript, or `JOURNAL_RETRO_LINES`), asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
+| Stop in Claude Code, Codex and Copilot CLI | Once per session, after a long session that recorded no brief (40 lines of transcript, or `JOURNAL_RETRO_LINES`), asks the agent to propose briefs. The agent waits for your yes before it records them. | One extra turn, at most once |
 
 For example, `OK, thanks` adds nothing. A question about `git worktree` can surface a verified note. A later question about SQLite can bring up a different one. Returning to Git in the same session skips the IDs already shown.
 
@@ -357,8 +361,11 @@ The report shows how many quotes matched and the positions of any missing quotes
 | Claude Code | `~/.claude/settings.json` |
 | Codex | `~/.codex/hooks.json`; approve the hook with `/hooks` |
 | GitHub Copilot CLI | `~/.copilot/hooks/journal.json` |
+| OpenCode CLI 2.7.0 and 1.19.6 | `~/.config/opencode/plugins/agent-journal.js` |
 
-The post-tool and stop hooks read the current session transcript locally. When Copilot CLI supplies only a session ID after `add`, the hook checks the matching [local event log](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state). Hook errors are silent. Stop can request one follow-up per long session. `JOURNAL_HOOK=off` turns them off.
+Claude Code, Codex and Copilot CLI use local transcripts for quote checks and stop reminders. When Copilot CLI supplies only a session ID after `add`, the hook checks the matching [local event log](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference#session-state). Stop can request one follow-up per long session.
+
+OpenCode checks only earlier successful tool results still visible in the model's context. Compaction can remove evidence. On OpenCode 2, the plugin also needs to have seen the tool finish in the current turn. Check the original output before relying on the result. Hook errors are silent. `JOURNAL_HOOK=off` disables the hooks in all four clients.
 
 ### Questions in other languages
 
@@ -460,7 +467,7 @@ Run the suite from the repository root. It creates a temporary home and an inven
 python3 -m unittest discover -s tests
 ```
 
-The tests cover search, refused credentials, parallel writers, links, simulated hooks for the three clients, expiry, project isolation, read-only review and a deletion that is interrupted at each write and then run again.
+The tests cover search, refused credentials, parallel writers, links, simulated client events, expiry, project isolation, read-only review and a deletion that is interrupted at each write and then run again. The [OpenCode plugin test](DEVELOPMENT.md#test-the-opencode-plugin) runs the CLI with a simulated model provider.
 
 CI runs Python 3.9 and 3.15 in parallel on each Linux and macOS runner. The tests that run the configured prompt hooks flag an interrupted search even when the expected response is empty. A separate test checks that a slow search leaves the same suggestions available on the next prompt.
 
@@ -483,7 +490,7 @@ Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Repor
 - macOS and Linux only, with Python 3.9 or later and FTS5 in its SQLite.
 - Search matches words, not meanings.
 - The benefit for your work is not measured. A short file that you keep up to date can be enough.
-- The hooks follow the documentation of each client as of December 2026. A client that changes its format may skip them without a word. The stop hook needs the client to pass the path of the session transcript; without it, it does nothing.
+- A client that changes its hook format may skip events silently. Stop reminders in Claude Code, Codex and Copilot CLI require a transcript path. OpenCode uses only the current model context for its reminder.
 - The credential filter catches common shapes only. Do not record secrets.
 
 ## License
