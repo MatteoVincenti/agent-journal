@@ -114,6 +114,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Find notes relevant to a new question | the optional `UserPromptSubmit` hook for Codex and Claude Code, the [OpenCode plugin](skills/journal/SETUP.md#opencode) or `journal.py find` in any client |
 | Record what a session taught | "Close a session" in the skill proposes at most three briefs and waits for your yes. The [hooks](#hooks) can remind the agent once in a long session. |
 | Tell the journal a rule worked or failed | an `Applied: TST-12 held` line in the next brief |
+| Save a conclusion drawn from several notes | ask your agent to [record the conclusion with its sources](#reuse-a-conclusion) |
 | Record one finding now | `journal.py add` |
 | Carry a correction to the next sessions | correct the agent and answer yes when it proposes the brief ([how it works](#correct-an-agent-once)) |
 | Continue in Codex what you started in Claude Code, or the other way round | write “continue WRK-12” ([how it works](#continue-work-in-another-agent)) |
@@ -153,13 +154,19 @@ The second command only reads settings. Look for `Effective: briefs=20 hours=24 
 | --- | ---: | --- | --- |
 | `--briefs` | 40 | Waiting briefs across the vault | `JOURNAL_IMPORT_BRIEFS` |
 | `--hours` | 72 | Age of the oldest waiting brief in hours | `JOURNAL_IMPORT_HOURS` |
-| `--entries-per-domain` | 20 | Current entries shared across projects in one domain, excluding entries that depend on others via `depends_on` | `JOURNAL_CONSOLIDATE_ENTRIES` |
+| `--entries-per-domain` | 20 | Current entries shared across projects in one domain, excluding conclusions and dependencies recorded with `derived_from` or `depends_on` | `JOURNAL_CONSOLIDATE_ENTRIES` |
 
 Use positive whole numbers up to nine digits. The examples unset `JOURNAL_VAULT` for that invocation so the script uses its own vault. `env -u JOURNAL_VAULT python3 "$J" thresholds --hours 48` changes only the age limit. `env -u JOURNAL_VAULT python3 "$J" thresholds --reset` clears all three saved choices. Neither command starts an import. Contradictions and suspended rules can still trigger review below the consolidation threshold.
 
 An environment variable takes precedence for that process only. If clients disagree, [check the saved and effective values](skills/journal/SETUP.md#check-the-active-thresholds) in each client. Remove unwanted overrides from the environment that starts the client.
 
-## Follow a replacement
+## Reuse a conclusion
+
+Suppose one note says that a preview survives a rebuild. A second shows that the build leaves the preview cache intact. The useful conclusion for your next session is when to clear that cache.
+
+Ask your agent to save the conclusion, the conditions and the notes behind it. Check those details before you say yes. The agent records a Research brief with `add --type Research --derived-from` and at least two source IDs. Keep the receipt. If a source changes while the brief waits, the keeper defers it. Check the new evidence before proposing a revised conclusion.
+
+After import, use `find` as usual and open the result with `read`. Follow its source IDs to inspect the evidence. If that evidence changes, `find` and `read` warn you and the prompt hook withholds the affected advice. The conclusion cannot serve as independent evidence for a rule.
 
 When an entry is Superseded, `read` can follow an explicit chain of replacements. If there is no clear successor, check the evidence. Older links between related notes can mean several things. Existing notes need no migration.
 

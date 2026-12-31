@@ -3688,6 +3688,119 @@ class JournalTest(unittest.TestCase):
         self.assertNotIn("JRN-1", other)
         self.assertIn("1 more in other projects", other)
 
+    def traced_research(self):
+        """Record a conclusion from a private observation and a shared one. Keep the claimed brief verbatim."""
+        source = self.create(title="Inspect the build cache", projects=["All projects"], confidence="Observed")
+        self.assertEqual(0, source.returncode, source.stderr)
+        added = self.run_tool("add", "--author", "Codex", "--project", "my-app", "--type", "Research",
+                              "--derived-from", "JRN-1", "JRN-4", text=BODY + " Compare the linter and the cache.")
+        self.assertEqual(0, added.returncode, added.stderr)
+        claimed = self.run_tool("claim", "--receipt", added.stdout.split()[-1])
+        self.assertEqual(0, claimed.returncode, claimed.stderr)
+        batch = Path(claimed.stdout.split("claimed ", 1)[1].strip())
+        brief = batch.read_text(encoding="utf-8").strip()
+        self.assertIn("Derived from:", brief)
+        return batch, dict(title="Invalidate the kestrel cache", projects=["my-app"], entry_type="Research",
+                           summary="Clear the cache after changing the linter.", applies_when="A cached build fails.",
+                           what_to_do="Clear the kestrel cache.", keywords="kestrel, cache", briefs=[brief])
+
+    def test_research_survives_import_and_warns_after_a_source_changes(self):
+        batch, research = self.traced_research()
+        result = self.create(**research)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn(research["briefs"][0], (self.vault / "raw/entries/JRN-5.md").read_text(encoding="utf-8"))
+        self.assertIn("derived_from:", self.note("JRN-5").read_text(encoding="utf-8"))
+        decisions = json.loads(self.run_tool("decisions", str(batch), "--json").stdout)
+        decisions[0].update(action="new", entries=["JRN-5"], reason="A conclusion across two observations.")
+        archived = self.run_tool("archive", str(batch), "--decisions", text=json.dumps(decisions))
+        self.assertEqual(0, archived.returncode, archived.stderr)
+        self.assertEqual(0, self.run_tool("check").returncode)
+        before = self.tree()
+        self.assertEqual(2, self.create(**research).returncode)
+        self.assertEqual(before, self.tree())
+        self.assertNotIn("JRN-5", self.run_tool("find", "kestrel", "--project", "other-app").stdout)
+        shown = self.run_tool("read", "JRN-5").stdout
+        for key in ("JRN-1", "JRN-4"):
+            self.assertIn(key, shown)
+        self.assertNotIn("Recheck", shown)
+        query = ("find", "kestrel", "--project", "my-app")
+        found = self.run_tool(*query).stdout
+        self.assertIn("JRN-5", found)
+        self.assertIn("JRN-5", self.run_tool("context", "--project", "my-app").stdout)
+        self.assertNotIn("Recheck", found)
+        self.edit("JRN-4", "## What to do\nDo it.", "## What to do\nKeep the old cache.")
+        for command in (("read", "JRN-5"), query):
+            self.assertIn("Recheck", self.run_tool(*command).stdout)
+        self.assertNotIn("Recheck", self.run_tool("read", "JRN-1").stdout)
+        context = self.run_tool("context", "--project", "my-app").stdout
+        self.assertNotIn("JRN-5", context)
+        self.assertIn("source check", context)
+        self.assertEqual(before["raw/entries/JRN-5.md"], self.tree()["raw/entries/JRN-5.md"])
+
+    def test_research_refuses_a_changed_source_while_waiting(self):
+        _, research = self.traced_research()
+        self.edit("JRN-1", "## Evidence\n", "## Evidence\nA later run failed.\n")
+        before = self.tree()
+        altered = research["briefs"][0].split("Derived from:")[0]
+        self.assertEqual(2, self.create(**{**research, "briefs": [altered]}).returncode)
+        for explicit in ({}, {"derived_from": ["JRN-1", "JRN-4"]}):
+            result = self.create(**research, **explicit)
+            self.assertEqual(2, result.returncode, result.stderr)
+        self.assertEqual(before, self.tree())
+
+    def test_research_keeps_the_brief_private_even_when_all_sources_are_shared(self):
+        for title in ("Build with Kite", "Test with Kite"):
+            self.assertEqual(0, self.create(title=title, projects=["All projects"]).returncode)
+        added = self.run_tool("add", "--author", "Codex", "--project", "my-app", "--type", "Research",
+                              "--derived-from", "JRN-4", "JRN-5", text=BODY)
+        self.assertEqual(0, added.returncode, added.stderr)
+        claimed = self.run_tool("claim", "--receipt", added.stdout.split()[-1])
+        brief = Path(claimed.stdout.split("claimed ", 1)[1].strip()).read_text(encoding="utf-8").strip()
+        before = self.tree()
+        for project in ("All projects", "other-app"):
+            result = self.create(entry_type="Research", projects=[project], briefs=[brief])
+            self.assertEqual(2, result.returncode, result.stderr)
+        self.assertEqual(before, self.tree())
+        self.assertEqual(0, self.create(entry_type="Research", projects=["my-app"], briefs=[brief]).returncode)
+
+    def test_research_rejects_unusable_sources_before_writing(self):
+        for fields in ({"confidence": "Unverified"}, {"valid_until": "2000-01-01"}):
+            self.assertEqual(0, self.create(projects=["my-app"], **fields).returncode)
+        before = self.tree()
+        for second in ("JRN-1", "JRN-2", "JRN-3", "JRN-4", "JRN-5", "JRN-99"):
+            with self.subTest(second=second):
+                result = self.run_tool("add", "--author", "Codex", "--project", "my-app", "--type", "Research",
+                                       "--derived-from", "JRN-1", second, text=BODY)
+                self.assertEqual((2, ""), (result.returncode, result.stdout))
+                self.assertNotIn("unrecognized arguments", result.stderr)
+                self.assertNotIn("walrus", result.stderr)
+        self.assertEqual(before, self.tree())
+
+    def test_research_never_broadens_scope_or_counts_as_rule_evidence(self):
+        shared = ["All projects"]
+        for title in ("Inspect the build cache", "Inspect the compiler"):
+            self.assertEqual(0, self.create(title=title, projects=shared).returncode)
+        before = self.tree()
+        for invalid in (["JRN-1", "JRN-4"], ["JRN-4"], ["JRN-4", "JRN-4"]):
+            self.assertEqual(2, self.create(entry_type="Research", projects=shared, derived_from=invalid).returncode)
+        self.assertEqual(before, self.tree())
+        made = self.create(title="Compare both builds", projects=shared, entry_type="Research", derived_from=["JRN-4", "JRN-5"])
+        self.assertEqual(0, made.returncode, made.stderr)
+        self.assertEqual(2, self.create(projects=shared, entry_type="Research", derived_from=["JRN-4", "JRN-6"]).returncode)
+        self.assertEqual(2, self.create(projects=shared, entry_type="Research", derived_from=["JRN-5", "JRN-4"]).returncode)
+        self.assertEqual(0, self.run_tool("thresholds", "--entries-per-domain", "3").returncode)
+        self.assertIn("CONSOLIDATE: none", self.run_tool("stats").stdout)
+        self.assertEqual(0, self.create(title="Test a fresh build", projects=shared, depends_on=["JRN-5"]).returncode)
+        page = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        original = page.read_text(encoding="utf-8")
+        for key in ("JRN-6", "JRN-7"):
+            page.write_text(original.replace("- Sources: ", f"- Sources: [[{self.note(key).stem}]], "), encoding="utf-8")
+            self.assertNotIn("TST-1", self.run_tool("find", "wombat", "--kind", "rules").stdout)
+            before = self.tree()
+            refused = self.run_tool("consolidate", key, "--into", page.stem)
+            self.assertEqual(2, refused.returncode, refused.stderr)
+            self.assertEqual(before, self.tree())
+
     def test_dependencies_propagate_a_changed_source(self):
         for title, source in (("Measure the build", "JRN-1"), ("Test the deployment", "JRN-4")):
             result = self.create(title=title, projects=["my-app"], depends_on=[source])
@@ -3731,6 +3844,23 @@ class JournalTest(unittest.TestCase):
         self.edit("JRN-1", "status: Current", "status: Current\ndepends_on:\n  - JRN-1")
         self.assertIn("invalid-relation", self.run_tool("check").stdout)
         self.assertIn("Recheck", self.run_tool("read", "JRN-1").stdout)
+
+    def test_stale_research_leaves_prompt_cache(self):
+        _, research = self.traced_research()
+        result = self.create(**research)
+        self.assertEqual(0, result.returncode, result.stderr)
+        question = "Invalidate the kestrel cache"
+        for client in ("claude", "codex"):
+            self.assertIn("JRN-5", self.submit(question, client=client))
+            self.assertNotIn("JRN-5", self.submit("Publish the kestrel manual", client=client))
+            self.assertNotIn("JRN-5", self.submit(question, project="other-app", client=client))
+        self.assertNotIn("JRN-5", self.note("JRN-4").read_text(encoding="utf-8"))
+        self.edit("JRN-4", "## History", "## History\nReviewed the spelling.")
+        self.assertIn("JRN-5", self.submit(question))
+        self.edit("JRN-4", "## Evidence", "## Evidence\nThe previous test is inconclusive.")
+        for client in ("claude", "codex"):
+            self.assertNotIn("JRN-5", self.submit(question, client=client))
+        self.assertNotIn(b"\tprompt_budget\t", (self.vault / "tools/usage.tsv").read_bytes())
 
     def test_a_rule_is_found_through_the_entry_it_absorbed(self):
         self.assertIn("TST-1 Prefer the anchored pattern", self.run_tool("find", "wombat", "boundary").stdout)

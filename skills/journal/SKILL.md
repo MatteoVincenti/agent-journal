@@ -16,8 +16,6 @@ Run it from the project's folder: the Git remote or the folder name selects the 
 
 ## The loop
 
-Each session feeds the next one. Do your part and leave the rest to the tool and the two agents.
-
 1. **Start.** Wait for the question. A prompt hook may suggest IDs. When one fits, `read` it before you answer and check its scope. Before a non-trivial task, `find` what applies. Do it also for a short question about a tool, an error, a behaviour or a setting, even when you think you know the answer, because this project may have recorded something different. Skip it for greetings, plain edits and questions about the text in front of you. Use `context` only when the owner asks for a briefing.
 2. **Work.** Follow the rules that apply, tell the owner which one you used and note whether it held.
 3. **Close.** Propose what the session taught, and record it after the owner's yes.
@@ -32,7 +30,7 @@ Each case has its own file. Open it when the case comes up, before you act on it
 | `Open work in this project:`, `WRK-12 was changed`, or the owner wants to open, continue, list or close shared work. A decision touches open work | [Share a piece of work](references/work.md) |
 | `Import due`, or an agent answers with `CONSOLIDATE:`, `OWNER:` or `PROMOTE:`. The owner asks to import, approve a rule, review vocabulary or change the limits | [Import briefs and review rules](references/import.md) |
 | `Update available:`, or the owner asks about a newer version | [A new release](references/release.md) |
-| A warning about a date or a version, or a question about the evidence behind a rule | [Review the evidence](references/evidence.md) |
+| A source warning, a question about evidence, or a new conclusion drawn from several entries | [Review the evidence](references/evidence.md) |
 | `find` says “missed translation?”, or the question was not in English and `find` recovers a match that the hook missed | [Suggest a translation](references/translations.md) |
 | `EVOLVE:`, or the owner wants a skill made from approved rules | [Evolve a skill](references/evolve.md) |
 | The owner says that a project was renamed or deleted | [A project is renamed or deleted](references/projects.md) |
@@ -69,6 +67,7 @@ BRIEF
 - Run exactly **one `add` per shell tool call**. Keep the receipt and run `python3 "$J" review --project NAME --receipt ID` in a separate call before submitting another brief. Use the original project and Brief ID. For a missing or partial check, inspect the original evidence. If the original session log is available, append `--transcript /absolute/path/to/session.jsonl` to the receipt review for a read-only comparison. Check the unmatched positions, starting at 1. Never copy a transcript into the vault. The hook skips multiple receipts. Never repeat a successful write to trigger the hook.
 - `--project` is the short name of the repository or folder you work in, without its owner, also for a finding that applies everywhere: the import decides what becomes a note for all projects. Use "All projects" only for a finding that comes from no project.
 - `--author` is the product you run in, as one capitalised word, such as Claude, Codex, Copilot or Cursor, or Owner when the owner dictates the brief. It is never the name of a model. `--model` is optional: the model you run on, as your client names it, only when you know it for certain; never guess it. `--type` is Lesson, Reusable solution, Research, Experiment, Decision or Milestone.
+- For a new conclusion across entries, follow [Save a conclusion](references/evidence.md#save-a-conclusion).
 - Search first. If a note already says it, record a brief only when you extend, correct or contradict it, and name its ID.
 - When you applied a rule or a note, add one line per ID: `Applied: TST-12 held` when it worked, or `Applied: JRN-34 failed: <why>` when it did not. Evidence then shows the run. These lines are how the journal learns which rules to trust: a rule that keeps holding is confirmed, one that fails goes back to the curator.
 - A dead end is worth a brief too: what you tried, why it failed, and what to try instead. Use `--type Experiment`.

@@ -8,3 +8,11 @@ When the briefing asks for a date check or you see a warning, run `python3 "$J" 
 - Use `read ID --section Evidence` to check a flagged claim. A missing `checked` date or a different version needs a compatibility check before reuse. An expired or malformed `valid_until` suspends the entry and the rules that cite it from the briefing. Only fresh evidence can justify renewing a deadline.
 - Report a verified result through a brief with `Applied:` and evidence. The keeper updates Current entries. For a suspended rule, pass its domain, `review`, rule ID and source IDs to the curator as in [Import](import.md#import). Group requests for the same domain. If the domain is missing, identify it from the guideline before routing the review.
 - `review --json` exposes the same counts and IDs for scripts. A missing hook result leaves the quotes unchecked. A zero result means the hook checked quotes and found none. Even a complete match proves only that the strings appeared in tool output. Never change confidence, `confirmed`, `checked` or `valid_until` on that basis.
+
+## Save a conclusion
+
+When combining notes reveals something a later session would otherwise have to reconstruct, check whether a note already gives that conclusion under the same conditions. If it does, skip the duplicate. Otherwise show the owner the inference, when it applies and the source IDs. Wait for a yes as in [Close a session](../SKILL.md#close-a-session).
+
+Use [Record a brief](../SKILL.md#record-a-brief) with `--type Research --derived-from JRN-12 JRN-45`. Replace the example IDs with at least two distinct Current, Verified or Observed entries you checked in this project. Check deadlines. Use original observations. Exclude entries that depend on other notes. Say what each note supports in Evidence. Keep assumptions explicit. Drawing a conclusion alone never earns an `Applied:` line.
+
+The tool records the source versions. If it refuses the brief, check the error and the inbox before retrying. Never drop the sources to bypass a refusal. On a later lookup, open the sources when you see a warning. Recheck the conclusion before acting on it.
