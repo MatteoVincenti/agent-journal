@@ -176,7 +176,7 @@ Every drawing is complete and uses the same projection. Without the script or wi
 - One yellow for approval, for the current choice and for the journal's pieces, always under black
 - Square corners and flat surfaces in the interface, with one round mark for a choice
 - Terminals, messages and lists that the visitor can answer, beside the drawing of the same moment
-- The marks of Claude Code, Codex and Copilot in one colour, wherever one of the three acts
+- The four agents’ marks on terminals, cards and installation controls
 - Movement that explains the work while the camera stays still
 
 ## Colors
@@ -185,8 +185,8 @@ The palette is graphite on near-white, with one warm yellow.
 
 ### Primary
 
-- **Approval Yellow** (#ffc814): ink on it has a contrast of 11.4:1. It fills the Approve button, a pressed “Yes”, the list row that got a yes, the journal's answer once a rule applies, the card of the chosen agent, a switch that is on, the answers added to the prompt, the lit labels of the last two stages, the mark of the shown row or column, and the platform and label of the current install layer. In the plant it fills the covers of approved rules, the glass of an agent that has received one, the button of the control post, and the lamp and ink of the press.
-- **Approval Yellow, Hover** (#ffd64a): the Approve button under the pointer.
+- **Approval Yellow** (#ffc814): ink on it has a contrast of 11.4:1. It fills the Approve button, a pressed “Yes”, the list row that got a yes, the journal's answer once a rule applies, the bottom edge of the selected agent card, the action to resume a task, a switch that is on, the answers added to the prompt, the lit labels of the last two stages, the mark of the shown row or column, and the platform and label of the current install layer. In the plant it fills the covers of approved rules, the glass of an agent that has received one, the button of the control post, and the lamp and ink of the press.
+- **Approval Yellow, Hover** (#ffd64a): the Approve button and the action to resume a task under the pointer.
 - **Approval Amber** (#f4b400) and **Approval Ochre** (#dc9f00): the left and right faces of a yellow solid. They appear only inside drawings.
 
 ### Neutral
@@ -247,11 +247,13 @@ The spacing scale is 8, 16, 24, 40, 64 and 104px. Sections use 104px above and b
 
 **Opening.** The page scrolls normally from the first line. From 61em the title and the lead stand on the left and the installation in two steps on the right, each centred on the other. The title takes three lines, and the width of its column sets its size. The plant follows after a space of 9% of the height of the window, between 48 and 96px, and is at most 60rem wide. At 1280 by 720px its first label is in the first view, which tells the visitor that the page goes on.
 
-**One lesson.** After the opening, a switch and a drawing of three agents on one belt show what the journal changes.
+**One lesson.** After the opening, a switch and a drawing of four agents on one belt show what the journal changes.
 
 **Steps.** "How it works" is a visible heading before the four numbered steps. From 61em each step has its text and its window on the left and its own station on the right. The station starts at the height of the title and scrolls with the page. Below 61em text, drawing and window follow each other, and in step 4 the message with the button stands between the drawing and the later session.
 
 **Two sheets.** "What waits for your yes" and "The agents you already use" stand side by side from 61em, with a rule between them.
+
+**Pick up where you left off.** Two session windows show the same task in Codex and OpenCode. They stand side by side from 61em and stack on smaller screens. The yellow “Continue WRK-12” row opens a native disclosure with the next step. Its whole width responds to a tap.
 
 **Breakpoints of the window**
 
@@ -278,7 +280,7 @@ These units follow the default text size, so enlarged text also moves the page t
 
 Interface surfaces are flat and have no drop shadows. Depth belongs to the drawings, where it comes from the three face tones. A part that has been lifted is joined to its place by dashed guides.
 
-`box-shadow` draws lines in three places: the 1.5px ink border inside the Approve button, the 1px ink line around the label of the current install layer, and the frame lines beside the text of the five columns.
+`box-shadow` draws the selected card’s stripe, the line above the active agent choice, the 1.5px ink border inside the Approve button, the 1px ink line around the label of the current install layer, and the frame lines beside the text of the five columns.
 
 ## Shapes
 
@@ -348,7 +350,7 @@ One window frames a session, a file and the output of a command: a 1px ink borde
 
 ### Marks of the agents
 
-`marks.py` holds one flat drawing for each agent. It is ink on white, white on the glass of a terminal, ink on yellow glass once a rule has arrived, and never another colour. On a machine it lies on the face with the shared projection. Beside a name it is 1.25em high, in a message 28px inside a 44px square. The name is always written next to it or on the same card. The [page folder](site/README.md#third-party-material) says who owns the marks.
+`marks.py` holds one flat drawing for each agent. Claude Code, Codex and Copilot use ink on white, white on terminal glass and ink on yellow. OpenCode uses the official two-tone variants on neutral surfaces. A check mark replaces the logo on yellow glass. On a machine it lies on the face with the shared projection. Beside a name it is 1.25em high, in a message 28px inside a 44px square. The name is always written next to it or on the same card. The [page folder](site/README.md#third-party-material) says who owns the marks.
 
 ### Messages and conversation
 
@@ -364,13 +366,13 @@ A row has its name at the left and its state at the right, at least 48px high, b
 
 ### Agent cards
 
-Three square cards, up to 13rem, stand as a fan. The chosen one is in front on yellow, with its command, its number of hooks, its mark and its name. The other two are behind at 84% of the size, grey, one at each side. A card comes forward in 0.5s when it is pressed, and its list replaces the previous one in the same place. Where the column is at most 17.5rem wide the cards become rows. Without the script each card is a heading with its list.
+Each agent has a fixed place. The entire card is a button. An ink border and a yellow stripe mark the active choice. Its list replaces the previous one in the same space. At 28rem the four cards fit side by side with their hook or plugin counts. Below 28rem they form two rows, then a single column below 16rem. Without scripts each agent has a heading and a visible list.
 
 ### Switches and answers for the prompt
 
 A switch is a 52 by 28px box with an ink border and a square knob. It is yellow when it is on, and the word "On" or "Off" follows it. In "One lesson, every agent" the board in the drawing works as the same switch.
 
-In the second install step two counters and two switches change the prompt under them. The answers are added below the first line of the prompt on a yellow ground, in both copies on the page. A counter stops at its limits and its button turns grey.
+In the second install step two counters and a switch for the daily check change the prompt. A second switch for suggestions appears when the chosen clients include Claude Code or Codex. The answers are added below the first line of the prompt on a yellow ground, in both copies on the page. A counter stops at its limits and its button turns grey.
 
 ### A question to try
 
@@ -390,7 +392,9 @@ The journal, the skill and the agents are three platforms, one above the other. 
 
 A 1px ink border on white holds the command in monospaced text, with the Copy button at the right. Where the box is narrow the button goes under the text and takes the whole width. A long command wraps between options, an option stays with its value, and the lines after the first are indented by two characters, or one on a phone.
 
-Four tabs stand on top of the command: "All three", "Claude Code", "Codex" and "Copilot CLI", the last three with their marks. They are radio buttons, so the arrow keys move between them. The chosen one is white with a 2px ink line at its top. It changes every copy of the command on the page, and the box keeps the height of the longest command. In a box of at most 30rem the tabs take two rows, and at 15rem one row each. Claude Code alone needs `--symlink`: without it the installer copies the skill to a folder where the setup does not look. If the browser refuses to copy, the text is selected, the button names the keys to press or says "Selected" on a touch screen, and a line inside the box explains what happened.
+The radio buttons offer “All four”, Claude Code, Codex, Copilot CLI and OpenCode. The arrow keys move between them. The active label has a white background and a 2px ink line at the top. Both selectors follow the same choice. A narrow box groups the four names in two columns, then stacks them below 15rem. The first command keeps room for the longest installer command. The link to the setup prompt is at least 44px high.
+
+OpenCode alone uses a Git clone and prompts that refer to its setup guide. The other choices use the installer. Claude Code alone needs `--symlink` to make the skill available in the shared folder. If the browser refuses to copy, the text is selected, the button names the keys to press or says "Selected" on a touch screen, and a line inside the box explains what happened.
 
 In the opening one box holds both steps. In each, the number, the words and the button share a line, and the command goes under them. The second button copies the setup prompt with the answers that the visitor has added. The link "Read it and add your answers" goes to the prompt in the install section, so nothing unfolds in the opening. The requirements and the notice on permissions stand under the box.
 
@@ -439,7 +443,7 @@ The plant is drawn from separate clocks for each movement, so the same time alwa
 - **Opening:** the title rises in 0.9s. The story runs until the stacks in the tray are full, which takes four rules, and then stops with new briefs and notes on the belts.
 - **Steps:** before its turn, a step shows a still picture of its action. Steps 1 and 2 do their work three times and step 3 once. The words of a file appear in reading order within 0.4s.
 - **Approval:** the lamp is lit, the plate of the press moves by 3 units and a yellow ring leaves the button four times, 2.4s each. Then both rest. After the yes, the press lands in 0.16s, and the answers of the journal and of the agent change at that moment. The rule reaches the tray at 1.3s and the agents at 2.9s.
-- **Shared journal:** the drawing plays the change from off to on once, when half of it is in view. The journal comes in from its siding in 0.6s, takes the lesson, and its two copies reach the other agents within 1.6s.
+- **Shared journal:** the drawing plays the change from off to on once, when half of it is in view. The journal comes in from its siding in 0.6s, takes the lesson, and three copies reach the other agents within 1.65s.
 - **Terminals:** a command appears word by word, 0.11s each, then its output line by line. This happens once, when the window comes into view.
 - **Columns:** the first column lights when the section comes into view. The lit machine repeats its work twice, 6s apart, then rests.
 - **Folder:** a turn of the track takes 0.9s, with 2.2s between turns. The track rests after six turns, and waits while a row is chosen or the pointer is on it.
@@ -461,7 +465,7 @@ The plant is drawn from separate clocks for each movement, so the same time alwa
 - The page has one `main`, one `h1`, named navigation and skip links. The drawings are hidden from assistive technology because the text beside them says the same.
 - With the keyboard the page moves at once to what has the focus and to the target of a link. Smooth scrolling is for the pointer.
 - The pause button stands at the end of the page. With the reduced-motion setting nothing moves, so the button leaves.
-- Without the script, the text, the links, the folds and the drawings remain. The tabs of the agents, the switches and the buttons that answer, copy, approve or pause leave. Every message, both files and all three lists of the agents are shown.
+- Without the script, the text, the links, the folds and the drawings remain. The tabs of the agents, the switches and the buttons that answer, copy, approve or pause leave. Every message, both files and all four lists of the agents are shown.
 - Status messages announce a copied or refused command and the journal's answer. When an earlier copy ends, the message of a later one stays. The columns expose `aria-expanded`, the folder rows and the agent cards `aria-pressed` and the switches `aria-checked`. Each "Yes" and "No" is described by its question.
 - The current stage changes the ground of its label, and an approved rule also carries a tick, so colour is never the only sign of approval.
 - With forced colours, buttons keep a border, the current label, tab, column and row gain a 3px outline in the system highlight colour, the moving band is removed and the drawings keep their own colours on white.

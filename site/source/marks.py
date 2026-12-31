@@ -1,4 +1,4 @@
-"""The marks of the three agents, in one colour. They belong to Anthropic, OpenAI and GitHub, and each owner sets the terms of use: see site/README.md."""
+"""Client marks. See site/README.md for their owners and terms."""
 
 from iso import C, P, n
 
@@ -51,6 +51,13 @@ def sheet():
     symbols = "".join(
         f'<symbol id="m-{name}" viewBox="{box}"><path fill-rule="evenodd" d="{d}"/></symbol>' for name, (box, d) in MARKS.items()
     )
+    # The two versions of the same paths from https://opencode.ai/brand, for the page and the dark terminal glass.
+    for suffix, inner, outline in (("", "#D2D2D2", "#1F1F1F"), ("-dark", "#4B4B4B", "#EEEEEE")):
+        symbols += (
+            f'<symbol id="m-opencode{suffix}" viewBox="0 0 240 300">'
+            f'<path d="M180 240H60V120H180V240Z" fill="{inner}"/>'
+            f'<path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" fill="{outline}"/></symbol>'
+        )
     return f'<svg class="marks" width="0" height="0" aria-hidden="true">{symbols}</svg>'
 
 

@@ -141,8 +141,8 @@ def stations(p="", lower=False):
                 "st",
                 slab(-78, -84, 0, 156, 176, 14),
                 *[
-                    g(f"term term{i}", part.terminal(-62, py, 14, who=who), g("lit", part.screen(-62, py, 14, who=who)))
-                    for i, (who, py) in enumerate((("claude", -72), ("codex", -18), ("copilot", 36)))
+                    g(f"term term{i}", part.terminal(-62, py, 14, d=35, who=who), g("lit", part.screen(-62, py, 14, d=35, who=who)))
+                    for i, (who, py) in enumerate((("claude", -75), ("codex", -34), ("copilot", 7), ("opencode", 48)))
                 ],
             ),
         )

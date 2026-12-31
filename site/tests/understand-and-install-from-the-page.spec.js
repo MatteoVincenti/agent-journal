@@ -216,6 +216,10 @@ test("the opening links OpenCode users to a tagged installation", async ({ page 
   await page.goto("./");
   const version = await page.locator("footer dd [data-fact=version]").textContent();
   await page.locator(".lead").getByRole("link", { name: "OpenCode" }).click();
+  for (const area of [".begin", "#install"]) {
+    await expect(page.locator(area).getByRole("radio", { name: "OpenCode" })).toBeChecked();
+    await expect(page.locator(area).locator(".one").first()).toHaveText(`git clone --depth 1 --branch v${version} ${CODE}`);
+  }
   const setup = page.locator("#install").getByRole("link", { name: "clone the release with Git" });
   await expect(setup).toBeInViewport();
   await expect(setup).toHaveAttribute("href", `${CODE}/blob/v${version}/skills/journal/SETUP.md#step-2-get-the-files`);
@@ -353,7 +357,7 @@ test("each choice of the agents changes every copy of the command", async ({ pag
   await page.goto("./");
   const box = page.locator(".begin"), top = await page.locator(".stage:visible").evaluate((el) => el.offsetTop);
   // Claude Code alone needs the link: without it the installer copies the skill into a folder where the setup does not look.
-  const agents = { "Claude Code": "-a claude-code --symlink", "Codex": "-a codex", "Copilot CLI": "-a github-copilot", "All three": "-a claude-code -a codex -a github-copilot" };
+  const agents = { "Claude Code": "-a claude-code --symlink", "Codex": "-a codex", "Copilot CLI": "-a github-copilot", "All four": "-a claude-code -a codex -a github-copilot" };
   for (const [name, options] of Object.entries(agents)) {
     await box.getByRole("radio", { name }).check();
     await expect(page.locator("#install").getByRole("radio", { name })).toBeChecked();
@@ -366,9 +370,56 @@ test("each choice of the agents changes every copy of the command", async ({ pag
   expect(await page.locator(".stage:visible").evaluate((el) => el.offsetTop), "the drawing keeps its place").toBe(top);
 });
 
+test("choosing OpenCode copies the tagged Git command and the prompts for the clone", async ({ page }) => {
+  await record(page);
+  await page.goto("./");
+  const opening = page.locator(".begin"), install = page.locator("#install");
+  const version = await page.locator("footer dd [data-fact=version]").textContent();
+  const clone = `git clone --depth 1 --branch v${version} ${CODE}`;
+  const guide = "agent-journal/skills/journal/SETUP.md";
+  await expect(opening.getByRole("radio", { name: "All four" })).toBeChecked();
+  await opening.getByRole("radio", { name: "OpenCode" }).check();
+  await expect(install.getByRole("radio", { name: "OpenCode" })).toBeChecked();
+  await page.getByText("Update a journal you already have").click();
+  for (const id of ["cmd-first", "cmd-install", "cmd-again"]) expect(await page.locator(`#${id}`).textContent(), id).toBe(clone);
+  for (const id of ["cmd-prompt", "cmd-update"]) await expect(page.locator(`#${id}`)).toContainText(guide);
+  for (const [name, id] of [
+    ["Copy install command", "cmd-first"],
+    ["Copy prompt for the agent", "cmd-prompt"],
+    ["Copy the command", "cmd-install"],
+    ["Copy the setup prompt", "cmd-prompt"],
+    ["Copy the update command", "cmd-again"],
+    ["Copy the update prompt", "cmd-update"],
+  ]) {
+    await page.evaluate(() => { window.copied = null; });
+    await page.getByRole("button", { name, exact: true }).click();
+    const copied = await page.evaluate(() => window.copied);
+    expect(copied, name).toBe(await page.locator(`#${id}`).textContent());
+    expect(copied, name).not.toContain("-a opencode");
+  }
+});
+
+test("switching from OpenCode to Codex restores the installer and its prompts", async ({ page }) => {
+  await page.goto("./");
+  const opening = page.locator(".begin"), install = page.locator("#install");
+  const version = await page.locator("footer dd [data-fact=version]").textContent();
+  await opening.getByRole("radio", { name: "Codex" }).check();
+  const setup = await page.locator("#cmd-prompt").textContent(), update = await page.locator("#cmd-update").textContent();
+  await install.getByRole("radio", { name: "OpenCode" }).check();
+  await expect(opening.getByRole("radio", { name: "OpenCode" })).toBeChecked();
+  await expect(page.locator("#cmd-first")).toContainText("git clone");
+  await install.getByRole("radio", { name: "Codex" }).check();
+  await expect(opening.getByRole("radio", { name: "Codex" })).toBeChecked();
+  for (const id of ["cmd-first", "cmd-install", "cmd-again"]) {
+    await expect(page.locator(`#${id}`)).toHaveText(`npx skills add MatteoVincenti/agent-journal@v${version} --skill journal -g -a codex`);
+  }
+  await expect(page.locator("#cmd-prompt")).toHaveText(setup);
+  await expect(page.locator("#cmd-update")).toHaveText(update);
+});
+
 test("the arrows of the keyboard choose the agent", async ({ page }) => {
   await page.goto("./");
-  await page.locator(".begin").getByRole("radio", { name: "All three" }).focus();
+  await page.locator(".begin").getByRole("radio", { name: "All four" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(".begin").getByRole("radio", { name: "Claude Code" })).toBeFocused();
   await expect(page.locator("#cmd-first")).toContainText("--symlink");
@@ -435,7 +486,8 @@ test.describe("without JavaScript", () => {
     await expect(page.locator("#cmd-prompt")).toBeVisible();
     // The first command covers all three installer options. OpenCode also has a Git route.
     await expect(page.locator("#cmd-first")).toContainText("-a claude-code -a codex -a github-copilot");
-    await expect(page.getByRole("radio", { name: "All three" })).toHaveCount(0);
+    await expect(page.getByRole("radio", { name: "All four" })).toHaveCount(0);
+    await expect(page.locator("#agents [data-agent=opencode] .ledger")).toBeVisible();
     await expect(page.locator("#install").getByRole("link", { name: "OpenCode setup" })).toBeVisible();
     await expect(page.getByRole("button", { name: /copy|approve|pause/i })).toHaveCount(0);
   });
@@ -651,4 +703,18 @@ test("a missing address shows the page of the project", async ({ page, baseURL }
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(252, 252, 252)");
   await page.getByRole("link", { name: "Open the first page" }).click();
   await expect(page).toHaveURL(baseURL);
+});
+
+test("the selected OpenCode prompt survives a resize after copying is blocked", async ({ page }) => {
+  await record(page, true);
+  await page.goto("./");
+  await page.locator(".begin").getByRole("radio", { name: "OpenCode" }).check();
+  await page.getByRole("button", { name: "Copy prompt for the agent" }).click();
+  const selected = () => page.evaluate(() => getSelection().toString());
+  const text = await selected();
+  expect(text).toContain("agent-journal/skills/journal/SETUP.md");
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: width - 30, height });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await selected()).toBe(text);
 });

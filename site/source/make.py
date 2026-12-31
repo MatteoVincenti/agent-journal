@@ -50,6 +50,8 @@ def facts(root):
     changes = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     version, date = re.search(r"(?m)^## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d\d-\d\d)$", changes).groups()
     day = dt.date.fromisoformat(date)
+    setup = (root / "skills/journal/SETUP.md").read_text(encoding="utf-8")
+    clone = re.search(r"(?m)^For Git, run `(git clone [^`]+)`", setup)[1]
     blocks = re.findall(r"(?ms)^```\w*\n(.*?)\n```$", readme)
 
     def text(start):
@@ -61,6 +63,7 @@ def facts(root):
         "date": f"{day.day} {day:%B %Y}",
         "prompt": text("Set up a"),
         "update": text("I installed the new skill"),
+        "clone": command(escape(clone, quote=False)),
         "install": command(text("npx skills add")),
     }
 
@@ -214,7 +217,8 @@ def pieces(known, source):
         parts[f"beside-{kind}"] = svg((-152, -150, 300, 252), plates.beside(kind))
     parts["marks"] = sheet()
     parts.update({f"mark-{name}": flat(name) for name in MARKS})
-    parts["line"] = svg((-372, -304, 806, 560), plates.line())
+    parts["mark-opencode"] = flat("opencode")
+    parts["line"] = svg((-372, -304, 850, 580), plates.line())
     parts["small"] = svg(SMALL, small())
     parts["plant"] = svg(BOX, plant(), "raw plant")
     parts["ring"] = svg((-432, -354, 864, 612), ring())
