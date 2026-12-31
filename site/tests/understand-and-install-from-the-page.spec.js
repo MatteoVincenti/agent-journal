@@ -20,7 +20,9 @@ test("the first screen says what it is and shows the install command", async ({ 
   await expect(logo).toBeInViewport({ ratio: 1 });
   expect(await logo.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
   await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText("Agent journal is a shared memory for Claude Code, Codex and GitHub Copilot CLI.")).toBeInViewport({ ratio: 1 });
+  const lead = page.locator(".lead");
+  await expect(lead).toContainText("Agent journal is a shared memory for Claude Code, Codex, GitHub Copilot CLI and OpenCode.");
+  await expect(lead).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Copy install command" })).toBeInViewport({ ratio: 1 });
   // On a small phone the last lines of the command are under the edge, and its button is above them.
   await expect(page.getByText("npx skills add").first()).toBeInViewport({ ratio: 0.5 });
@@ -210,6 +212,29 @@ test("the link to the Python check opens the part that holds it", async ({ page 
   await expect(page.getByRole("button", { name: "Copy the Python check" })).toBeInViewport({ ratio: 1 });
 });
 
+test("the opening links OpenCode users to a tagged installation", async ({ page }) => {
+  await page.goto("./");
+  const version = await page.locator("footer dd [data-fact=version]").textContent();
+  await page.locator(".lead").getByRole("link", { name: "OpenCode" }).click();
+  const setup = page.locator("#install").getByRole("link", { name: "clone the release with Git" });
+  await expect(setup).toBeInViewport();
+  await expect(setup).toHaveAttribute("href", `${CODE}/blob/v${version}/skills/journal/SETUP.md#step-2-get-the-files`);
+  await expect(page.locator("#install").getByRole("link", { name: "OpenCode setup" })).toHaveAttribute("href", `${CODE}/blob/v${version}/skills/journal/SETUP.md#opencode`);
+});
+
+test("the OpenCode link opens the answer with the setup guide for this release", async ({ page }) => {
+  await page.goto("./");
+  const version = await page.locator("footer dd [data-fact=version]").textContent();
+  const answer = page.locator("#opencode").getByRole("paragraph");
+  await expect(answer).toBeHidden();
+  await page.locator("#agents").getByRole("link", { name: /OpenCode/ }).click();
+  await expect(answer).toBeInViewport();
+  await expect(answer).toContainText("~/.agents/skills/journal");
+  await expect(answer).toContainText("2.7.0 and 1.19.6");
+  await expect(answer).toContainText("current turn");
+  await expect(answer.getByRole("link", { name: "OpenCode setup" })).toHaveAttribute("href", `${CODE}/blob/v${version}/skills/journal/SETUP.md#opencode`);
+});
+
 test("a row of the folder shows its file at the same time", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("./");
@@ -359,7 +384,7 @@ test("the page names the release, the limits and the ways to contribute", async 
   await expect(page.locator("#contribute").getByRole("link", { name: "Matteo Vincenti" })).toHaveAttribute("href", PROFILE);
   await expect(page.locator("#limits").getByRole("listitem")).toHaveCount(5);
   await expect(page.getByText("The benefit for your work has not been measured.")).toBeVisible();
-  await expect(page.locator("#faq").getByRole("heading", { level: 3 })).toHaveCount(9);
+  await expect(page.locator("#faq").getByRole("heading", { level: 3 })).toHaveCount(10);
   const ways = { "Report a problem": "/issues/new/choose", "Fix something small": "/blob/main/CONTRIBUTING.md", "Change something large": "/issues", "Report a vulnerability": "/blob/main/SECURITY.md" };
   for (const [name, path] of Object.entries(ways)) await expect(page.locator("#contribute").getByRole("link", { name })).toHaveAttribute("href", CODE + path);
 });
@@ -408,9 +433,10 @@ test.describe("without JavaScript", () => {
     for (const name of ["An agent proposes a brief", "The keeper files a note", "The curator drafts a rule", "You approve the rule"]) await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     for (const command of ["find git worktree", "review --tool", "purge --project"]) await expect(page.locator("#ask").getByText(`journal.py ${command}`)).toBeVisible();
     await expect(page.locator("#cmd-prompt")).toBeVisible();
-    // The first command serves all three agents, so nothing is left to choose.
+    // The first command covers all three installer options. OpenCode also has a Git route.
     await expect(page.locator("#cmd-first")).toContainText("-a claude-code -a codex -a github-copilot");
     await expect(page.getByRole("radio", { name: "All three" })).toHaveCount(0);
+    await expect(page.locator("#install").getByRole("link", { name: "OpenCode setup" })).toBeVisible();
     await expect(page.getByRole("button", { name: /copy|approve|pause/i })).toHaveCount(0);
   });
 });
