@@ -83,6 +83,23 @@ test("each agent card shows what that agent gets", async ({ page }) => {
   await expect(agents.locator("[data-agent=claude] .ledger")).toBeHidden();
 });
 
+test("the OpenCode card distinguishes the shared skill from the optional plugin", async ({ page }) => {
+  const agents = page.locator("#agents"), card = agents.getByRole("button", { name: "OpenCode", exact: true });
+  const ledger = agents.locator("[data-agent=opencode] .ledger");
+  await expect(agents.locator(".agent-card")).toHaveCount(4);
+  await card.click();
+  await expect(card).toHaveAttribute("aria-pressed", "true");
+  await expect(ledger).toBeVisible();
+  await expect(ledger).toContainText(/shared skill|~\/\.agents\/skills\/journal/i);
+  await expect(ledger.locator("div").filter({ hasText: "Search and record" })).toContainText(/yes|shared skill/i);
+  await expect(ledger.locator("div").filter({ hasText: "Suggestions when you ask" })).toContainText(/plugin/i);
+  await expect(agents).toContainText(/optional plugin/i);
+  await agents.getByRole("button", { name: "Codex", exact: true }).click();
+  await expect(card).toHaveAttribute("aria-pressed", "false");
+  await expect(ledger).toBeHidden();
+  await expect(agents.locator("[data-agent=codex] .ledger")).toBeVisible();
+});
+
 test("a double click on an answer answers one message", async ({ page }) => {
   await page.locator(".pile").getByRole("button", { name: "Yes" }).dblclick();
   await expect(page.locator("[data-of=share]")).toContainText("Yes: ");
@@ -109,8 +126,9 @@ test("each question opens its answer and leaves the others as they are", async (
   await expect(rows.first().getByRole("paragraph")).toBeVisible();
 });
 
-test("a printed page shows every message, both files, all three lists and every answer", async ({ page }) => {
+test("a printed page shows every message, both files, all four lists and every answer", async ({ page }) => {
   await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".agent-card .ledger")).toHaveCount(4);
   for (const part of [".stack > li", ".pane", ".agent-card .ledger", "#faq p"]) for (const each of await page.locator(part).all()) await expect(each).toBeVisible();
 });
 
@@ -133,4 +151,49 @@ test("the answers go into the prompt and stop at their limits", async ({ page })
   await expect(card.getByRole("button", { name: "Fewer days" })).toHaveAttribute("aria-disabled", "true");
   await card.getByRole("button", { name: "Fewer days" }).click({ force: true });
   await expect(prompt).toContainText("after 1 day (24 hours)");
+});
+
+test("OpenCode picks up the next step recorded by Codex", async ({ page }) => {
+  const panel = page.locator("#handoff");
+  await expect(panel.getByRole("heading", { name: "Pick up where you left off" })).toBeVisible();
+  await expect(panel.locator("figure").first()).toContainText("WRK-12");
+  const reply = panel.locator("details p");
+  await expect(reply).toBeHidden();
+  await panel.getByText("Continue WRK-12", { exact: true }).press("Enter");
+  await expect(reply).toBeVisible();
+  await expect(reply).toContainText("Codex");
+  await expect(reply).toContainText("checkout test");
+  await expect(reply).toContainText("fixed delay");
+  await panel.getByText("Continue WRK-12", { exact: true }).press("Space");
+  await expect(reply).toBeHidden();
+});
+
+test("choosing OpenCode also shows four agents in the drawings", async ({ page }) => {
+  await page.locator(".begin").getByRole("radio", { name: "OpenCode" }).check();
+  await expect(page.locator(".stage.whole, .stage .whole").first().locator(".st .term")).toHaveCount(4);
+  await expect(page.locator("#shared .got")).toHaveCount(3);
+  await expect(page.locator("#shared .opencode")).toHaveCount(1);
+  await expect(page.locator(".rig .layer use[href*=opencode]")).toHaveCount(1);
+});
+
+test("the installer stays under the pointer when the agent changes", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => document.fonts.ready);
+  const picker = page.locator("#install .picker");
+  await picker.evaluate(el => el.scrollIntoView({ block: "center" }));
+  const top = (await picker.boundingBox()).y;
+  for (const name of ["OpenCode", "Codex", "All four"]) {
+    await picker.getByRole("radio", { name }).check();
+    await expect.poll(async () => Math.abs((await picker.boundingBox()).y - top), { timeout: 1250 }).toBeLessThan(2);
+  }
+});
+
+test("the setup link and the whole client card respond to a tap", async ({ page }) => {
+  const link = page.locator(".begin .read a");
+  expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  const card = page.locator("[data-agent=opencode] .face");
+  await card.click({ position: { x: 8, y: 8 } });
+  await expect(card.getByRole("button")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#handoff summary").click({ position: { x: 8, y: 12 } });
+  await expect(page.locator("#handoff details p")).toBeVisible();
 });

@@ -85,7 +85,7 @@ function draw() {
   show(part.copy, back > 0 && back < 1);
   if (back > 0) for (const el of part.copy) place([el], ...way(back, el.classList.contains("short") ? SHORT : ROUTE));
   /* The agents show the tick where the story has reached them, not in the steps that come before the yes. */
-  lit.forEach((el, i) => { el.style.visibility = !at.hop && at.d > HOME + 0.1 * (i % 3) ? "visible" : "hidden"; });
+  lit.forEach((el, i) => { el.style.visibility = !at.hop && at.d > HOME + 0.067 * (i % 4) ? "visible" : "hidden"; });
   /* The rollers turn only when they carry something. */
   const seat = (d) => span(d, 0.5, TRAY) * SEAT, press = (c) => span(c, PEN[1], END.c) * DRAFT;
   rolled[0] += ((here.queue && at.a > SHEET.full ? 0 : at.a - was.a) + at.q - was.q + at.n - was.n) * SHEET.speed;
@@ -445,13 +445,11 @@ for (const box of $$(".panes")) {
 
 /* ---- What each agent gets ---- */
 const agents = $$(".agent-card");
-/* The chosen card stands in front. The next one waits on its right and the other on its left. */
 function front(card) {
-  const first = agents.indexOf(card);
-  agents.forEach((each, i) => {
-    ["on", "after", "before"].forEach((place, k) => each.classList.toggle(place, (i - first + agents.length) % agents.length === k));
+  for (const each of agents) {
+    each.classList.toggle("on", each === card);
     $("h3 button", each).setAttribute("aria-pressed", each === card);
-  });
+  }
 }
 for (const card of agents) { pressable($("h3", card)); $(".face", card).addEventListener("click", () => front(card)); }
 front(agents[0]);
@@ -471,12 +469,24 @@ $(".tries").addEventListener("change", ({ target }) => {
 
 /* ---- The answers of the visitor go into the prompt ---- */
 const wants = { briefs: 40, days: 3, news: true, hook: false }, LIMITS = { briefs: [5, 100], days: [1, 14] };
-const form = $(".answers"), prompt = $("#cmd-prompt"), asked = prompt.textContent;
+const form = $(".answers"), prompt = $("#cmd-prompt"), setupText = prompt.textContent;
+const update = $("#cmd-update"), updateText = update.textContent;
+const gitSetup = `Set up a development journal for OpenCode.
+Read agent-journal/skills/journal/SETUP.md in the Git clone and follow it step by step.
+Read every file it lists before running anything. Ask me the setup questions first.
+Show me changes to global files before making them. Never overwrite my files.
+Ask before installing the optional OpenCode plugin. Finish with the report of step 7.`;
+const gitUpdate = `Read agent-journal/skills/journal/SETUP.md and the files it lists in this fresh clone.
+Follow "Update it" using the clone as the source. Keep my vault path, clients, local settings and pending briefs.
+Show me each proposed change first, including any installed OpenCode plugin.
+Report the installed version, active thresholds and check results.`;
+let git = false;
 function fill() {
   const { briefs, days, news, hook } = wants, lines = [];
   if (briefs !== 40 || days !== 3) lines.push(`Import at ${briefs} waiting briefs or after ${days} ${days === 1 ? "day" : "days"} (${days * 24} hours).`);
   if (!news) lines.push("Turn off the daily check for a new release.");
-  if (hook) lines.push("Turn on the hook that suggests advice when I ask, in Claude Code and Codex if I use them. Ask me about the other hooks.");
+  const asked = git ? gitSetup : setupText;
+  if (hook && !$("#q-hook").closest(".opt").hidden) lines.push("Turn on the hook that suggests advice when I ask, in Claude Code and Codex if I use them. Ask me about the other hooks.");
   const text = lines.length ? `My answers: ${lines.join(" ")}` : "";
   const added = Object.assign(document.createElement("span"), { className: "set", textContent: text });
   /* Under the first line, where the visitor sees them change. */
@@ -712,21 +722,47 @@ $$("main a[href^='#']").forEach((el) => el.addEventListener("click", () => revea
 
 /* ---- The command for the agents that the visitor chooses. Every copy of it on the page follows. ---- */
 const choices = $$(".picker input"), commands = $$(".one").map((el) => [el, el.innerHTML, el.innerHTML.indexOf("<span>-a ")]);
-function adapt({ value }) {
-  for (const other of choices) other.checked = other.value === value;
+function renderCommands(value, resizing = false) {
   for (const [el, full, cut] of commands) {
-    /* The box keeps the height of the longest command, the one for all the agents, so that the page below does not move. */
+    if (resizing && window.getSelection()?.containsNode(el, true)) continue;
+    /* Keep the original height even when the visitor picks a shorter command. */
     el.style.minHeight = "";
     el.innerHTML = full;
     if (!value) continue;
     const { height } = el.getBoundingClientRect();
-    el.innerHTML = full.slice(0, cut) + value.split(/ (?=-)/).map((part) => `<span>${part}</span>`).join(" ");
+    if (git) el.replaceChildren($("#git-command").content.cloneNode(true));
+    else el.innerHTML = full.slice(0, cut) + value.split(/ (?=-)/).map((part) => `<span>${part}</span>`).join(" ");
     el.style.minHeight = `${height}px`;
   }
-  $(".linked").hidden = !!value && !value.includes("claude");
 }
-for (const el of choices) el.addEventListener("change", () => adapt(el));
-addEventListener("resize", () => { const chosen = choices.find((el) => el.checked); if (chosen.value) adapt(chosen); });
+function adapt({ value }) {
+  for (const other of choices) other.checked = other.value === value;
+  git = value === "opencode";
+  $("[data-all]").hidden = !!value;
+  for (const el of $$("[data-git]")) el.hidden = !git;
+  for (const el of $$("[data-npx]")) el.hidden = git;
+  renderCommands(value);
+  $(".linked").hidden = !!value && !value.includes("claude");
+  $("#q-hook").closest(".opt").hidden = git || value.includes("copilot");
+  update.textContent = git ? gitUpdate : updateText;
+  fill();
+}
+for (const el of choices) el.addEventListener("change", () => {
+  /* Switching both pickers can change the height of the opening above the one in Install. */
+  const top = el.getBoundingClientRect().top;
+  adapt(el);
+  const delta = el.getBoundingClientRect().top - top;
+  if (delta) scrollBy({ top: delta, behavior: "instant" });
+});
+const chooseOpenCode = () => adapt(choices.find((el) => el.value === "opencode"));
+for (const link of $$('a[href="#install-opencode"]')) link.addEventListener("click", chooseOpenCode);
+if (location.hash === "#install-opencode") chooseOpenCode();
+addEventListener("hashchange", () => { if (location.hash === "#install-opencode") chooseOpenCode(); });
+/* Keep a manual copy selected, including when a phone changes orientation. */
+addEventListener("resize", () => {
+  const chosen = choices.find((el) => el.checked);
+  if (chosen?.value) renderCommands(chosen.value, true);
+});
 
 /* ---- Copy. If the browser refuses, the command next to the button is selected and the button names the keys until the next action. ---- */
 const mac = /Mac/.test(navigator.platform);

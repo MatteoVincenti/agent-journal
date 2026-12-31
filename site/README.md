@@ -22,7 +22,7 @@ The first command writes the pages. It needs only Python 3.9 or later, and takes
 
 The common questions are the rows of `<section class="faq">` in `page.html`. Copy a row to add one, with one question in `h3` and one paragraph. The script writes the same text in `llms.txt`. Correct the number of questions in the test and in the story.
 
-The drawings are computed. `iso.py` holds the projection, `parts.py` and `leaves.py` the pieces, `plant.py` the opening scene, `plates.py` the smaller ones and `marks.py` the marks of the three agents. After a change to the opening drawing or to the title, photograph the card of the shared link again with `npm run social` from `site/`. The same command makes `icon.png` and `touch-icon.png` from the symbol. It needs the test packages and Chrome.
+The drawings are computed. `iso.py` holds the projection, `parts.py` and `leaves.py` the pieces, `plant.py` the opening scene, `plates.py` the smaller ones and `marks.py` the marks of the four agents. After a change to the opening drawing or to the title, photograph the card of the shared link again with `npm run social` from `site/`. The same command makes `icon.png` and `touch-icon.png` from the symbol. It needs the test packages and Chrome.
 
 ## Approval
 
@@ -50,6 +50,8 @@ They then asked for an icon in the tab. They approved the white symbol for a dar
 
 On 27 December 2026 the owner chose the [stack of approved rules](../design-kit/shared/logo/README.md) from four proposals. The comparison showed the new wordmark, the symbol on light and dark backgrounds and the icon at 16 pixels. The owner asked to replace the earlier design on the page, in the README and in both link previews.
 
+On 31 December 2026 the owner approved the interactive page with four agents and the example of a task passing from Codex to OpenCode. They also asked for a last check of spacing and click targets before publication. The changes keep the installer in place when switching agents, enlarge the link to the prompt and preserve the text selection after a blocked copy.
+
 Record a later approval here, with its date and what the owner saw.
 
 ## Third-party material
@@ -66,3 +68,5 @@ The [record of the logo](../design-kit/shared/logo/README.md) names the origin o
 The marks of Claude Code, Codex and GitHub Copilot belong to Anthropic, OpenAI and GitHub. [`marks.py`](source/marks.py) draws them in one colour, to name the agents that the journal works with. The Copilot mark comes from [Octicons](https://github.com/primer/octicons), whose files use the MIT licence. The other two follow the shapes in the owners' own programs. The owner of this repository decides whether the page shows them. The terms of each company are here: [Anthropic](https://www.anthropic.com/legal/trademark-guidelines), [OpenAI](https://openai.com/brand/) and [GitHub](https://brand.github.com/foundations/logo). To go back to a plain prompt sign, remove `who` from the calls to `part.terminal` and `part.screen`, and the `mark-` names from `page.html`.
 
 The drawings, the other icons, the symbol and the code of the page were made for this repository. The tests use `@playwright/test` 1.66.1 (Apache 2.0), which is never published.
+
+The [OpenCode brand guide](https://opencode.ai/brand) provides the light and dark logo paths. OpenCode and its logo are trademarks of Anomaly. Keep their two tones on neutral surfaces. On a yellow terminal screen show the existing check mark. The Git route for OpenCode alone follows the tagged command in the [setup guide](../skills/journal/SETUP.md#step-2-get-the-files).

@@ -129,8 +129,8 @@ def layers():
         + "".join(part.note(44, y, 14, 60, 76) for y in (-84, 8))
     )
     clients = base + "".join(
-        part.terminal(-70, y, 14, 46, 56, 56, who=who) + part.sheet(6, y + 2, 14, 40, 50)
-        for who, y in (("claude", -94), ("codex", -28), ("copilot", 38))
+        part.terminal(-70, y, 14, 38, 42, 48, who=who) + part.sheet(6, y + 1, 14, 32, 40)
+        for who, y in (("claude", -96), ("codex", -46), ("copilot", 4), ("opencode", 54))
     )
     # The guides hang from the highest layer behind all of them, and end on the lowest.
     posts = g(
@@ -181,14 +181,15 @@ def chest(x, y, z, w, d, h, count=6, name="journal", size=20):
     )
 
 
-BAYS = {"claude": -292, "codex": 44, "copilot": 178}  # where each agent stands along the line
+BAYS = {"claude": -292, "codex": 44, "copilot": 178, "opencode": 310}  # where each agent stands along the line
 SIDING = 206  # how far the journal stands from its place on the line
 
 
 def line():
-    """Three agents on one belt and a board with a switch. With the switch off the journal waits on a siding, and the lesson stays where it is."""
+    """Four agents on one belt and a board with a switch. With the switch off the journal waits on a siding, and the lesson stays where it is."""
     deck, top = 30, 50
-    names = (("Claude Code", -304), ("Codex", 32), ("Copilot CLI", 146))
+    names = (("Claude Code", -304), ("Codex", 32), ("Copilot CLI", 146), ("OpenCode", 284))
+    receivers = ("codex", "copilot", "opencode")
     bx = 88
     board = "".join(box(x, -146, 0, 9, 9, 104, 0) for x in (bx + 24, bx + 238)) + box(bx, -150, 104, 272, 18, 58, 4)
     board += on("y", -132, rect(bx + 6, 110, 260, 46, 2), "d") + words("y", -132, bx + 16, 125, "Shared journal", 26)
@@ -196,7 +197,7 @@ def line():
     knob = box(bx + 207, -132, 122, 21, 8, 22, 1)
     board += on("y", -132, track, "t groove") + on("y", -132, track, "o") + g("knob", knob)
     x, y, w, d = -94, -6, 112, 98
-    out = slab(x - 14, y - SIDING - 14, 0, w + 28, SIDING, deck, 12) + g("board", board) + slab(-318, -114, 0, 608, 210, deck, 14)
+    out = slab(x - 14, y - SIDING - 14, 0, w + 28, SIDING, deck, 12) + g("board", board) + slab(-318, -114, 0, 740, 210, deck, 14)
     out += lines("z", deck, [((a, y - SIDING + 4), (a, 2)) for a in (x + 14, x + w - 14)])
 
     def agent(who):
@@ -206,15 +207,15 @@ def line():
     body = box(x, y, deck, w, d, 46, 4) + part.mouth("x", x + w, y + 10, top - 2, 78, 24)
     body += chest(x + 5, y + 5, deck + 46, w - 10, d - 10, 50, 5, size=27)
     places = "".join(
-        on("z", top, rect(BAYS[who] + 2, 12, 46, 62, 3), "h") + words("z", top, BAYS[who] + 38, 55, "?", 44) for who in ("codex", "copilot")
+        on("z", top, rect(BAYS[who] + 2, 12, 46, 62, 3), "h") + words("z", top, BAYS[who] + 38, 55, "?", 44) for who in receivers
     )
     out += g("names", *[words("y", 96, start, 7, name, 25) for name, start in names])
-    # The journal passes behind the last two agents on its way, and stands before the first.
-    out += agent("claude") + part.belt_x(6, -306, 278, deck, 74) + g("places", places)
+    # The journal passes behind the receiving agents on its way, and stands before the first.
+    out += agent("claude") + part.belt_x(6, -306, 410, deck, 74) + g("places", places)
     out += g("lesson", part.sheet(BAYS["claude"] + 2, 12, top)) + g("vacant", on("z", top, rect(x, 10, w, 66, 4), "h"))
-    out += g("body", body) + agent("codex") + agent("copilot")
-    copies = "".join(g(f"copy-{who}", part.sheet(BAYS[who] + 2, 12, top, m="a")) for who in ("copilot", "codex"))
-    return clip("exit", (x + w, 278, 0, 86, top, top + 6)) + out + inside("exit", copies)
+    out += g("body", body) + "".join(agent(who) for who in receivers)
+    copies = "".join(g(f"copy-{who}", part.sheet(BAYS[who] + 2, 12, top, m="a")) for who in reversed(receivers))
+    return clip("exit", (x + w, 410, 0, 86, top, top + 6)) + out + inside("exit", copies)
 
 
 def small(kind):

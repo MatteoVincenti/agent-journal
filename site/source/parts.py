@@ -83,7 +83,11 @@ def terminal(x, y, z, w=30, d=44, h=42, glyph=True, who=None):
 
 def emblem(who, x, y, z, w, d, h, tone="mk"):
     """The mark of an agent in the middle of the glass of its terminal."""
-    return lying(who, x + w, y + d / 2, z + 9 + (h - 15) / 2, min((d - 10) * 0.72, (h - 15) * 0.92), tone)
+    if who == "opencode":
+        who, size = "opencode-dark", min((d - 10) / 1.6, (h - 15) / 1.8)
+    else:
+        size = min((d - 10) * 0.72, (h - 15) * 0.92)
+    return lying(who, x + w, y + d / 2, z + 9 + (h - 15) / 2, size, tone)
 
 
 def screen(x, y, z, w=30, d=44, h=42, who=None):
@@ -95,7 +99,7 @@ def screen(x, y, z, w=30, d=44, h=42, who=None):
         + on("x", face, rect(y + 5, z + 9, d - 10, h - 15, 3), "o")
         + (
             emblem(who, x, y, z, w, d, h, "mk lit-mark")
-            if who
+            if who and who != "opencode"
             else el("e2", path([P(face, a, b - 2 * u), P(face, a - 6 * u, b - 8 * u), P(face, a - 18 * u, b + 4 * u)], False))
         )
     )
