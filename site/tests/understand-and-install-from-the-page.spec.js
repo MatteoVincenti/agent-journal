@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { hard, moves, outside, unreadable } from "./page.js";
 
 const CODE = "https://github.com/MatteoVincenti/agent-journal";
+const PROFILE = "https://www.matteovincenti.com/en/profile";
 const DRAFT = "The journal suggests nothing: TST-12 is still a draft.";
 
 /** Record what the page copies, without touching the clipboard of the computer. */
@@ -352,7 +353,10 @@ test("the page names the release, the limits and the ways to contribute", async 
   await page.goto("./");
   await expect(page.getByRole("contentinfo")).toContainText(/\d+\.\d+\.\d+, \d{1,2} [A-Z][a-z]+ \d{4}/);
   await expect(page.getByRole("contentinfo").getByRole("link", { name: /^Install/ })).toHaveAttribute("href", "#install");
-  await expect(page.getByRole("contentinfo").getByRole("link", { name: "Matteo Vincenti" })).toHaveAttribute("href", "https://matteovincenti.com");
+  const signature = page.getByRole("contentinfo").getByRole("link", { name: "Matteo Vincenti" });
+  await expect(signature).toHaveAttribute("href", PROFILE);
+  await expect(signature).toHaveAttribute("rel", "author");
+  await expect(page.locator("#contribute").getByRole("link", { name: "Matteo Vincenti" })).toHaveAttribute("href", PROFILE);
   await expect(page.locator("#limits").getByRole("listitem")).toHaveCount(5);
   await expect(page.getByText("The benefit for your work has not been measured.")).toBeVisible();
   await expect(page.locator("#faq").getByRole("heading", { level: 3 })).toHaveCount(9);
@@ -566,7 +570,14 @@ test("the address that people share leads to the page and its image", async ({ p
   });
   expect(head.address).toBe(head.home);
   expect(head.texts.filter((text) => !text)).toEqual([]);
-  expect(head.nodes.map((node) => node["@type"])).toEqual(["WebPage", "SoftwareApplication", "SoftwareSourceCode"]);
+  const author = { "@id": "https://www.matteovincenti.com/#person" };
+  expect(head.nodes).toHaveLength(4);
+  expect(head.nodes).toEqual(expect.arrayContaining([
+    expect.objectContaining({ "@type": "WebPage", url: head.home }),
+    expect.objectContaining({ "@type": "Person", ...author, name: "Matteo Vincenti", url: PROFILE, sameAs: ["https://github.com/MatteoVincenti"] }),
+    expect.objectContaining({ "@type": "SoftwareApplication", author, sameAs: CODE }),
+    expect.objectContaining({ "@type": "SoftwareSourceCode", author, codeRepository: CODE }),
+  ]));
   expect(head.lost).toEqual([]);
   expect(head.image.startsWith(head.home)).toBe(true);
   const image = await page.request.get(`./${head.image.slice(head.home.length)}`);
@@ -580,7 +591,9 @@ test("the address that people share leads to the page and its image", async ({ p
     expect(sitemap.headers()["content-type"]).toContain("xml");
     expect(await sitemap.text()).toContain(`<loc>${head.home}</loc><lastmod>${dateModified}</lastmod>`);
   }
-  expect(await (await page.request.get("./llms.txt")).text()).toMatch(/^# Agent journal\n/);
+  const summary = await (await page.request.get("./llms.txt")).text();
+  expect(summary).toMatch(/^# Agent journal\n/);
+  expect(summary).toContain(`[Matteo Vincenti](${PROFILE})`);
 });
 
 test("the icon can be seen in a light and in a dark tab and has a size for the home screen", async ({ page }) => {

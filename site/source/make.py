@@ -24,7 +24,8 @@ HERE = Path(__file__).resolve().parent
 PUBLIC = HERE.parent / "public"
 SITE = "https://matteovincenti.github.io/agent-journal/"
 CODE = "https://github.com/MatteoVincenti/agent-journal"
-AUTHOR = "https://matteovincenti.com"
+AUTHOR_SITE = "https://www.matteovincenti.com"
+AUTHOR_PROFILE = f"{AUTHOR_SITE}/en/profile"
 LOGO = ("logo.svg", "symbol.svg")
 FRAMES = {
     "find": "-150 -190 300 252",
@@ -93,14 +94,22 @@ def data(source, fact):
     """Describe the software for search engines, with the same facts as the page and nothing that it does not say."""
     name = re.search(r"<title>(.*?)</title>", source)[1]
     software, origin = {"@id": f"{SITE}#software"}, {"@id": f"{SITE}#source"}
+    author = {"@id": f"{AUTHOR_SITE}/#person"}
     shared = {
         "description": about(source),
         "license": f"{CODE}/blob/main/LICENSE",
         "isAccessibleForFree": True,
-        "author": {"@type": "Person", "name": "Matteo Vincenti", "url": AUTHOR, "sameAs": ["https://github.com/MatteoVincenti"]},
+        "author": author,
     }
     graph = [
         {"@type": "WebPage", "@id": SITE, "url": SITE, "name": name, "inLanguage": "en", "mainEntity": software},
+        {
+            "@type": "Person",
+            **author,
+            "name": "Matteo Vincenti",
+            "url": AUTHOR_PROFILE,
+            "sameAs": ["https://github.com/MatteoVincenti"],
+        },
         {
             "@type": "SoftwareApplication",
             **software,
@@ -148,7 +157,7 @@ def summary(source, fact):
 
 > {unescape(about(source))}
 
-Release {fact["version"]}, {fact["date"]}. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti]({AUTHOR}).
+Release {fact["version"]}, {fact["date"]}. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti]({AUTHOR_PROFILE}).
 
 ## Install
 
@@ -186,7 +195,7 @@ def pieces(known, source):
         **ICONS,
         **known,
         "site": SITE,
-        "author": AUTHOR,
+        "author": AUTHOR_PROFILE,
         "home": urlsplit(SITE).path,
         "csp": policy(source),
         "data": data(source, known),
