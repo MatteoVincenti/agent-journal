@@ -2,16 +2,16 @@
 
 > Claude Code, Codex, GitHub Copilot CLI and OpenCode share a memory in plain Markdown with Agent journal. You decide what to record and which rules to approve.
 
-Release 1.13.0, 31 December 2026. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti](https://www.matteovincenti.com/en/profile).
+Release 1.13.1, 31 December 2026. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti](https://www.matteovincenti.com/en/profile).
 
 ## Install
 
-For OpenCode, [clone the release](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.0/skills/journal/SETUP.md#step-2-get-the-files) and follow [OpenCode setup](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.0/skills/journal/SETUP.md#opencode).
+For OpenCode, [clone the release](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.1/skills/journal/SETUP.md#step-2-get-the-files) and follow [OpenCode setup](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.1/skills/journal/SETUP.md#opencode).
 
 For Claude Code, Codex or GitHub Copilot CLI, run this command, then give the prompt to the agent.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.13.0 --skill journal -g -a claude-code -a codex -a github-copilot
+npx skills add MatteoVincenti/agent-journal@v1.13.1 --skill journal -g -a claude-code -a codex -a github-copilot
 ```
 
 ```text
@@ -38,7 +38,7 @@ Install Agent journal for both. They search and write the same folder of Markdow
 
 ### Can I start in Claude Code and continue in Codex?
 
-Yes. Ask your agent to open a piece of work. It writes the goal, the plan, the next step and your decisions in one file of the journal and gives you a number, such as WRK-12. In the other agent write “continue WRK-12”. If you change your mind there, the first session hears it with your next message, when the optional hooks are on, and stops to ask you if the change goes against its task. A yes that you give in one session never counts in the other. When the work is done, the file goes to the archive of the journal. [Read how it works](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.0/README.md#continue-work-in-another-agent).
+Yes. Ask your agent to open a piece of work. It writes the goal, the plan, the next step and your decisions in one file of the journal and gives you a number, such as WRK-12. In the other agent write “continue WRK-12”. If you change your mind there, the first session hears it with your next message, when the optional hooks are on, and stops to ask you if the change goes against its task. A yes that you give in one session never counts in the other. When the work is done, the file goes to the archive of the journal. [Read how it works](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.1/README.md#continue-work-in-another-agent).
 
 ### Claude Code has its own memory. Why add a journal?
 
@@ -46,7 +46,7 @@ Each product has a memory of its own. In December 2026 [Claude Code](https://cod
 
 ### Do my notes leave my computer?
 
-The journal stores your notes locally. When an agent reads a note, its text goes to the model provider. Automatic suggestions can also send note IDs, titles, conditions and changes to shared work to the model. Once a day the first search asks GitHub for the latest release. GitHub receives your network address and nothing about your notes. [You can turn this check off](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.0/README.md#hear-about-a-new-release).
+The journal stores your notes locally. When an agent reads a note, its text goes to the model provider. Automatic suggestions can also send note IDs, titles, conditions and changes to shared work to the model. Once a day the first search asks GitHub for the latest release. GitHub receives your network address and nothing about your notes. [You can turn this check off](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.1/README.md#hear-about-a-new-release).
 
 ### What does it cost?
 
@@ -58,15 +58,15 @@ No. It runs on macOS and Linux. The script locks the folder with a function that
 
 ### Can I share it with a team or a second computer?
 
-No. The journal is made for one computer. Its lock cannot protect a folder that two machines change at the same time, so keep it out of iCloud Drive and similar services. For a text that other people read and edit, [a tool such as Notion fits better](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.0/docs/references/obsidian-or-notion.md).
+No. The journal is made for one computer. Its lock cannot protect a folder that two machines change at the same time, so keep it out of iCloud Drive and similar services. For a text that other people read and edit, [a tool such as Notion fits better](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.1/docs/references/obsidian-or-notion.md).
 
 ### Can I use Agent journal with OpenCode?
 
-Yes. We tested OpenCode CLI 2.7.0 and 1.19.6 with a simulated model. [OpenCode can load the shared skill](https://opencode.ai/docs/skills/#discovery) from ~/.agents/skills/journal. Try “Search the journal for Docker build errors.” The optional plugin checks quotes in a saved brief against earlier successful tool results still visible to the model. In OpenCode 2 it can only use results it saw complete during the current turn. If evidence is missing, check the original output before relying on the brief. [OpenCode setup](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.0/skills/journal/SETUP.md#opencode).
+Yes. We tested OpenCode CLI 2.7.0 and 1.19.6 with a simulated model. [OpenCode can load the shared skill](https://opencode.ai/docs/skills/#discovery) from ~/.agents/skills/journal. Try “Search the journal for Docker build errors.” The optional plugin checks quotes in a saved brief against earlier successful tool results still visible to the model. In OpenCode 2 it can only use results it saw complete during the current turn. If evidence is missing, check the original output before relying on the brief. [OpenCode setup](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.1/skills/journal/SETUP.md#opencode).
 
 ### Does it work with Cursor or another agent?
 
-Yes, if the client reads skills and can run a Python script. Its agent then follows the same procedures without the hooks. [Read how to connect another client](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.0/skills/journal/SETUP.md#another-client).
+Yes, if the client reads skills and can run a Python script. Its agent then follows the same procedures without the hooks. [Read how to connect another client](https://github.com/MatteoVincenti/agent-journal/blob/v1.13.1/skills/journal/SETUP.md#another-client).
 
 ### Can I ask in my own language?
 
@@ -74,8 +74,8 @@ Yes. The notes are in English, and your agent searches them in English whatever 
 
 ## Documentation
 
-- [User guide](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.13.0/README.md): what it does, setup, hooks and updates
-- [Setup](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.13.0/skills/journal/SETUP.md): the steps an agent follows, and how to remove it
-- [Procedures](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.13.0/skills/journal/SKILL.md): how agents search and record, and which file to open in each other case
-- [Format](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.13.0/skills/journal/SCHEMA.md): notes, rules and thresholds
-- [Changes](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.13.0/CHANGELOG.md): what each release changed
+- [User guide](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.13.1/README.md): what it does, setup, hooks and updates
+- [Setup](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.13.1/skills/journal/SETUP.md): the steps an agent follows, and how to remove it
+- [Procedures](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.13.1/skills/journal/SKILL.md): how agents search and record, and which file to open in each other case
+- [Format](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.13.1/skills/journal/SCHEMA.md): notes, rules and thresholds
+- [Changes](https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v1.13.1/CHANGELOG.md): what each release changed
