@@ -142,6 +142,39 @@ Repeat with the oldest and newest supported interpreters you have. Put the match
 
 Run as a regular user with a writable temporary directory that permits execution. One test expects a write to fail in a read-only directory. Another runs a temporary script. If you have personal `JOURNAL_*` overrides, use a clean shell for the default tests.
 
+## Test the OpenCode plugin
+
+The [event tests](tests/test_opencode.py) run in the ordinary Python suite. Use the
+[CLI test](tests/opencode_live.py) to check which suggestions actually reach a
+model request. Run it from the repository root in a disposable Linux environment
+with Python 3.9 or later with SQLite FTS5, Bash, Git and the official OpenCode CLI
+2.7.0 or 1.19.6 for that platform. For 1.19.6 put ripgrep on `PATH` so the
+client can load the skill offline. Run as a regular user with a writable
+temporary directory and loopback.
+Leave credentials and personal folders outside. External network access can be
+disabled once the executable is available.
+
+Set `OPENCODE_BIN` to the absolute path of that executable, for example
+`/lab/opencode` in the test container.
+
+```bash
+OPENCODE_BIN=/lab/opencode python3 tests/opencode_live.py
+```
+
+The test prepares an invented vault, installs the plugin in a temporary home and
+starts a provider on loopback. Run it once per version. OpenCode 2 uses
+`--standalone` to keep the server inside that run. The test loads the shared
+skill before installing the plugin, then checks the outgoing context with and without
+the plugin, repeated questions, project isolation, the stored quote count,
+the reminder and a change to shared work. Look for `OpenCode plugin checks passed with a scripted loopback model.`
+The provider prescribes shell calls. A real model's decision to use a suggestion
+needs a separate observation. See the [OpenCode story](docs/stories/use-opencode.md).
+
+For the [adapter checks](tests/opencode_plugin.mjs), run `node --test tests/opencode_plugin.mjs`
+with Node 22.17 or later in the same environment. They substitute a temporary
+Python module to test the deadline, malformed replies, session isolation and
+limits on tool output. OpenCode itself loads the plugin without a separate Node installation.
+
 ## Check the installer or a live client
 
 When a change affects what the installer finds or how a client loads the skill, use a disposable account or an isolated test environment with its own home, client settings and invented vault. Keep personal notes and credentials out of it.

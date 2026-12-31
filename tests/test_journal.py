@@ -5566,7 +5566,7 @@ raw: "[[JRN-4]]\"""", front)
         for planted in ("model: sonnet", 'model = "gpt-5"', "model: other-name", "models: other-name"):
             self.assertTrue(names.search(planted), planted)
         self.assertIsNone(names.search("models:\n  - \"model name as the client gives it\"\n"))
-        for path in (path for path in SKILL.rglob("*") if path.suffix in (".md", ".py")):
+        for path in (path for path in SKILL.rglob("*") if path.suffix in (".md", ".py", ".js")):
             self.assertIsNone(names.search(path.read_text(encoding="utf-8")), path)
 
     def test_any_product_can_sign_a_brief(self):
