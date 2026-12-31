@@ -2,14 +2,14 @@
 
 Approved on 2026-12-27
 
-- Source [Editable drawing](social-preview.svg) `ff38bec683bd81fe368f2ec9037ceebf1c1c7636681ec80d03be9a283295dd08`
-- Export [Social preview](../../../assets/social-preview.png) 1280x640 `fc48261eae6df1974f2c1a6813178f0c28f27d11ee02ff53deb2a422f7be5c2a`
+- Source [Editable drawing](social-preview.svg) `640be65729545ba7b4cd51c23ad114ac9091424bdc66796ea73b4ad2031db2ee`
+- Export [Social preview](../../../assets/social-preview.png) 1280x640 `e8624a333ec74fa40df040ea3818d9fecf7ced62e90084fe4e4338315b3ef114`
 
 ## What it shows
 
-The owner chose [the stack of approved rules](../../shared/logo/README.md) from four logo proposals and requested its use in the repository preview. The image pairs the logo with “A shared memory for coding agents.” Below it, three terminals send sheets along a conveyor to a press. The yellow covers carry the same check mark as the logo.
+The owner chose [the stack of approved rules](../../shared/logo/README.md) from four logo proposals and requested its use in the repository preview. On 31 December 2026 the owner requested an update for the OpenCode release. The caption now reads “Shared memory for Claude Code, Codex, Copilot CLI and OpenCode”. The drawing keeps the three generic terminals that send sheets along a conveyor to a press. The yellow covers carry the same check mark as the logo.
 
-The export was checked at full size and at 300 and 160 pixels wide on light and dark backgrounds. At 160 pixels the name and yellow covers remain visible. The small marks on the terminals are hard to distinguish.
+The export was checked at full size and at 300 and 160 pixels wide on light and dark backgrounds. At 160 pixels the name and yellow covers remain visible. At that size the caption and prompt signs are too small to read.
 
 ## Use it
 
