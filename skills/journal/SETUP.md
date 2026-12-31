@@ -389,7 +389,7 @@ Tell the user, in a few lines: the path of the journal, every file you created o
 
 ## Check the active thresholds
 
-Use the trusted script in the vault. The command with no options is read-only, even for a due inbox. A new vault uses 40 waiting briefs or 72 hours since the oldest brief, whichever comes first. The default consolidation limit is 20 Current entries shared across projects in one domain. Entries with `depends_on` do not count toward the consolidation threshold.
+Use the trusted script in the vault. The command with no options is read-only, even for a due inbox. A new vault uses 40 waiting briefs or 72 hours since the oldest brief, whichever comes first. The default consolidation limit is 20 Current entries shared across projects in one domain. Entries with `derived_from` or `depends_on` do not count toward the consolidation threshold.
 
 ```bash
 JOURNAL_VAULT="${VAULT:?}" python3 "$VAULT/tools/journal.py" thresholds

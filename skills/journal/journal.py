@@ -699,8 +699,8 @@ def source_names(body):
 
 # ---------- evidence and entry relations ----------
 
-RELATIONS = {"depends_on": "Depends on", "supersedes": "Supersedes", "contradicts": "Contradicts"}
-DEPENDENCIES = ("depends_on",)
+RELATIONS = {"derived_from": "Derived from", "depends_on": "Depends on", "supersedes": "Supersedes", "contradicts": "Contradicts"}
+DEPENDENCIES = ("derived_from", "depends_on")
 
 
 def audience(props):
@@ -748,6 +748,8 @@ def relation_fields(props):
         if seen.intersection(keys) or len(set(keys)) != len(keys):
             return "Use each related ID only once."
         seen.update(keys)
+    if "derived_from" in props and (props.get("entry_type") != "Research" or len(props["derived_from"]) < 2):
+        return "Use at least two distinct sources for a Research synthesis."
     return ""
 
 
@@ -785,7 +787,7 @@ def relation_issues(notes, today, problems=None):
                     if source.props.get("status") != "Superseded" or audience(source.props) != projects or number(key) >= number(note.name):
                         warn(note, "Invalid replacement chain.", True)
                 elif field in DEPENDENCIES:
-                    if not usable_source(source, projects, today):
+                    if not usable_source(source, projects, today) or (field == "derived_from" and supported_by_notes(source.props)):
                         warn(note, f"{key} is no longer eligible.")
                     if key not in versions:
                         versions[key] = evidence_version(source)
@@ -864,6 +866,8 @@ def prepare_relations(notes, data):
             if field in DEPENDENCIES:
                 if not usable_source(target, projects, today) or target.name in issues:
                     die(f"Refused: recheck the evidence for {key} first.")
+                if field == "derived_from" and supported_by_notes(target.props):
+                    die("Refused: cite the original observations, not a conclusion based on them.")
                 versions.append(evidence_version(target))
             targets.append((label, target))
     return versions, targets
@@ -872,11 +876,31 @@ def prepare_relations(notes, data):
 def import_relations(notes, data):
     if "source_versions" in data:
         die("Entry refused: new records source_versions itself.")
+    captured = [line for brief in data["briefs"] for line in brief.splitlines() if line.startswith("Derived from:")]
+    if captured:
+        if len(captured) != 1 or len(data["briefs"]) != 1:
+            die("Entry refused: import a traced Research brief separately.")
+        project = BRIEF.match(data["briefs"][0])[3]
+        if not project or audience(data) != {current_project(notes, project)[0].casefold()}:
+            die("Entry refused: keep a traced conclusion in the project of its brief.")
+        keys = [item.split("@")[0] for item in captured[0][len("Derived from:"):].split()]
+        if data.setdefault("derived_from", keys) != keys:
+            die("Entry refused: keep the original sources in order.")
     if not any(field in data for field in RELATIONS):
         return []
     versions, targets = prepare_relations(notes, data)
+    if captured and captured[0] != "Derived from: " + " ".join(versions[:len(keys)]):
+        die("Entry refused: a source changed after capture. Recheck the conclusion and defer this brief.")
     if versions:
         data["source_versions"] = versions
+    if "derived_from" in data:
+        for note in notes.values():
+            if (note.kind == "entries" and note.props.get("status") == "Current"
+                    and set(as_list(note.props.get("derived_from"))) == set(data["derived_from"])
+                    and audience(note.props) == audience(data) and note.props.get("summary") == " ".join(data["summary"].split())
+                    and note.props.get("applies_when") == " ".join(data["applies_when"].split())
+                    and sorted(as_list(note.props.get("source_versions"))) == sorted(versions)):
+                die("Entry refused: this synthesis already exists. Review it before recording a new conclusion.")
     return targets
 
 
@@ -1973,6 +1997,10 @@ def add(args):
         problems.append("the date of an owner's correction is written by add --correction")
     if args.correction and args.project.strip().casefold() == ALL.casefold():
         problems.append("a correction belongs to one project until it is verified; name the project where the owner made it")
+    if re.search(r"(?im)^\s*Derived from\s*:", body):
+        problems.append("use --derived-from to record source versions")
+    if args.derived_from and (args.type != "Research" or args.correction):
+        problems.append("use --derived-from only for a Research brief without --correction")
     if re.search(r"(?im)^\s*Grounding\s*:", body):
         problems.append("a Grounding line is written by the hook, not by the agent")
     if len(body) > 6000:
@@ -1993,6 +2021,11 @@ def add(args):
     trailer = f"\nBrief ID: {receipt}\nSuggested type: {args.type}\nDate: {args.date or dt.date.today()}\n" + (f"Model: {args.model}\n" if args.model else "")
     trailer += f"Owner said: {dt.date.today()}\n" if args.correction else ""
     with locked():
+        if args.derived_from:
+            notes = load_wiki(("entries", "guidelines", "projects"))
+            scope = current_project(notes, project)[0]
+            versions, _ = prepare_relations(notes, dict(projects=[scope], entry_type="Research", derived_from=args.derived_from))
+            trailer += "Derived from: " + " ".join(versions) + "\n"
         limits = active_thresholds(saved_thresholds())
         restore_briefs()
         append(INBOX / "inbox.md", f"\n{header}\n{body}{trailer}")
@@ -2494,14 +2527,18 @@ def register_domain(args):
     print(f"{'Reused' if row else 'Registered'} domain {name} ({(row or proposed)[1]}).")
 
 
-def owner_words(briefs):
-    """Read the dates and projects of the owner's corrections from the claimed briefs. A keeper's copy proves nothing."""
+def claimed_evidence(briefs):
+    """Check a traced original and look up owner corrections before trusting the keeper's copy."""
     receipts = {receipt_id(brief) for brief in briefs} - {None, ""}
     found = {}
     for path in INBOX.glob("importing-*.md") if receipts else ():
         for header, body in split_briefs(load(path))[1]:
+            if receipt_id(body) not in receipts:
+                continue
+            if "\nDerived from: " in body and [original((header, body))] != [brief.strip() for brief in briefs]:
+                die("Entry refused: import the original traced brief separately and in full.")
             said = re.search(r"(?m)^Owner said: (\d{4}-\d{2}-\d{2})$", body)
-            if said and header[3] and valid_date(said[1]) and receipt_id(body) in receipts:
+            if said and header[3] and valid_date(said[1]):
                 found[header[3]] = max(said[1], found.get(header[3], ""))
     return found
 
@@ -2570,7 +2607,7 @@ def ensure_hubs(notes, data, create):
 
 def correction_date(notes, data):
     """The latest day of the owner's corrections in these briefs, or "". Until Verified, the entry stays in their projects."""
-    said = owner_words(data["briefs"])
+    said = claimed_evidence(data["briefs"])
     if said and data["confidence"] != "Verified":
         own = {current_project(notes, name)[0] for name in said}
         if {name.casefold() for name in data["projects"]} - {name.casefold() for name in own}:
@@ -6465,6 +6502,7 @@ def command_parser(requested=None):
     sub.add_argument("--author", type=author, metavar="NAME", required=True, help="Claude, Codex, Copilot, another product in one capitalised word, or Owner")
     sub.add_argument("--project", required=True)
     sub.add_argument("--type", choices=TYPES, default="Lesson")
+    sub.add_argument("--derived-from", nargs="+", metavar="JRN-ID", help="pin at least two original sources of a Research brief")
     sub.add_argument("--date", default="")
     sub.add_argument("--model", default="", help="optional: the model you run on, as your client names it; leave it out when you do not know it")
     sub.add_argument("--correction", action="store_true", help="the owner corrected the work and agreed to record this brief: add today's date as their word")

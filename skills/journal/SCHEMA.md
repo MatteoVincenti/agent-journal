@@ -111,11 +111,14 @@ Optional lists in an entry's frontmatter record the direction of a relationship.
 
 | Field | Meaning of the listed IDs |
 | --- | --- |
+| `derived_from` | At least two distinct sources for a Research conclusion. Cite the underlying entries directly. |
 | `depends_on` | Prerequisites that must still hold for this advice to apply. |
 | `supersedes` | Current entries this one replaces in exactly the same set of projects. The tool changes their status to Superseded when it creates the replacement. |
 | `contradicts` | Entries that disagree under comparable conditions. Both claims remain available for review. |
 
-An entry in `depends_on` must be Verified or Observed, within its deadline and free of unresolved source warnings. A dependent entry cannot support a rule as independent evidence. The tool records the source IDs and digests in `source_versions`. Never refresh these by hand.
+Sources for `derived_from` and `depends_on` must also be Verified or Observed, within their deadlines and free of unresolved source warnings. For `derived_from` use the original entries, excluding those that rely on other entries through either field. Neither a derived entry nor a dependent one can support a rule as an independent source. A `related` link alone carries none of these meanings.
+
+For a new conclusion, `add --type Research --derived-from JRN-12 JRN-45` records the versions in a `Derived from:` line. The keeper passes that brief intact to `new` in the original project, even when all sources are shared. The command checks those versions again before writing and fills in `derived_from`. It also records versions for dependencies. The tool owns `source_versions`, a list of `ID@digest` values. The digest covers the advice, conditions, evidence and source metadata. Changes to Links, Diagram, History, keywords or confirmation counts alone leave it intact. Omit `source_versions` from the JSON. Never refresh a digest by hand to silence a warning.
 
 If a source changes or no longer qualifies, `find` and `read` warn that the affected advice needs review. A change can affect several entries through successive dependencies. The prompt hook and the session overview withhold that advice. Inspect the sources and record any revised conclusion with fresh evidence. When an entry is Superseded, `read` follows explicit replacements only where the chain identifies a unique successor.
 
@@ -370,7 +373,7 @@ Each Markdown decision record keeps the rows and a digest of each original brief
 
 **Promote.** An entry that holds in two or more projects lists them all in `projects`. `stats` prints them on a `PROMOTE:` line, and the owner decides whether each holds for all projects, for projects that use a given technology (`applies_when` names it), or only for the projects listed. Different choices in different projects on the same subject are separate entries, not a contradiction.
 
-**Consolidate.** The curator writes the rules of one domain, then `consolidate <IDs> --into "<guideline>"` marks the entries. `stats` lists the domains with enough entries to consolidate (default 20, overridden by `JOURNAL_CONSOLIDATE_ENTRIES`). The keeper adds the domain of every contradicted or suspended rule to `CONSOLIDATE:` and the session passes each request to the curator regardless of the count. Entries with `depends_on` do not count toward the consolidation threshold.
+**Consolidate.** The curator writes the rules of one domain, then `consolidate <IDs> --into "<guideline>"` marks the entries. `stats` lists the domains with enough entries to consolidate (default 20, overridden by `JOURNAL_CONSOLIDATE_ENTRIES`). The keeper adds the domain of every contradicted or suspended rule to `CONSOLIDATE:` and the session passes each request to the curator regardless of the count. Entries with `derived_from` or `depends_on` do not count toward the consolidation threshold.
 
 **Lint.** `check` reports missing fields, invalid `checked` and `valid_until` dates, rule sources that do not exist, duplicate numbers and bodies, broken or one-sided links, diagrams that disagree with Links, incomplete rules, index gaps and text that looks like a credential. Expired dates remain valid data. Two Current entries that contradict each other need a reader: the keeper and the curator look for them in the notes they handle.
 
