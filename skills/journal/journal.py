@@ -1630,6 +1630,36 @@ def find(args):
     record_usage("retry" if args.retry else "find", len(results) + len(briefs), size, started)
 
 
+def journal_id_counts(notes):
+    # A follow-up read resolves IDs across the whole wiki, including retired rules and uncited entries.
+    ids = collections.Counter(short(note.name) for note in notes.values() if note.kind == "entries")
+    ids.update(key for note in notes.values() if note.kind == "guidelines" for key, _, _ in rules(note))
+    return ids
+
+
+def unambiguous_source(source, ids):
+    identity = short(source.name)
+    return (re.fullmatch(r"JRN-[1-9][0-9]*", identity) is not None and source.name.startswith(identity + " ")
+            and source.props.get("entry_id") == identity and ids[identity] == 1)
+
+
+def approved_replacements(notes, today):
+    """Map exact source names to rules an agent can follow. Build once per read of Consolidated entries."""
+    ids = journal_id_counts(notes)
+    replacements = collections.defaultdict(list)
+    for guide in notes.values():
+        if guide.kind != "guidelines" or guide.props.get("status") not in ("Approved", "Per-rule"):
+            continue
+        for key, title, body, sources in eligible_rules(guide, notes):
+            if rule_status(guide, key, title, body) != "Approved" or not re.search(r"^- Do: \S", body, re.M):
+                continue
+            if ids[key] != 1 or any(not unambiguous_source(source, ids) or expiry_issue(source, today) for source in sources):
+                continue
+            for source in sources:
+                replacements[source.name].append(key)
+    return replacements
+
+
 def read(args):
     if args.language is not None and (not args.suggest or not LANGUAGE_CODE.fullmatch(args.language)):
         die("Use --language with --suggest and a two- or three-letter language code.")
@@ -1638,9 +1668,14 @@ def read(args):
     notes = load_readable_wiki()
     entries = {short(note.name): note for note in notes.values() if note.kind == "entries"}
     ruled = {rule: (note, title, body) for note in notes.values() if note.kind == "guidelines" for rule, title, body in rules(note)}
+    replacements = None
 
     def rule_warnings(body):
-        return expiry_warnings((notes[name] for name in source_names(body) if name in notes), today)
+        sources = [notes.get(name) for name in source_names(body)]
+        warnings = expiry_warnings((source for source in sources if source), today)
+        if not sources or any(source_problem(source) for source in sources):
+            warnings.append("Missing or ineligible sources. Use this rule for review only. Run journal.py check.")
+        return warnings
 
     parts = []
     read_ids = set()
@@ -1653,7 +1688,8 @@ def read(args):
             status = rule_status(note, rule, title, body)
             warnings = "".join(f"Warning: {warning}\n" for warning in rule_warnings(body))
             body = re.sub(r"\[\[(JRN-\d+)[^\]]*\]\]", r"\1", body)
-            parts.append(f"{rule} {title} [{status}, {note.name}]\n{warnings}{body}")
+            scope = f"- Scope: {note.props['scope']}\n" if note.props.get("scope") else ""
+            parts.append(f"{rule} {title} [{status}, {note.name}]\n{warnings}{scope}{body}")
             continue
         note = ruled[rule][0] if rule in ruled else entries.get(short(key.upper() if key.upper().startswith("JRN-") else key)) or notes.get(key)
         if note is None:
@@ -1674,12 +1710,15 @@ def read(args):
         elif note.kind == "guidelines":
             for rule_id, _, body in rules(note):
                 if rule_id == rule or "Rules" in wanted:
-                    head += "".join(f"\nWarning: {rule_id} source {warning}" for warning in rule_warnings(body))
+                    head += "".join(f"\nWarning: {rule_id} {warning}" for warning in rule_warnings(body))
         if props.get("status") == "Consolidated":
-            replaced = [key for key, (_, title, body) in ruled.items()
-                        if "(Retired" not in title and note.name in source_names(body) and not rule_warnings(body)]
+            if replacements is None:
+                replacements = approved_replacements(notes, today)
+            replaced = replacements.get(note.name)
             if replaced:
                 head += f"\nConsolidated: follow {', '.join(replaced)} instead."
+            else:
+                head += "\nConsolidated: history only. No rule is ready to follow. Recheck the evidence."
         elif props.get("status") == "Superseded":
             head += "\nSuperseded: history only. See Links for the note that replaces it."
         parts.append(head + "".join(f"\n## {h}\n{content[h]}" for h in wanted if h in content))
@@ -5282,9 +5321,7 @@ def entry_finding(note, today, actual):
 
 def review_impact(notes, project, today, actual, ignored):
     """Group exact, eligible citations by rule. A version difference alone never withholds advice."""
-    # A follow-up read resolves IDs across the whole wiki, including retired rules and uncited entries.
-    ids = collections.Counter(short(note.name) for note in notes.values() if note.kind == "entries")
-    ids.update(key for note in notes.values() if note.kind == "guidelines" for key, _, _ in rules(note))
+    ids = journal_id_counts(notes)
     findings, affected = {}, []
     for guide in notes.values():
         if guide.kind != "guidelines" or guide.props.get("status") not in GUIDE_STATES:
@@ -5293,9 +5330,7 @@ def review_impact(notes, project, today, actual, ignored):
             issues = []
             for source in sources:
                 if source.name not in findings:
-                    identity = short(source.name)
-                    if (not re.fullmatch(r"JRN-[1-9][0-9]*", identity) or not source.name.startswith(identity + " ")
-                            or source.props.get("entry_id") != identity or ids[identity] != 1):
+                    if not unambiguous_source(source, ids):
                         die("Invalid or ambiguous source ID in --impact. Run journal.py check.")
                     finding = entry_finding(source, today, actual) if visible_entry(source, project) else None
                     if finding and valid_date(source.props.get("checked")):
