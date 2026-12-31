@@ -1643,9 +1643,8 @@ def unambiguous_source(source, ids):
             and source.props.get("entry_id") == identity and ids[identity] == 1)
 
 
-def approved_replacements(notes, today):
+def approved_replacements(notes, today, ids):
     """Map exact source names to rules an agent can follow. Build once per read of Consolidated entries."""
-    ids = journal_id_counts(notes)
     replacements = collections.defaultdict(list)
     for guide in notes.values():
         if guide.kind != "guidelines" or guide.props.get("status") not in ("Approved", "Per-rule"):
@@ -1670,10 +1669,14 @@ def read(args):
     ruled = {rule: (note, title, body) for note in notes.values() if note.kind == "guidelines" for rule, title, body in rules(note)}
     replacements = None
 
+    @functools.cache
+    def id_counts():
+        return journal_id_counts(notes)
+
     def rule_warnings(body):
         sources = [notes.get(name) for name in source_names(body)]
         warnings = expiry_warnings((source for source in sources if source), today)
-        if not sources or any(source_problem(source) for source in sources):
+        if not sources or any(source_problem(source) or not unambiguous_source(source, id_counts()) for source in sources):
             warnings.append("Missing or ineligible sources. Use this rule for review only. Run journal.py check.")
         return warnings
 
@@ -1713,7 +1716,7 @@ def read(args):
                     head += "".join(f"\nWarning: {rule_id} {warning}" for warning in rule_warnings(body))
         if props.get("status") == "Consolidated":
             if replacements is None:
-                replacements = approved_replacements(notes, today)
+                replacements = approved_replacements(notes, today, id_counts())
             replaced = replacements.get(note.name)
             if replaced:
                 head += f"\nConsolidated: follow {', '.join(replaced)} instead."
