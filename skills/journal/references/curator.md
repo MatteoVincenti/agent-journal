@@ -41,6 +41,7 @@ Settle each one in this run, however few entries wait and whether or not the ent
 ## Which entries qualify
 
 - Status Current, projects containing "All projects", and a main subject in this domain, judged from summary and What to do, not from topics. Rules are knowledge that holds across projects; the decisions of one project stay entries, which `find` shows in that project. An entry of two or more projects becomes "All projects" only when the owner says so (`PROMOTE:`).
+- Exclude entries with `depends_on` from rule sources. Inspect the underlying evidence directly. Count only independent entries that qualify on their own.
 - Confidence Verified or Observed. An Unverified claim, or a sentence marked "Unverified:" or "from memory", goes under Open points and never into a rule's Do.
 - A source with an expired or malformed `valid_until` cannot support a recommendation. Review it before consolidation. A missing `checked` date or a different tool version calls for verifying the conditions.
 - At most 30 entries per run, oldest first. Say how many are left.

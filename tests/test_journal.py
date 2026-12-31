@@ -3688,6 +3688,50 @@ class JournalTest(unittest.TestCase):
         self.assertNotIn("JRN-1", other)
         self.assertIn("1 more in other projects", other)
 
+    def test_dependencies_propagate_a_changed_source(self):
+        for title, source in (("Measure the build", "JRN-1"), ("Test the deployment", "JRN-4")):
+            result = self.create(title=title, projects=["my-app"], depends_on=[source])
+            self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn("Recheck", self.run_tool("read", "JRN-5").stdout)
+        before = self.tree()
+        invalid = self.create(projects=["my-app"], supersedes=["JRN-1"], depends_on=["JRN-5"])
+        self.assertEqual(2, invalid.returncode)
+        self.assertEqual(before, self.tree())
+        self.edit("JRN-1", "status: Current", "status: Superseded")
+        for key in ("JRN-4", "JRN-5"):
+            self.assertIn("Recheck", self.run_tool("read", key).stdout)
+
+    def test_supersedes_follows_only_an_explicit_chain(self):
+        for title, extra in (("Choose the linter version", dict(supersedes=["JRN-1"])),
+                             ("Retry the linter", dict(related=["JRN-1"])),
+                             ("Pin the updated version", dict(supersedes=["JRN-4"]))):
+            made = self.create(title=title, projects=["my-app"], **extra)
+            self.assertEqual(0, made.returncode, made.stderr)
+        self.assertIn("Replacement: JRN-4 -> JRN-6", self.run_tool("read", "JRN-1").stdout)
+        self.assertNotIn("JRN-5", self.run_tool("read", "JRN-1").stdout)
+        self.assertIn("- Supersedes: [[JRN-4 ", self.note("JRN-6").read_text(encoding="utf-8"))
+        self.assertEqual(0, self.run_tool("check").returncode)
+        self.assertIn("JRN-1", self.run_tool("read", "JRN-4").stdout)
+        self.edit("JRN-6", "status: Current", "status: Current\nvalid_until: 2000-01-01")
+        self.assertNotIn("Replacement:", self.run_tool("read", "JRN-1").stdout)
+        self.edit("JRN-6", "valid_until: 2000-01-01", "valid_until: 2099-01-01")
+        self.edit("JRN-5", "status: Current", "status: Current\nsupersedes:\n  - JRN-1")
+        self.assertNotIn("Replacement:", self.run_tool("read", "JRN-1").stdout)
+        self.edit("JRN-5", "entry_id: JRN-5", "entry_id: JRN-9")
+        self.assertNotIn("Replacement:", self.run_tool("read", "JRN-1").stdout)
+
+    def test_relations_refuse_ambiguous_or_inconsistent_changes(self):
+        before = self.tree()
+        for fields in (dict(supersedes=["JRN-1"]), dict(supersedes=["JRN-3"]), dict(depends_on=["JRN-4"]),
+                       dict(contradicts=["JRN-2"]), dict(supersedes=["JRN-1"], projects=["my-app"], depends_on=["JRN-1"]),
+                       dict(source_versions="forged"), dict(contradicts="JRN-1")):
+            result = self.create(**fields)
+            self.assertEqual(2, result.returncode, result.stderr)
+        self.assertEqual(before, self.tree())
+        self.edit("JRN-1", "status: Current", "status: Current\ndepends_on:\n  - JRN-1")
+        self.assertIn("invalid-relation", self.run_tool("check").stdout)
+        self.assertIn("Recheck", self.run_tool("read", "JRN-1").stdout)
+
     def test_a_rule_is_found_through_the_entry_it_absorbed(self):
         self.assertIn("TST-1 Prefer the anchored pattern", self.run_tool("find", "wombat", "boundary").stdout)
         self.assertIn("Anchor the pattern on both sides", self.run_tool("read", "TST-1").stdout)
