@@ -425,6 +425,28 @@ test("the arrows of the keyboard choose the agent", async ({ page }) => {
   await expect(page.locator("#cmd-first")).toContainText("--symlink");
 });
 
+test("a visitor can check the sources of a conclusion and review conflicting notes", async ({ page }) => {
+  await page.goto("./");
+  const ask = page.locator("#ask");
+  await ask.getByRole("button", { name: "Recheck after an upgrade" }).click();
+  await expect(ask.getByText("review --questions", { exact: true })).toBeVisible();
+  await ask.getByRole("button", { name: "Find advice" }).click();
+  await expect(ask.getByText("If a conclusion depends")).toBeVisible();
+  const summary = await (await page.request.get("./llms.txt")).text();
+  for (const [id, evidence, section] of [
+    ["research", "both source IDs and their versions", "reuse-a-conclusion"],
+    ["review-questions", "checks for missing evidence", "choose-what-to-check-next"],
+  ]) {
+    const row = page.locator(`#faq #${id}`);
+    await row.locator("summary").click();
+    await expect(row.getByText(evidence)).toBeVisible();
+    const link = await row.getByRole("link").getAttribute("href");
+    expect(link).toContain(`/README.md#${section}`);
+    expect(summary).toContain(link);
+    expect(summary).toContain(evidence);
+  }
+});
+
 test("the page names the release, the limits and the ways to contribute", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByRole("contentinfo")).toContainText(/\d+\.\d+\.\d+, \d{1,2} [A-Z][a-z]+ \d{4}/);
@@ -435,7 +457,7 @@ test("the page names the release, the limits and the ways to contribute", async 
   await expect(page.locator("#contribute").getByRole("link", { name: "Matteo Vincenti" })).toHaveAttribute("href", PROFILE);
   await expect(page.locator("#limits").getByRole("listitem")).toHaveCount(5);
   await expect(page.getByText("The benefit for your work has not been measured.")).toBeVisible();
-  await expect(page.locator("#faq").getByRole("heading", { level: 3 })).toHaveCount(10);
+  await expect(page.locator("#faq").getByRole("heading", { level: 3 })).toHaveCount(12);
   const ways = { "Report a problem": "/issues/new/choose", "Fix something small": "/blob/main/CONTRIBUTING.md", "Change something large": "/issues", "Report a vulnerability": "/blob/main/SECURITY.md" };
   for (const [name, path] of Object.entries(ways)) await expect(page.locator("#contribute").getByRole("link", { name })).toHaveAttribute("href", CODE + path);
 });

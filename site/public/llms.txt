@@ -25,7 +25,7 @@ Finish with the report of step 7.
 ## Limits
 
 - It does not promise a gain. The benefit for your work has not been measured.
-- It does not understand meaning. It compares words, so a question asked in an unexpected way can be missed.
+- It does not understand meaning. It compares words. It can miss a question or a conflict between notes when the wording differs.
 - It does not guard secrets. A filter stops common credentials only. Keep them out.
 - It does not sync. The folder stays on one computer.
 - It does not speak first in Copilot CLI. There the agent has to search. Automatic suggestions need a hook in Claude Code or Codex, or the plugin in OpenCode.
@@ -39,6 +39,14 @@ Install Agent journal for both. They search and write the same folder of Markdow
 ### Can I start in Claude Code and continue in Codex?
 
 Yes. Ask your agent to open a piece of work. It writes the goal, the plan, the next step and your decisions in one file of the journal and gives you a number, such as WRK-12. In the other agent write “continue WRK-12”. If you change your mind there, the first session hears it with your next message, when the optional hooks are on, and stops to ask you if the change goes against its task. A yes that you give in one session never counts in the other. When the work is done, the file goes to the archive of the journal. [Read how it works](https://github.com/MatteoVincenti/agent-journal/blob/v1.14.0/README.md#continue-work-in-another-agent).
+
+### What if a source changes after I save a conclusion?
+
+One note says a preview stays out of date after a rebuild. Another shows that the build keeps the preview cache. With your approval, the agent can save a Research brief explaining when to clear the cache. It records both source IDs and their versions. If either note changes after import, the journal warns you when you look up the conclusion and stops suggesting it automatically. [See how to save a conclusion](https://github.com/MatteoVincenti/agent-journal/blob/v1.14.0/README.md#reuse-a-conclusion).
+
+### What if two notes disagree?
+
+“Enable the cache” and “Disable the cache” can both be right for different tool versions. Ask your agent to run review --questions. It lists recorded disagreements, flags some opposing instructions under matching conditions and suggests checks for missing evidence. You decide what to test. The report leaves your notes unchanged. [See what the report covers](https://github.com/MatteoVincenti/agent-journal/blob/v1.14.0/README.md#choose-what-to-check-next).
 
 ### Claude Code has its own memory. Why add a journal?
 
