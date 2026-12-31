@@ -3294,7 +3294,7 @@ def context(args):
     if needs_review:
         include("Some advice needs a date check. Run journal.py review before relying on it.")
     if needs_sources:
-        include("Some advice needs a source check. Recheck the underlying evidence.")
+        include("Some advice needs a source check. Run journal.py review --questions.")
     # Long global rules can otherwise crowd out every project-specific finding.
     for line in entries[:1] + rules_to_show + entries[1:]:
         include("- " + line)
@@ -5660,10 +5660,19 @@ def review_entries(notes, project, today, actual):
     return dict(entries=counts, recheck=recheck, suspended_rules=suspended)
 
 
-# Order is the priority of a check.
+# Order is the priority of a check. Return only the first evidence gap per entry.
 QUESTION_CHECKS = {
     "contradicts": "Compare the linked claims and conditions. Can the same input reproduce both results on one version?",
+    "source_review": "Read the original sources again. Which part of the conclusion still has independent support?",
+    "expired": "Reproduce the original result with current inputs before relying on it again.",
+    "invalid_valid_until": "Check the source for its actual deadline before using this advice.",
     "opposite_advice": "Compare conditions first. If they match, test each alternative on the same disposable input.",
+    "version_mismatch": "Compare the recorded and supplied versions on the same example. Does the result change?",
+    "missing_evidence": "Find the original observation or reproduce the result with a recorded input and output.",
+    "unverified": "Test the claim and one case just outside its stated conditions.",
+    "missing_checked": "Look for a dated test of the listed tools. If none exists, repeat the check and record the date.",
+    "invalid_checked": "Verify the date of the last successful test against the original evidence.",
+    "needs_repeat": "Repeat the observation in a fresh session and compare the outcome with the original evidence.",
 }
 
 
@@ -5680,6 +5689,20 @@ def advice_direction(note, advice):
     scope = (str(props["domain"]), str(props["applies_when"]), tuple(sorted(as_list(props.get("tools")))))
     action = "use" if verb in ("use", "avoid") else "enable"
     return (scope, action, subject), (verb == action) != bool(negative)
+
+
+def evidence_gap(note, evidence, issues, today, actual):
+    finding = entry_finding(note, today, actual)
+    reasons = set(finding["reasons"]) if finding else set()
+    if issues.get(note.name):
+        reasons.add("source_review")
+    if not evidence:
+        reasons.add("missing_evidence")
+    if note.props.get("confidence") == "Unverified":
+        reasons.add("unverified")
+    if note.props.get("confidence") == "Observed" and not re.fullmatch(r"[1-9]\d{0,3}", str(note.props.get("confirmed", ""))):
+        reasons.add("needs_repeat")
+    return next((reason for reason in QUESTION_CHECKS if reason in reasons), None)
 
 
 def review_questions(notes, project, today, actual, args):
@@ -5700,6 +5723,9 @@ def review_questions(notes, project, today, actual, args):
             if target != key and target in entries:
                 questions[tuple(sorted((key, target), key=number))] = "contradicts"
         body = sections(note.text)
+        gap = evidence_gap(note, body.get("Evidence"), issues, today, actual)
+        if gap:
+            questions[key,] = gap
         if issues.get(note.name) or expiry_issue(note, today):
             continue
         direct = advice_direction(note, body.get("What to do", ""))
@@ -6675,7 +6701,7 @@ def command_parser(requested=None):
     sub.add_argument("--all-projects", action="store_true")
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
     sub.add_argument("--impact", action="store_true", help="group sources needing review by eligible shared rule")
-    sub.add_argument("--questions", action="store_true", help="suggest checks for possible conflicts")
+    sub.add_argument("--questions", action="store_true", help="suggest checks for possible conflicts and evidence gaps")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
     sub.add_argument("--receipt", metavar="ID", type=nonempty_receipt, help="show the quote check for one visible Brief ID")
     sub.add_argument("--transcript", type=Path, help="recheck earlier output in a local session log without editing the brief")

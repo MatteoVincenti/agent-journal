@@ -124,7 +124,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Know when an answer comes from the journal | read the last line of the reply, which starts with “Journal:” |
 | See which notes help | `journal.py stats --notes` |
 | Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) |
-| Look for conflicting advice | [`journal.py review --questions`](#choose-what-to-check-next) |
+| Look for conflicting advice or missing checks | [`journal.py review --questions`](#choose-what-to-check-next) |
 | Trace a version change or expired source to shared rules | [`journal.py review --impact`](#which-rules-need-review) |
 | Set import and consolidation thresholds for all clients using a vault | [`journal.py thresholds`](#configure-thresholds) |
 | See whether a newer release exists | `journal.py update` asks GitHub and installs nothing |
@@ -234,15 +234,15 @@ Use `--tool` once per known tool version. The command compares dotted numbers fo
 
 ### Choose what to check next
 
-Ask your agent to look for conflicting advice. For a read-only list of suggested checks, run the following command from the project folder with your journal's path.
+Ask your agent to look for conflicting advice and gaps in the evidence. For a read-only list of suggested checks, run the following command from the project folder with your journal's path.
 
 ```bash
 python3 /path/to/journal/tools/journal.py review --questions
 ```
 
-Open the listed IDs with `read`. For example, “Use the cache” and “Avoid the cache” may both be right if the notes describe different versions. Compare the conditions and decide which test, if any, would settle the question.
+Open the listed IDs with `read`. For example, “Use the cache” and “Avoid the cache” may both be right if the notes describe different versions. Compare the conditions and decide which test, if any, would settle the question. A finding seen only once may need another run.
 
-The report covers Current entries visible to this project. It checks recorded disagreements and a limited set of opposite instructions. It can miss conflicts expressed in other words. It runs no tests and edits no notes. Use [the report options](skills/journal/SCHEMA.md#review-questions) to select a project or read the result as JSON.
+The report covers Current entries visible to this project. It checks recorded disagreements and a limited set of opposite instructions. It can miss conflicts expressed in other words. It runs no tests and edits no notes. Use [the report options](skills/journal/SCHEMA.md#review-questions) to select a project, supply known versions or read the result as JSON.
 
 ### Which rules need review?
 

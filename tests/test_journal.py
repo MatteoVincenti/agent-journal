@@ -3734,7 +3734,7 @@ class JournalTest(unittest.TestCase):
         self.assertNotIn("Recheck", self.run_tool("read", "JRN-1").stdout)
         context = self.run_tool("context", "--project", "my-app").stdout
         self.assertNotIn("JRN-5", context)
-        self.assertIn("source check", context)
+        self.assertIn("review --questions", context)
         self.assertEqual(before["raw/entries/JRN-5.md"], self.tree()["raw/entries/JRN-5.md"])
 
     def test_research_refuses_a_changed_source_while_waiting(self):
@@ -3813,6 +3813,8 @@ class JournalTest(unittest.TestCase):
         self.edit("JRN-1", "status: Current", "status: Superseded")
         for key in ("JRN-4", "JRN-5"):
             self.assertIn("Recheck", self.run_tool("read", key).stdout)
+        report = self.review("--questions", "--project", "my-app")
+        self.assertEqual([["JRN-4"], ["JRN-5"]], [q["ids"] for q in report["questions"] if q["reason"] == "source_review"])
 
     def test_questions_find_opposite_advice_only_in_matching_conditions(self):
         for i, changes in enumerate((
@@ -3845,6 +3847,43 @@ class JournalTest(unittest.TestCase):
         target.write_text(target.read_text(encoding="utf-8").replace("status: Current", "status: Superseded"), encoding="utf-8")
         self.assertNotIn("JRN-4", json.dumps(self.review(*args)))
         self.assertNotIn("contradicts", json.dumps(self.review(*args)))
+
+    def test_questions_rank_evidence_gaps_without_writing_or_executing_tools(self):
+        for i, fields in enumerate((dict(confidence="Observed"), dict(confidence="Unverified"),
+                                    dict(tools=["Widget 1.0"]), dict(valid_until="2001-01-01"))):
+            self.assertEqual(0, self.create(title=f"Test {i}", **fields).returncode)
+        (self.vault / "tools/.journal.lock").unlink()
+
+        def snapshot():
+            return {p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None) for p in self.vault.rglob("*")}
+
+        before = snapshot()
+        args = ("--questions", "--project", "zebra-tool", "--tool", "Widget=2.0", "--tool", "Other=nightly",
+                "--tool", f"touch {self.home}/executed=1.0")
+        report = self.review(*args)
+        self.assertEqual(report, self.review(*args))
+        self.assertEqual(1, report["ignored_tools"])
+        self.assertEqual(0, report["remaining"])
+        self.assertEqual([("JRN-7", "expired"), ("JRN-6", "version_mismatch"), ("JRN-5", "unverified"),
+                          ("JRN-4", "needs_repeat")], [(q["ids"][0], q["reason"]) for q in report["questions"]])
+        self.assertEqual(before, snapshot())
+        self.assertFalse((self.home / "executed").exists())
+        self.assertNotIn("questions", self.review("--project", "zebra-tool"))
+        self.assertEqual("missing_checked", self.review(*args[:3])["questions"][2]["reason"])
+
+    def test_questions_bound_output_and_reject_conflicting_options(self):
+        for args in (("--impact",), ("--receipt", "f" * 32), ("--transcript", "absent"),
+                     ("--tool", "Widget=1.0", "--tool", "widget=2.0")):
+            result = self.run_tool("review", "--questions", *args)
+            self.assertEqual(2, result.returncode)
+            self.assertNotIn("Traceback", result.stderr)
+        path = next((self.vault / "wiki/entries").glob("JRN-1 *"))
+        text = path.read_text(encoding="utf-8").replace("confidence: Verified", "confidence: Unverified")
+        for i in range(4, 26):
+            (path.parent / f"JRN-{i} Test.md").write_text(text.replace("JRN-1", f"JRN-{i}"), encoding="utf-8")
+        report = self.review("--questions", "--project", "my-app")
+        self.assertEqual(2, report["remaining"])
+        self.assertEqual([[f"JRN-{i}"] for i in range(4, 24)], [item["ids"] for item in report["questions"]])
 
     def test_supersedes_follows_only_an_explicit_chain(self):
         for title, extra in (("Choose the linter version", dict(supersedes=["JRN-1"])),
@@ -3892,6 +3931,8 @@ class JournalTest(unittest.TestCase):
         self.edit("JRN-4", "## Evidence", "## Evidence\nThe previous test is inconclusive.")
         for client in ("claude", "codex"):
             self.assertNotIn("JRN-5", self.submit(question, client=client))
+        review = self.review("--questions", "--project", "my-app")
+        self.assertIn(["JRN-5"], [q["ids"] for q in review["questions"] if q["reason"] == "source_review"])
         self.assertNotIn(b"\tprompt_budget\t", (self.vault / "tools/usage.tsv").read_bytes())
 
     def test_a_rule_is_found_through_the_entry_it_absorbed(self):
