@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-31
+
 ### Added
 
 - A [Research brief](README.md#reuse-a-conclusion) can preserve a conclusion from several notes. The journal tracks the source versions and warns when the conclusion needs review.
@@ -346,7 +348,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.13.1...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.13.1...v1.14.0
 [1.13.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.13.0...v1.13.1
 [1.13.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.11.2...v1.12.0
