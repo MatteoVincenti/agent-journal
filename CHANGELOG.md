@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - A [Research brief](README.md#reuse-a-conclusion) can preserve a conclusion from several notes. The journal tracks the source versions and warns when the conclusion needs review.
 - Entries can name the advice they replace, contradict or depend on. `read` follows explicit replacements.
-- [`review --questions`](README.md#choose-what-to-check-next) suggests checks for possible contradictions without changing the journal.
+- [`review --questions`](README.md#choose-what-to-check-next) suggests checks for possible contradictions and gaps in the evidence without changing the journal.
 
 ## [1.13.1] - 2026-12-31
 

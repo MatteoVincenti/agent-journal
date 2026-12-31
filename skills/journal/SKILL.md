@@ -30,7 +30,7 @@ Each case has its own file. Open it when the case comes up, before you act on it
 | `Open work in this project:`, `WRK-12 was changed`, or the owner wants to open, continue, list or close shared work. A decision touches open work | [Share a piece of work](references/work.md) |
 | `Import due`, or an agent answers with `CONSOLIDATE:`, `OWNER:` or `PROMOTE:`. The owner asks to import, approve a rule, review vocabulary or change the limits | [Import briefs and review rules](references/import.md) |
 | `Update available:`, or the owner asks about a newer version | [A new release](references/release.md) |
-| A source warning, a question about evidence or contradictions, or a new conclusion drawn from several entries | [Review the evidence](references/evidence.md) |
+| A source warning, a question about evidence, gaps or contradictions, or a new conclusion drawn from several entries | [Review the evidence](references/evidence.md) |
 | `find` says “missed translation?”, or the question was not in English and `find` recovers a match that the hook missed | [Suggest a translation](references/translations.md) |
 | `EVOLVE:`, or the owner wants a skill made from approved rules | [Evolve a skill](references/evolve.md) |
 | The owner says that a project was renamed or deleted | [A project is renamed or deleted](references/projects.md) |

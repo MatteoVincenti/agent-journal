@@ -17,7 +17,7 @@ As a developer who combined several findings to diagnose a problem, I want the n
 2. With my agreement the agent records a [Research brief](../../README.md#reuse-a-conclusion). I get a receipt. A source from another private project cannot supply evidence. If a source changes before import, the keeper sets the brief aside for review.
 3. After import a fresh session can find the conclusion and read its sources. It cannot count the same evidence twice by citing the conclusion as an independent source for a rule.
 4. A source changes. The next session sees a warning on explicit lookup. The prompt hook withholds the affected advice. A replacement can lead to a current note. A generic link alone cannot establish which advice replaced it.
-5. On request I get [checks to consider](../../README.md#choose-what-to-check-next). I can compare conflicting instructions before deciding what to test. No check runs or changes the notes on my behalf.
+5. On request I get [checks to consider](../../README.md#choose-what-to-check-next). I can compare conflicting instructions and missing evidence before deciding what to test. No check runs or changes the notes on my behalf.
 
 ## Automated checks
 
@@ -32,6 +32,8 @@ As a developer who combined several findings to diagnose a problem, I want the n
 | Only explicit replacements identify the successor. | `test_supersedes_follows_only_an_explicit_chain` |
 | Opposite advice in comparable conditions invites a check. Different contexts can coexist. | `test_questions_find_opposite_advice_only_in_matching_conditions` |
 | A private contradiction stays within its project and each pair appears once. | `test_questions_keep_explicit_contradictions_private_and_deduplicate` |
+| The report suggests checks without running tools or changing the vault. | `test_questions_rank_evidence_gaps_without_writing_or_executing_tools` |
+| The report bounds its output and rejects incompatible requests. | `test_questions_bound_output_and_reject_conflicting_options` |
 
 ## Manual checks
 
