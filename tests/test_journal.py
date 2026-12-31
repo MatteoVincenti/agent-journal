@@ -3814,6 +3814,38 @@ class JournalTest(unittest.TestCase):
         for key in ("JRN-4", "JRN-5"):
             self.assertIn("Recheck", self.run_tool("read", key).stdout)
 
+    def test_questions_find_opposite_advice_only_in_matching_conditions(self):
+        for i, changes in enumerate((
+            {}, {"what_to_do": "Avoid the cache."}, {"what_to_do": "Use the cache."},
+            {"what_to_do": "Avoid the index."}, {"tools": ["Widget 2.0"]},
+            {"applies_when": "Interactive builds"}, {"projects": ["other-app"]},
+        )):
+            fields = dict(what_to_do="Use the cache.", applies_when="Batch builds", checked="2026-01-01",
+                          tools=["Widget 1.0"])
+            self.assertEqual(0, self.create(title=f"Build {i}", **{**fields, **changes}).returncode)
+        args = ("--questions", "--project", "zebra-tool")
+        pair, = self.review(*args)["questions"]
+        self.assertEqual(["JRN-4", "JRN-5"], pair["ids"])
+        self.assertEqual("opposite_advice", pair["reason"])
+        self.assertEqual([], self.review("--questions", "--project", "other-app")["questions"])
+        text = self.run_tool("review", *args).stdout
+        self.assertIn("JRN-4, JRN-5 [opposite advice]", text)
+        self.assertIn(pair["check"], text)
+        self.assertNotIn("cache", text)
+
+    def test_questions_keep_explicit_contradictions_private_and_deduplicate(self):
+        self.assertEqual(0, self.create(title="Shared test", projects=["All projects"], what_to_do="Use the cache.").returncode)
+        self.assertEqual(0, self.create(title="Private test", what_to_do="Avoid the cache.", contradicts=["JRN-4"]).returncode)
+        args = ("--questions", "--project", "zebra-tool")
+        pair, = self.review(*args)["questions"]
+        self.assertEqual(["JRN-4", "JRN-5"], pair["ids"])
+        self.assertEqual("contradicts", pair["reason"])
+        self.assertEqual([], self.review("--questions", "--project", "my-app")["questions"])
+        target = next((self.vault / "wiki/entries").glob("JRN-4 *"))
+        target.write_text(target.read_text(encoding="utf-8").replace("status: Current", "status: Superseded"), encoding="utf-8")
+        self.assertNotIn("JRN-4", json.dumps(self.review(*args)))
+        self.assertNotIn("contradicts", json.dumps(self.review(*args)))
+
     def test_supersedes_follows_only_an_explicit_chain(self):
         for title, extra in (("Choose the linter version", dict(supersedes=["JRN-1"])),
                              ("Retry the linter", dict(related=["JRN-1"])),

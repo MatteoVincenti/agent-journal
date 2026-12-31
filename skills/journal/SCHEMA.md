@@ -375,7 +375,7 @@ Each Markdown decision record keeps the rows and a digest of each original brief
 
 **Consolidate.** The curator writes the rules of one domain, then `consolidate <IDs> --into "<guideline>"` marks the entries. `stats` lists the domains with enough entries to consolidate (default 20, overridden by `JOURNAL_CONSOLIDATE_ENTRIES`). The keeper adds the domain of every contradicted or suspended rule to `CONSOLIDATE:` and the session passes each request to the curator regardless of the count. Entries with `derived_from` or `depends_on` do not count toward the consolidation threshold.
 
-**Lint.** `check` reports missing fields, invalid `checked` and `valid_until` dates, rule sources that do not exist, duplicate numbers and bodies, broken or one-sided links, diagrams that disagree with Links, incomplete rules, index gaps and text that looks like a credential. Expired dates remain valid data. Two Current entries that contradict each other need a reader: the keeper and the curator look for them in the notes they handle.
+**Lint.** `check` reports missing fields, invalid `checked` and `valid_until` dates, rule sources that do not exist, duplicate numbers and bodies, broken or one-sided links, diagrams that disagree with Links, incomplete rules, index gaps and text that looks like a credential. Expired dates remain valid data. Use [review questions](#review-questions) for possible conflicts. The keeper and curator compare the evidence in the notes they handle.
 
 **Work.** `work/` holds one file for each open piece of work that two agents can continue. It is a plan, not knowledge: searches, imports, vocabulary and rules never read it. The commands `work open`, `update` and `close` write it from labelled text on standard input (`Goal:`, `Plan:`, `Next step:`, `Owner decided:`, `Agent decided:`, `Result:`). `work read WRK-12` prints it with a code of its version, and `update` and `close` refuse an older code. `work list` shows the open work of the current project and marks what has not changed for 14 days. `find` names it in one line above the result. A session that opened, read or changed a piece of work follows it: the post-tool hook notes the version, and the prompt hook names a change by another session once.
 
@@ -388,6 +388,16 @@ The frontmatter holds the project, the times, the last `author`, all `clients` t
 **Usage.** The local file `tools/usage.tsv` holds the date, operation, result count, output characters and elapsed milliseconds. Legacy four-column rows have no timing. Operations are `find`, `retry` for explicitly reformulated searches, `read`, `context`, `prompt`, `prompt_budget` for searches interrupted by the internal timer and `prompt_error` for searches that failed. For `prompt`, a result is a suggestion sent to the agent. Inputs skipped before search leave no row. The timer excludes process startup. Manual searches count pending briefs. No queries, project names or session IDs are recorded. The file is optional and safe to delete.
 
 **Note use.** The local file `tools/note-use.tsv` (mode `0600`) holds one row for each note that reaches an agent: the date, `suggested` or `opened`, and the ID. The prompt hook writes `suggested` when it sends an ID, so a repeat in the same session leaves no row. `read` writes `opened` for each entry or rule it prints. `read --uncounted` leaves no row. Use it during an import. `stats --notes` adds the `Applied:` results of the briefs, counting each receipt once. It combines all projects in the counts and names only the notes visible in the current project unless `--all-projects` is given. `--log off` creates `tools/note-use.off`, which stops the recording in every client. `--log on` removes it. A confirmed `purge` deletes the rows of the entries it removes. The log is safe to delete.
+
+### Review questions
+
+`review --questions [--project NAME] [--tool NAME=VERSION] [--json]` suggests checks for visible Current entries. Use one known version per tool. Run separately from `--impact`, `--receipt` or `--transcript`. It changes no files and runs no tools.
+
+The JSON report has `schema_version: 1`, the local date `as_of`, the count of unsupported version inputs `ignored_tools`, up to 20 `questions` and the count `remaining`. Each question has two entry `ids`, a `reason` and a proposed `check`. The report orders questions by reason and then ID.
+
+- `contradicts` identifies an explicit pair. `opposite_advice` flags a representative pair of short, opposing English instructions in What to do, such as “Enable compression” and “Disable compression”. The domain, conditions, subject and recorded tools including versions must match for this comparison.
+
+Omitted pairs and an empty report do not establish that the advice agrees. A reader must compare the evidence.
 
 ### Rule impact
 
