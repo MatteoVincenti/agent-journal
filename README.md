@@ -124,6 +124,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Know when an answer comes from the journal | read the last line of the reply, which starts with “Journal:” |
 | See which notes help | `journal.py stats --notes` |
 | Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) |
+| Look for conflicting advice | [`journal.py review --questions`](#choose-what-to-check-next) |
 | Trace a version change or expired source to shared rules | [`journal.py review --impact`](#which-rules-need-review) |
 | Set import and consolidation thresholds for all clients using a vault | [`journal.py thresholds`](#configure-thresholds) |
 | See whether a newer release exists | `journal.py update` asks GitHub and installs nothing |
@@ -230,6 +231,18 @@ python3 /path/to/journal/tools/journal.py review --tool "Codex CLI=0.180.0"
 An entry can have an optional `valid_until` date in [its frontmatter](skills/journal/SCHEMA.md#frontmatter). For example, `valid_until: 2027-03-31` includes March 31 in local time. From April 1 the briefing skips the entry and any rule that cites it. A malformed deadline also keeps the advice out of the briefing. `find` and `read` still show a warning. Use `find --all-status` to see a consolidated source. Entries without a deadline stay valid regardless of age. Existing journals need no migration.
 
 Use `--tool` once per known tool version. The command compares dotted numbers for the same tool name without running any tool named in a note. A difference calls for a compatibility check. It leaves confidence and the briefing unchanged.
+
+### Choose what to check next
+
+Ask your agent to look for conflicting advice. For a read-only list of suggested checks, run the following command from the project folder with your journal's path.
+
+```bash
+python3 /path/to/journal/tools/journal.py review --questions
+```
+
+Open the listed IDs with `read`. For example, “Use the cache” and “Avoid the cache” may both be right if the notes describe different versions. Compare the conditions and decide which test, if any, would settle the question.
+
+The report covers Current entries visible to this project. It checks recorded disagreements and a limited set of opposite instructions. It can miss conflicts expressed in other words. It runs no tests and edits no notes. Use [the report options](skills/journal/SCHEMA.md#review-questions) to select a project or read the result as JSON.
 
 ### Which rules need review?
 

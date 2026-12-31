@@ -5660,11 +5660,90 @@ def review_entries(notes, project, today, actual):
     return dict(entries=counts, recheck=recheck, suspended_rules=suspended)
 
 
+# Order is the priority of a check.
+QUESTION_CHECKS = {
+    "contradicts": "Compare the linked claims and conditions. Can the same input reproduce both results on one version?",
+    "opposite_advice": "Compare conditions first. If they match, test each alternative on the same disposable input.",
+}
+
+
+def advice_direction(note, advice):
+    """Match only simple opposite instructions in the same recorded conditions. Preserve case in flags and paths."""
+    props = note.props
+    if not props.get("domain") or not props.get("applies_when") or len(advice) > 160:
+        return None
+    match = re.fullmatch(r"(do not |never |don't )?(use|avoid|enable|disable) ([^\n.!?]+)\.?", advice, re.I)
+    if not match:
+        return None
+    negative, verb, subject = match.groups()
+    verb = verb.casefold()
+    scope = (str(props["domain"]), str(props["applies_when"]), tuple(sorted(as_list(props.get("tools")))))
+    action = "use" if verb in ("use", "avoid") else "enable"
+    return (scope, action, subject), (verb == action) != bool(negative)
+
+
+def review_questions(notes, project, today, actual, args):
+    """Offer tests, never verdicts. Keep note contents and other projects out of both output formats."""
+    ids = journal_id_counts(notes)
+    entries = {}
+    for note in notes.values():
+        if note.kind == "entries" and note.props.get("status") == "Current" and visible_entry(note, project):
+            if not unambiguous_source(note, ids):
+                die("Invalid or ambiguous entry ID in --questions. Run journal.py check.")
+            entries[short(note.name)] = note
+
+    issues = relation_issues(notes, today)
+    questions, directions = {}, {}
+    for key in sorted(entries, key=number):
+        note = entries[key]
+        for target in as_list(note.props.get("contradicts")):
+            if target != key and target in entries:
+                questions[tuple(sorted((key, target), key=number))] = "contradicts"
+        body = sections(note.text)
+        if issues.get(note.name) or expiry_issue(note, today):
+            continue
+        direct = advice_direction(note, body.get("What to do", ""))
+        if direct:
+            # One representative per side avoids comparing every pair in a large group.
+            task, direction = direct
+            directions.setdefault(task, {}).setdefault(direction, key)
+
+    for sides in directions.values():
+        if len(sides) == 2:
+            questions.setdefault(tuple(sides.values()), "opposite_advice")
+    priority = {reason: rank for rank, reason in enumerate(QUESTION_CHECKS)}
+    ordered = sorted(questions, key=lambda keys: (priority[questions[keys]], tuple(map(number, keys))))
+    shown = [dict(ids=keys, reason=questions[keys], check=QUESTION_CHECKS[questions[keys]]) for keys in ordered[:20]]
+    remaining = len(questions) - len(shown)
+    ignored = sum(version is None for _, version in args.tool)
+    if args.json:
+        emit(json.dumps(dict(schema_version=1, as_of=today, ignored_tools=ignored, questions=shown, remaining=remaining)))
+        return
+    lines = [f"Suggested checks on {today}: {len(shown)}. Possible conflicts need human review."]
+    if ignored:
+        lines.append(f"Skipped {ignored} unrecognized tool versions.")
+    for item in shown:
+        lines.append(f"{', '.join(item['ids'])} [{item['reason'].replace('_', ' ')}] {item['check']}")
+    if remaining:
+        lines.append(f"{remaining} more checks. Repeat after resolving the first ones.")
+    emit("\n".join(lines))
+
+
 def review(args):
     """Read the selected project's evidence without logging the review or creating a lock file."""
     today = dt.date.today().isoformat()
     actual = {name.casefold(): (name, version) for name, version in args.tool if version}
     ignored = sum(version is None for _, version in args.tool)
+    if args.questions:
+        if args.impact or args.receipt or args.transcript:
+            die("Use --questions separately from --impact, --receipt and --transcript.")
+        if any(version and version != actual[name.casefold()][1] for name, version in args.tool):
+            die("Use one version per tool in --questions. Run separate reviews for different environments.")
+        with locked(read_only=True):
+            notes = load_wiki(("entries", "guidelines", "projects"))
+            project, _ = current_project(notes, args.project)
+        review_questions(notes, project, today, actual, args)
+        return
     if args.impact:
         if args.receipt or args.transcript:
             die("Use --impact separately from --receipt and --transcript.")
@@ -6596,6 +6675,7 @@ def command_parser(requested=None):
     sub.add_argument("--all-projects", action="store_true")
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
     sub.add_argument("--impact", action="store_true", help="group sources needing review by eligible shared rule")
+    sub.add_argument("--questions", action="store_true", help="suggest checks for possible conflicts")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
     sub.add_argument("--receipt", metavar="ID", type=nonempty_receipt, help="show the quote check for one visible Brief ID")
     sub.add_argument("--transcript", type=Path, help="recheck earlier output in a local session log without editing the brief")

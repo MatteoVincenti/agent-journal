@@ -2,7 +2,7 @@
 type: story
 status: draft
 description: Save a conclusion across sessions and check whether its evidence still supports it.
-read_when: Changing research briefs or entry relations
+read_when: Changing research briefs, entry relations or review questions
 tags: [research, evidence, review]
 related: [stories/review-evidence-impact.md]
 ---
@@ -17,6 +17,7 @@ As a developer who combined several findings to diagnose a problem, I want the n
 2. With my agreement the agent records a [Research brief](../../README.md#reuse-a-conclusion). I get a receipt. A source from another private project cannot supply evidence. If a source changes before import, the keeper sets the brief aside for review.
 3. After import a fresh session can find the conclusion and read its sources. It cannot count the same evidence twice by citing the conclusion as an independent source for a rule.
 4. A source changes. The next session sees a warning on explicit lookup. The prompt hook withholds the affected advice. A replacement can lead to a current note. A generic link alone cannot establish which advice replaced it.
+5. On request I get [checks to consider](../../README.md#choose-what-to-check-next). I can compare conflicting instructions before deciding what to test. No check runs or changes the notes on my behalf.
 
 ## Automated checks
 
@@ -29,8 +30,11 @@ As a developer who combined several findings to diagnose a problem, I want the n
 | A dependency carries a change through to later advice. | `test_dependencies_propagate_a_changed_source` |
 | The prompt hook drops stale research from its suggestions. | `test_stale_research_leaves_prompt_cache` |
 | Only explicit replacements identify the successor. | `test_supersedes_follows_only_an_explicit_chain` |
+| Opposite advice in comparable conditions invites a check. Different contexts can coexist. | `test_questions_find_opposite_advice_only_in_matching_conditions` |
+| A private contradiction stays within its project and each pair appears once. | `test_questions_keep_explicit_contradictions_private_and_deduplicate` |
 
 ## Manual checks
 
 - Use two invented notes in a disposable vault. Decline the offer to save the conclusion and compare the inbox. Accept on a second attempt. Check that the keeper preserves the original brief, conditions and both sources. Offer the same conclusion again and check for a duplicate.
 - In a new session ask about the stale preview. Check that the agent can explain the conclusion and its limits from the journal alone. Change the cache instructions and repeat. Reusing the old advice without checking fails the test.
+- Give the agent two apparently conflicting notes for different tool versions. Ask what to check next. Expect a comparison of the conditions and a proposed test only where uncertainty remains. Compare both notes before and after the review.
