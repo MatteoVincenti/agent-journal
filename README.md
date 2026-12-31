@@ -13,20 +13,20 @@ The [project page](https://matteovincenti.github.io/agent-journal/) follows one 
 
 - One folder of notes outside your repositories, wherever you choose. You can open it with Obsidian or any editor. [Obsidian or Notion?](docs/references/obsidian-or-notion.md) explains when each is worth it.
 - One Python script, standard library only. No server, no database file, no embeddings.
-- One skill in the open [Agent Skills](https://agentskills.io/specification) format, with ready agent and hook files for Claude Code, Codex and GitHub Copilot CLI. Other clients can follow the same procedures without them.
+- One skill in the open [Agent Skills](https://agentskills.io/specification) format, with ready agent and hook files for Claude Code, Codex and GitHub Copilot CLI. OpenCode uses the same skill and has an optional [plugin](skills/journal/SETUP.md#opencode). Other clients can follow the shared procedures.
 - Optional hooks suggest relevant notes when you ask a question, check a new brief's evidence and remind a long session to record what it taught.
 - Two agents: the keeper imports notes, the curator proposes rules. No file names a model, so each client uses its own.
 
 ## Set it up with your agent
 
-**OpenCode CLI 2.7.0 and 1.19.6** can use the shared skill. For automatic suggestions, quote checks and a reminder during long sessions, follow [OpenCode setup](skills/journal/SETUP.md#opencode) from a checkout containing the plugin. The release command below installs `v1.12.0`, which predates the plugin.
-
 If you already have a journal, follow [Update an existing journal](#update-an-existing-journal).
 
-For a **first installation**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.12.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
+**For OpenCode**, [clone the release](skills/journal/SETUP.md#step-2-get-the-files) and ask the agent to follow `skills/journal/SETUP.md` in that copy. The shared skill works on its own. Enable the [optional plugin](skills/journal/SETUP.md#opencode) for automatic suggestions, quote checks, notices about shared work and a reminder during long sessions. We tested OpenCode CLI 2.7.0 and 1.19.6 on Linux with a simulated model provider.
+
+For a **first installation with Claude Code, Codex or GitHub Copilot CLI**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.13.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.12.0 --skill journal -g -a claude-code -a codex -a github-copilot
+npx skills add MatteoVincenti/agent-journal@v1.13.0 --skill journal -g -a claude-code -a codex -a github-copilot
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
@@ -47,7 +47,9 @@ Finish with the report of step 7.
 
 Check the installed version with `python3 "/path/to/your/journal/tools/journal.py" --version`. Saved [thresholds](#configure-thresholds) live in the vault and survive updates. The installer can replace the entire `~/.agents/skills/journal` folder. Move personal files and save local edits outside it before running the command.
 
-Run the [same install command](#set-it-up-with-your-agent) with the new [release tag](https://github.com/MatteoVincenti/agent-journal/releases). `npx` replaces the skill files, including `SKILL.md` and the procedures in `references/`. Your vault still runs its previous script until your agent completes [the update](skills/journal/SETUP.md#update-it). Give it this prompt.
+For OpenCode, use [a fresh clone of the release](skills/journal/SETUP.md#step-2-get-the-files) and ask your agent to follow [Update it](skills/journal/SETUP.md#update-it) in that copy. If you have enabled the plugin, compare the installed file with the new one before replacing it.
+
+For the other three clients, run the [same install command](#set-it-up-with-your-agent) with the new [release tag](https://github.com/MatteoVincenti/agent-journal/releases). `npx` replaces the skill files, including `SKILL.md` and the procedures in `references/`. Your vault still runs its previous script until your agent completes [the update](skills/journal/SETUP.md#update-it). Give it this prompt.
 
 ```text
 I installed the new skill with npx. Read ~/.agents/skills/journal/SETUP.md
@@ -61,9 +63,11 @@ Report the installed version, the active thresholds and the result of the check 
 
 If an update appears incomplete, use the [diagnostic checklist](skills/journal/SETUP.md#diagnose-an-incomplete-update). Check the shared files, the vault script and the selected clients separately. A configured hook still needs a client check. If Claude Code points to a different copy, confirm the destination before changing either copy.
 
-**Upgrading to 1.12.0** requires no note migration or forced import. The vault gets a `work/` folder when you open the first [piece of work](#continue-work-in-another-agent). If you turned the prompt and post-tool hooks on, their commands stay the same and also carry its notices. Since 1.11.2 the skill opens the procedure of each rare case from `references/`. Since 1.11.0 the first search of the day asks GitHub for the latest release. You can [turn it off](#hear-about-a-new-release). If you previously edited thresholds in `journal.py`, the [update procedure](skills/journal/SETUP.md#update-it) moves those choices into a separate file once. Future updates leave that file alone. Existing environment overrides still work. To receive the new instructions on short questions, corrections, the “Journal:” line, new releases and shared work, also replace the journal section in your global instruction files. Setup prints `EXISTS` for a file that already has the section and leaves it alone.
+**Upgrading to 1.13.0** requires no note migration or forced import. The OpenCode plugin is optional. Existing hook commands stay the same.
 
-If you use Claude Code, verify that its link points to the shared skill directory after the update. Follow the [cleanup checks](skills/journal/SETUP.md#check-for-leftover-files) before removing old files. Check the installed skill and the script the clients run. Replace the example vault path with your own.
+If you are coming from a version before 1.12.0, the vault gets a `work/` folder when you open the first [piece of work](#continue-work-in-another-agent). The prompt and post-tool hooks also carry its notices. Since 1.11.2 the skill opens the procedure of each rare case from `references/`. Since 1.11.0 the first search of the day asks GitHub for the latest release. You can [turn it off](#hear-about-a-new-release). If you previously edited thresholds in `journal.py`, the [update procedure](skills/journal/SETUP.md#update-it) moves those choices into a separate file once. Future updates leave that file alone. Existing environment overrides still work. To receive the new instructions on short questions, corrections, the “Journal:” line, new releases and shared work, also replace the journal section in your global instruction files. Setup prints `EXISTS` for a file that already has the section and leaves it alone.
+
+If you use Claude Code, verify that its link points to the shared skill directory after the update. Follow the [cleanup checks](skills/journal/SETUP.md#check-for-leftover-files) before removing old files. Check the installed skill and the script the clients run. Replace the example vault path with your own. For a Git installation, use the clone’s `skills/journal/journal.py` in the first version check.
 
 ```bash
 J="/path/to/your/journal/tools/journal.py"
@@ -74,7 +78,7 @@ env -u JOURNAL_VAULT python3 "$J" check
 env -u JOURNAL_VAULT python3 "$J" vocabulary --coverage
 ```
 
-Both version checks should print `journal.py 1.12.0`. Confirm the saved and effective thresholds for this vault. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
+Both version checks should print `journal.py 1.13.0`. Confirm the saved and effective thresholds for this vault. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
 
 ### Hear about a new release
 

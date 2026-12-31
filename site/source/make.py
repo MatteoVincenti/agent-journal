@@ -161,7 +161,9 @@ Release {fact["version"]}, {fact["date"]}. MIT license. Runs on macOS and Linux 
 
 ## Install
 
-Run this command, then give the prompt to the agent.
+For OpenCode, [clone the release](https://github.com/MatteoVincenti/agent-journal/blob/v{fact['version']}/skills/journal/SETUP.md#step-2-get-the-files) and follow [OpenCode setup](https://github.com/MatteoVincenti/agent-journal/blob/v{fact['version']}/skills/journal/SETUP.md#opencode).
+
+For Claude Code, Codex or GitHub Copilot CLI, run this command, then give the prompt to the agent.
 
 ```bash
 {plain(fact["install"])}

@@ -4,13 +4,18 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-31
+
 ### Added
 
-- The optional [OpenCode plugin](skills/journal/SETUP.md#opencode) suggests notes and reports changes to shared work. It uses the current model context to check quotes and remind the agent to propose briefs without starting another turn.
+- OpenCode CLI can load the shared skill. The optional [OpenCode plugin](skills/journal/SETUP.md#opencode) suggests notes and reports changes to shared work. It uses the current model context to check quotes and remind the agent to propose briefs without starting another turn. On OpenCode 2 it checks only results it saw complete during the current turn. We tested OpenCode CLI 2.7.0 and 1.19.6 on Linux with a simulated provider.
+- The project page links to the OpenCode setup and explains when to enable the plugin.
 
 ### Changed
 
 - The author's name on the project page now links directly to his English profile. The page and the source code identify the same author in the structured data.
+
+Existing journals need no migration. To enable the plugin, update the vault script and follow [OpenCode setup](skills/journal/SETUP.md#opencode).
 
 ## [1.12.0] - 2026-12-29
 
@@ -325,7 +330,10 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.12.0...v1.13.0
+[1.12.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.11.2...v1.12.0
+[1.11.2]: https://github.com/MatteoVincenti/agent-journal/compare/v1.11.1...v1.11.2
 [1.11.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.10.1...v1.11.0
 [1.10.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.10.0...v1.10.1

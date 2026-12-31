@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="{{csp}}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent journal: shared memory for Claude Code, Codex, Copilot CLI</title>
-<meta name="description" content="Agent journal gives Claude Code, Codex and GitHub Copilot CLI one shared memory in plain Markdown. Agents propose what they learned. You approve the rules.">
+<title>Agent journal: shared memory for Claude Code, Codex, Copilot CLI and OpenCode</title>
+<meta name="description" content="Claude Code, Codex, GitHub Copilot CLI and OpenCode share a memory in plain Markdown with Agent journal. You decide what to record and which rules to approve.">
 <link rel="canonical" href="{{site}}">
 <meta name="robots" content="max-image-preview:large">
 <meta property="og:type" content="website">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Agent journal">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="Agent journal: a shared memory for coding agents">
-<meta property="og:description" content="Claude Code, Codex and GitHub Copilot CLI propose what they learned. A rule counts only after you approve it.">
+<meta property="og:description" content="Share lessons across Claude Code, Codex, GitHub Copilot CLI and OpenCode. A rule counts only after you approve it.">
 <meta property="og:image" content="{{site}}social.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -46,7 +46,7 @@
 <div class="line">
   <section class="step hero" data-scene="0"><div class="panel">
     <div class="pitch"><div class="claim"><h1><span><i>Your agents keep the journal.</i></span> <span><i>You say yes.</i></span></h1>
-      <p class="lead">What one agent learns, the next one does not know. Agent journal is a shared memory for Claude Code, Codex and GitHub Copilot CLI. They propose what they learned, and a rule counts only after you approve it.</p></div>
+      <p class="lead">Agent journal is a shared memory for Claude Code, Codex, GitHub Copilot CLI and <a href="#install-opencode">OpenCode</a>. Each agent can find what the others learned. A rule counts only after you approve it.</p></div>
     <div class="start">
       <div class="begin"><fieldset class="picker needs"><legend class="vh">The agents that you use</legend><label><input type="radio" name="agent-first" value="" checked><span>All three</span></label><label><input type="radio" name="agent-first" value="-a claude-code --symlink"><span>{{mark-claude}}Claude Code</span></label><label><input type="radio" name="agent-first" value="-a codex"><span>{{mark-codex}}Codex</span></label><label><input type="radio" name="agent-first" value="-a github-copilot"><span>{{mark-copilot}}Copilot CLI</span></label></fieldset>
         <div class="cmd"><p class="do"><b>1</b> <span>Run this in a terminal</span></p><code class="one" id="cmd-first">{{install}}</code><button class="solid" type="button" data-copy="cmd-first"><span class="was">Copy<span class="vh"> install command</span></span><span class="now">Copied</span>{{copy}}</button></div>
@@ -141,7 +141,7 @@
       <div class="term"><p class="you"><span class="vh">You write: </span>The browser tests start before the server port is ready.</p>
       <div role="status"><p class="reply res"><span><span class="answer">The journal suggests nothing: TST-12 is still a draft.</span></span></p>
       <p class="agent"><span class="vh">Agent: </span><span><span class="does">No recorded advice reached me.</span></span></p></div></div></figure>
-    <p class="aside beneath">To get advice without a search, turn on an optional hook, a small script that your client runs when you ask. <a href="#agents">See what each agent gets</a></p>
+    <p class="aside beneath">For automatic suggestions, turn on the prompt hook in Claude Code or Codex, or the plugin in OpenCode. <a href="#agents">See what each agent gets</a></p>
   </div></section>
 </div>
 
@@ -177,7 +177,8 @@
     <article class="agent-card" data-agent="copilot"><div class="face"><p class="kit"><span class="runs">copilot</span><span>2 hooks</span></p>{{mark-copilot}}<h3>Copilot CLI</h3></div>
       <dl class="ledger"><div><dt>Finds the journal through</dt><dd class="badge"><code>~/.copilot/copilot-instructions.md</code></dd></div><div><dt>Search and record</dt><dd class="badge">Yes</dd></div><div><dt>Keeper and curator</dt><dd class="badge gap">Not tried yet</dd></div><div><dt>Suggestions when you ask</dt><dd class="badge gap">No</dd></div><div><dt>Check of the quotes in a brief</dt><dd class="badge">With a hook</dd></div><div><dt>Notice when shared work changes</dt><dd class="badge">No</dd></div><div><dt>Reminder to close a session</dt><dd class="badge">With a hook</dd></div></dl></article>
   </div>
-  <p class="small">Hooks are optional small scripts, and the setup asks which ones you want. Codex runs a new one only after you approve it with <code>/hooks</code>. Another client can follow the same procedures without them.</p>
+  <p class="small">Hooks are optional small scripts. Setup asks which ones you want. Codex runs a new one only after you approve it with <code>/hooks</code>.</p>
+  <p class="small"><b>OpenCode CLI</b> can search and record with the shared skill. Its optional plugin suggests notes, reports changes to shared work, checks quotes and reminds the agent to propose briefs during a long session. <a href="#opencode">See how OpenCode checks quotes</a>.</p>
 </section>
 </div>
 
@@ -255,14 +256,15 @@ Owner confirmation code: 2867b71fc13f</code></pre></figure></div></div></article
 
 <section class="install" id="install">
   <h2>Install it with one command and one prompt</h2>
-  <p class="need">You need macOS or Linux, Git, Node.js for the installer and Python 3.9 or later. Most copies of Python include SQLite FTS5, which the search uses: <a href="#python">check yours</a>.</p>
+  <p class="need">You need macOS or Linux, Git and Python 3.9 or later with SQLite FTS5. Most copies of Python include it. You can <a href="#python">check yours</a>. The installer below also needs Node.js.</p>
+  <p class="need" id="install-opencode"><b>For OpenCode alone</b>, <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/skills/journal/SETUP.md#step-2-get-the-files">clone the release with Git</a> instead of running the installer below. Ask your agent to follow <code>skills/journal/SETUP.md</code> in that copy. The <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/skills/journal/SETUP.md#opencode">OpenCode setup</a> lets you choose whether to enable the plugin.</p>
   <div class="build">
   <ol class="moves" role="list">
     <li data-layer="1"><h3>Run this in a terminal</h3>
       <p>A skill runs with the permissions of your agent, so <a href="https://github.com/MatteoVincenti/agent-journal/tree/v{{version}}/skills/journal">read its files first</a>.</p>
       <div class="setup"><fieldset class="picker needs"><legend class="vh">The agents that you use</legend><label><input type="radio" name="agent-install" value="" checked><span>All three</span></label><label><input type="radio" name="agent-install" value="-a claude-code --symlink"><span>{{mark-claude}}Claude Code</span></label><label><input type="radio" name="agent-install" value="-a codex"><span>{{mark-codex}}Codex</span></label><label><input type="radio" name="agent-install" value="-a github-copilot"><span>{{mark-copilot}}Copilot CLI</span></label></fieldset><div class="cmd"><code class="one" id="cmd-install" data-fact="install">{{install}}</code><button class="solid" type="button" data-copy="cmd-install"><span class="was">Copy<span class="vh"> the command</span></span><span class="now">Copied</span>{{copy}}</button></div></div>
       <details class="about"><summary>What the command does</summary><div>
-      <p>It downloads the skill to <code>~/.agents/skills/journal</code><span class="linked"> and links it for Claude Code</span>. Codex and Copilot CLI read that folder without a link.<span class="bare"> If you use one agent only, leave out the names of the other two. With Claude Code alone, add <code>--symlink</code>.</span></p>
+      <p>It downloads the skill to <code>~/.agents/skills/journal</code><span class="linked"> and links it for Claude Code</span>. Codex, Copilot CLI and OpenCode read that folder without a link.<span class="bare"> If you use one agent only, leave out the names of the other two. With Claude Code alone, add <code>--symlink</code>.</span></p>
       <p>The installer is a third-party tool. <code>DISABLE_TELEMETRY=1</code> before the command turns off its anonymous reports.</p>
       </div></details>
       <p>To check the result, run <code>npx skills ls -g</code>: the list names <span class="id"><code>journal</code>.</span> If it does not, <a href="#missing">see what to do</a>.</p></li>
@@ -276,7 +278,7 @@ Owner confirmation code: 2867b71fc13f</code></pre></figure></div></div></article
       <div class="cmd"><code id="cmd-prompt" data-fact="prompt">{{prompt}}</code><button class="solid" type="button" data-copy="cmd-prompt"><span class="was">Copy<span class="vh"> the setup prompt</span></span><span class="now">Copied</span>{{copy}}</button></div></div></li>
     <li data-layer="2"><h3>Answer its questions</h3>
       <p>It asks where the journal lives, which agents use it, whether you already keep a journal or notes and which languages you ask in.<span class="bare"> It also asks when the keeper and the curator start and whether to look for a new release once a day.</span> It shows every change to your global files before it makes it.</p>
-      <p>It also asks which optional hooks you want. These small scripts suggest advice when you ask a question, check the quotes in a brief, tell a session when another one changes the work that they share, and remind the agent to close a long session.</p>
+      <p>It asks which hooks you want and whether to enable the plugin if you use OpenCode. These small scripts suggest advice when you ask a question, check the quotes in a brief, tell a session when another one changes the work that they share, and remind the agent to close a long session.</p>
       <p>It ends with a test on an invented project and a report: where the journal is, which files changed and what it did not test. For daily use, <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#what-do-you-want-to-do">read the user guide</a>.</p></li>
   </ol>
   <div class="rig"><div class="rigin">{{layers}}
@@ -291,19 +293,20 @@ Owner confirmation code: 2867b71fc13f</code></pre></figure></div></div></article
       <div id="python"><dt>You are not sure about your Python</dt><dd>This line must print <code>ok</code>. If it does not, use a Python whose SQLite has FTS5.
         <div class="cmd"><code id="cmd-python" data-fact="python">python3 -c "import sqlite3; sqlite3.connect(':memory:').execute('create virtual table t using fts5(x)'); print('ok')"</code>
         <button class="solid" type="button" data-copy="cmd-python"><span class="was">Copy<span class="vh"> the Python check</span></span><span class="now">Copied</span>{{copy}}</button></div></dd></div>
-      <div><dt>The agent does not find <code>SETUP.md</code></dt><dd>It is in <code>~/.agents/skills/journal</code>. If that folder is missing, run the install command again.</dd></div>
+      <div><dt>The agent does not find <code>SETUP.md</code></dt><dd>Look in <code>skills/journal</code> inside your Git clone, or in <code>~/.agents/skills/journal</code> if you used the installer. If the installer left no folder, run the install command again.</dd></div>
       <div><dt>A check fails during the setup</dt><dd>The agent stops and shows you the command with its output. If you cannot tell what is wrong, <a href="https://github.com/MatteoVincenti/agent-journal/issues/new/choose">open an issue</a> with that output.</dd></div>
-      <div><dt>The journal never suggests anything</dt><dd>Suggestions need the optional hook, in Claude Code or Codex. Without it, ask your agent to search the journal. With it, a question stays without an answer when it does not name the tool that a note is about, or shares no words with a note. Codex runs a new hook only after you approve it with <code>/hooks</code>. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#why-a-suggestion-can-be-missing">Read why a suggestion can be missing</a></dd></div>
+      <div><dt>The journal never suggests anything</dt><dd>Check the prompt hook in Claude Code or Codex, or the plugin in OpenCode. You can always ask your agent to search. A question can miss a note if it leaves out the tool’s name or shares no words with the examples. Codex runs a new hook only after you approve it with <code>/hooks</code>. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#why-a-suggestion-can-be-missing">Read why a suggestion can be missing</a></dd></div>
     </dl></div></details>
   <details class="fold"><summary><b>Update a journal you already have</b></summary><div>
-    <p>The command replaces the whole folder <code>~/.agents/skills/journal</code> with release {{version}}. If you changed files there or added your own, move them out first.</p>
+    <p>If you installed from Git, use the <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/skills/journal/SETUP.md#update-it">update guide</a>. Ask your agent to compare any installed OpenCode plugin with the new copy before replacing it.</p>
+    <p>The command below replaces the whole folder <code>~/.agents/skills/journal</code> with release {{version}}. If you changed files there or added your own, move them out first.</p>
     <p class="to">First, in a terminal</p>
     <div class="cmd"><code class="one" id="cmd-again">{{install}}</code><button class="solid" type="button" data-copy="cmd-again"><span class="was">Copy<span class="vh"> the update command</span></span><span class="now">Copied</span>{{copy}}</button></div>
     <p class="to">Then, to your agent</p>
     <div class="cmd"><code id="cmd-update">{{update}}</code><button class="solid" type="button" data-copy="cmd-update"><span class="was">Copy<span class="vh"> the update prompt</span></span><span class="now">Copied</span>{{copy}}</button></div>
     <p>Waiting briefs stay in the inbox, your import settings stay as they are, and the agent shows you the differences before it changes a file of the journal or of a client. Later, your agent tells you when a newer release exists and installs it only after your yes. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#update-an-existing-journal">Read the update steps</a></p></div></details>
   <details class="fold"><summary><b>Remove it</b></summary><div>
-    <p>Paste this prompt. It takes out the hooks, the section in your global files, the skill, and the keeper and the curator. Your notes go only if you say so.</p>
+    <p>If you used the installer, paste this prompt. For a Git installation, follow the removal steps linked below. Review the changes to your skill, global instructions, agents, hooks and any OpenCode plugin. Your notes go only if you say so.</p>
     <div class="cmd"><code id="cmd-remove">Read ~/.agents/skills/journal/SETUP.md and follow "Remove it".
 Show me each change to my files before you make it.
 Ask me before you delete the journal folder.</code><button class="solid" type="button" data-copy="cmd-remove"><span class="was">Copy<span class="vh"> the removal prompt</span></span><span class="now">Copied</span>{{copy}}</button></div>
@@ -317,21 +320,22 @@ Ask me before you delete the journal folder.</code><button class="solid" type="b
     <li data-try="meaning">{{no-meaning}}<p><b>It does not understand meaning.</b> It compares words, so a question asked in an unexpected way can be missed.</p></li>
     <li data-try="secrets">{{no-secrets}}<p><b>It does not guard secrets.</b> A filter stops common credentials only. Keep them out.</p></li>
     <li data-try="sync">{{no-sync}}<p><b>It does not sync.</b> The folder stays on one computer.</p></li>
-    <li data-try="voice">{{no-voice}}<p><b>It does not speak first in Copilot CLI.</b> There the agent has to search. With the optional hook, Claude Code and Codex can get a suggestion as soon as you ask.</p></li>
+    <li data-try="voice">{{no-voice}}<p><b>It does not speak first in Copilot CLI.</b> There the agent has to search. Automatic suggestions need a hook in Claude Code or Codex, or the plugin in OpenCode.</p></li>
   </ul>
 </section>
 
 <section class="faq" id="faq">
   <h2>Frequently asked questions</h2>
   <div>
-    <details class="fold" open><summary><h3>How do Claude Code and Codex share one memory?</h3></summary><div><p>Install Agent journal for both. They search and write the same folder of Markdown files on your computer, so Codex can find what Claude Code recorded, and the other way round. GitHub Copilot CLI can use the same folder.</p></div></details>
+    <details class="fold" open><summary><h3>How do Claude Code and Codex share one memory?</h3></summary><div><p>Install Agent journal for both. They search and write the same folder of Markdown files on your computer, so Codex can find what Claude Code recorded, and the other way round. GitHub Copilot CLI and OpenCode can use the same folder.</p></div></details>
     <details class="fold"><summary><h3>Can I start in Claude Code and continue in Codex?</h3></summary><div><p>Yes. Ask your agent to open a piece of work. It writes the goal, the plan, the next step and your decisions in one file of the journal and gives you a number, such as WRK-12. In the other agent write “continue WRK-12”. If you change your mind there, the first session hears it with your next message, when the optional hooks are on, and stops to ask you if the change goes against its task. A yes that you give in one session never counts in the other. When the work is done, the file goes to the archive of the journal. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#continue-work-in-another-agent">Read how it works</a>.</p></div></details>
-    <details class="fold"><summary><h3>Claude Code has its own memory. Why add a journal?</h3></summary><div><p>Each product has a memory of its own. In December 2026 <a href="https://code.claude.com/docs/en/memory">Claude Code</a> keeps one for each repository, <a href="https://learn.chatgpt.com/docs/customization/memories">Codex</a> keeps one after you turn it on, and <a href="https://docs.github.com/en/copilot/concepts/prompting-and-context/copilot-memory">Copilot</a> keeps facts about a repository and your preferences. Agent journal is one folder that all three read. A note can count in several projects, and a rule counts only after you approve it. You can keep both.</p></div></details>
-    <details class="fold"><summary><h3>Do my notes leave my computer?</h3></summary><div><p>The journal has no server and sends your notes to nobody. When an agent reads a note, the text goes to the provider of its model, like any file that the agent opens. Once a day the first search asks GitHub for the latest release. GitHub receives your network address and nothing about your notes. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#hear-about-a-new-release">You can turn this check off</a>.</p></div></details>
-    <details class="fold"><summary><h3>What does it cost?</h3></summary><div><p>The journal is free, under the MIT license, and its script calls no model. Your agents use your own plan when they search, read and write notes, and when the keeper and the curator run. With the optional hooks, suggestions and notices about shared work add at most 480 characters to your message together, and nothing when there is nothing to say.</p></div></details>
+    <details class="fold"><summary><h3>Claude Code has its own memory. Why add a journal?</h3></summary><div><p>Each product has a memory of its own. In December 2026 <a href="https://code.claude.com/docs/en/memory">Claude Code</a> keeps one for each repository, <a href="https://learn.chatgpt.com/docs/customization/memories">Codex</a> keeps one after you turn it on, and <a href="https://docs.github.com/en/copilot/concepts/prompting-and-context/copilot-memory">Copilot</a> keeps facts about a repository and your preferences. Agent journal keeps one folder that all three can read, along with OpenCode. A note can count in several projects, and a rule counts only after you approve it. You can keep both.</p></div></details>
+    <details class="fold"><summary><h3>Do my notes leave my computer?</h3></summary><div><p>The journal stores your notes locally. When an agent reads a note, its text goes to the model provider. Automatic suggestions can also send note IDs, titles, conditions and changes to shared work to the model. Once a day the first search asks GitHub for the latest release. GitHub receives your network address and nothing about your notes. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md#hear-about-a-new-release">You can turn this check off</a>.</p></div></details>
+    <details class="fold"><summary><h3>What does it cost?</h3></summary><div><p>The journal is free, under the MIT license, and its script calls no model. Your agents use your own plan when they search, read and write notes, and when the keeper and the curator run. With hooks or the OpenCode plugin, suggestions and notices about shared work together add up to 480 characters to a model request. When neither applies, they add nothing.</p></div></details>
     <details class="fold"><summary><h3>Does it work on Windows?</h3></summary><div><p>No. It runs on macOS and Linux. The script locks the folder with a function that Windows does not have. It has not been tested in WSL.</p></div></details>
     <details class="fold"><summary><h3>Can I share it with a team or a second computer?</h3></summary><div><p>No. The journal is made for one computer. Its lock cannot protect a folder that two machines change at the same time, so keep it out of iCloud Drive and similar services. For a text that other people read and edit, <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/docs/references/obsidian-or-notion.md">a tool such as Notion fits better</a>.</p></div></details>
-    <details class="fold"><summary><h3>Does it work with Cursor or another agent?</h3></summary><div><p>The setup has ready files only for Claude Code, Codex and GitHub Copilot CLI. Another client can use the journal if it reads skills and can run a Python script. Its agent then follows the same procedures without the hooks. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/skills/journal/SETUP.md#another-client">Read how to connect another client</a>.</p></div></details>
+    <details class="fold" id="opencode"><summary><h3>Can I use Agent journal with OpenCode?</h3></summary><div><p>Yes. We tested OpenCode CLI 2.7.0 and 1.19.6 with a simulated model. <a href="https://opencode.ai/docs/skills/#discovery">OpenCode can load the shared skill</a> from <code>~/.agents/skills/journal</code>. Try “Search the journal for Docker build errors.” The optional plugin checks quotes in a saved brief against earlier successful tool results still visible to the model. In OpenCode 2 it can only use results it saw complete during the current turn. If evidence is missing, check the original output before relying on the brief. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/skills/journal/SETUP.md#opencode">OpenCode setup</a>.</p></div></details>
+    <details class="fold"><summary><h3>Does it work with Cursor or another agent?</h3></summary><div><p>Yes, if the client reads skills and can run a Python script. Its agent then follows the same procedures without the hooks. <a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/skills/journal/SETUP.md#another-client">Read how to connect another client</a>.</p></div></details>
     <details class="fold"><summary><h3>Can I ask in my own language?</h3></summary><div><p>Yes. The notes are in English, and your agent searches them in English whatever language you use. For automatic suggestions you name your languages during the setup, and the keeper writes sample questions in them for each note. A question that shares no words with the samples can still be missed.</p></div></details>
   </div>
 </section>
@@ -356,7 +360,7 @@ Ask me before you delete the journal folder.</code><button class="solid" type="b
     <p class="ends"><a href="#contribute">Contribute</a><a href="https://github.com/MatteoVincenti/agent-journal/blob/v{{version}}/README.md">Read the user guide</a><a href="https://github.com/MatteoVincenti/agent-journal">See it on GitHub</a><button class="pause plain" type="button">Pause the motion</button></p></div>
   <dl class="cell"><dt>Release</dt><dd><span data-fact="version">{{version}}</span>, <span data-fact="release-date">{{date}}</span></dd></dl>
   <dl class="cell"><dt>License</dt><dd><a href="https://github.com/MatteoVincenti/agent-journal/blob/main/LICENSE">MIT</a></dd></dl>
-  <div class="cell wide"><p class="label"><data data-fact="changes" value="1.12.0">Recent changes</data></p><ul role="list"><li>Start work in one agent and continue it in another. Both read the plan and your decisions from the journal, and a session hears when the other one changes them.</li><li>The skill that your agent loads is a third as long. Rare tasks, such as importing notes or removing a project, open a file of their own.</li><li>When an agent sends a note in the wrong form, the tool says what to send. Before, it stopped with an error.</li><li>Once a day the first search asks GitHub for the latest release. Your agent tells you about a newer one and installs it only after your yes. You can turn this off.</li><li>Existing journals need no migration.</li></ul><p><a href="https://github.com/MatteoVincenti/agent-journal/blob/main/CHANGELOG.md">Read the changelog</a></p></div>
+  <div class="cell wide"><p class="label"><data data-fact="changes" value="1.13.0">Recent changes</data></p><ul role="list"><li>OpenCode can now suggest notes and tell you when another session changes your work. The optional plugin also checks quotes and can remind the agent to propose briefs on its next request.</li><li>The project page and the source code link to the same author profile.</li><li>Existing journals need no migration.</li></ul><p><a href="https://github.com/MatteoVincenti/agent-journal/blob/main/CHANGELOG.md">Read the changelog</a></p></div>
 </footer>
 <p class="vh" id="said" role="status"></p>
 </body>
