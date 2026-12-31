@@ -153,11 +153,15 @@ The second command only reads settings. Look for `Effective: briefs=20 hours=24 
 | --- | ---: | --- | --- |
 | `--briefs` | 40 | Waiting briefs across the vault | `JOURNAL_IMPORT_BRIEFS` |
 | `--hours` | 72 | Age of the oldest waiting brief in hours | `JOURNAL_IMPORT_HOURS` |
-| `--entries-per-domain` | 20 | Current entries shared across projects in one domain before `stats` flags it for consolidation | `JOURNAL_CONSOLIDATE_ENTRIES` |
+| `--entries-per-domain` | 20 | Current entries shared across projects in one domain, excluding entries that depend on others via `depends_on` | `JOURNAL_CONSOLIDATE_ENTRIES` |
 
 Use positive whole numbers up to nine digits. The examples unset `JOURNAL_VAULT` for that invocation so the script uses its own vault. `env -u JOURNAL_VAULT python3 "$J" thresholds --hours 48` changes only the age limit. `env -u JOURNAL_VAULT python3 "$J" thresholds --reset` clears all three saved choices. Neither command starts an import. Contradictions and suspended rules can still trigger review below the consolidation threshold.
 
 An environment variable takes precedence for that process only. If clients disagree, [check the saved and effective values](skills/journal/SETUP.md#check-the-active-thresholds) in each client. Remove unwanted overrides from the environment that starts the client.
+
+## Follow a replacement
+
+When an entry is Superseded, `read` can follow an explicit chain of replacements. If there is no clear successor, check the evidence. Older links between related notes can mean several things. Existing notes need no migration.
 
 ## Correct an agent once
 

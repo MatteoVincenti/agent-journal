@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- Entries can name the advice they replace, contradict or depend on. `read` follows explicit replacements.
+
 ## [1.13.1] - 2026-12-31
 
 ### Changed

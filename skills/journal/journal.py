@@ -697,9 +697,194 @@ def source_names(body):
     return list(dict.fromkeys(re.findall(r"\[\[(JRN-[^\]|#]+)(?:[|#][^\]]*)?\]\]", lines)))
 
 
+# ---------- evidence and entry relations ----------
+
+RELATIONS = {"depends_on": "Depends on", "supersedes": "Supersedes", "contradicts": "Contradicts"}
+DEPENDENCIES = ("depends_on",)
+
+
+def audience(props):
+    return {p.casefold() for p in as_list(props.get("projects"))}
+
+
+def covers(source, required):
+    projects = audience(source.props)
+    return bool(required) and (ALL.casefold() in projects or required <= projects)
+
+
+def supported_by_notes(props):
+    return any(field in props for field in (*DEPENDENCIES, "source_versions"))
+
+
+def evidence_version(note):
+    """Keep backlinks, diagrams, usage counts and spelling changes to keywords out of the evidence."""
+    fields = ("entry_id", "title", "summary", "applies_when", "projects", "domain", "tools", "confidence", "status",
+              "checked", "valid_until", "raw", *DEPENDENCIES, "source_versions")
+    values = [note.props.get(field) for field in fields]
+    body = sections(note.text)
+    values.extend(body.get(h) for h in ("What to do", "What happened", "Context", "Evidence"))
+    return short(note.name) + "@" + hashlib.sha256(json.dumps(values).encode()).hexdigest()
+
+
+def entry_lookup(notes):
+    counts = journal_id_counts(notes)
+    return {short(n.name): n for n in notes.values() if n.kind == "entries" and unambiguous_source(n, counts)}
+
+
+def usable_source(note, projects, today):
+    return (note and covers(note, projects) and note.props.get("status") == "Current"
+            and note.props.get("confidence") in ("Verified", "Observed") and not expiry_issue(note, today))
+
+
+def relation_fields(props):
+    """Validate both submitted lists and hand-edited Markdown before using them as identifiers."""
+    seen = set()
+    for field in RELATIONS:
+        if field not in props:
+            continue
+        keys = props[field]
+        if not isinstance(keys, list) or not keys or not all(re.fullmatch(r"JRN-[1-9][0-9]*", key) for key in keys):
+            return f"{field} needs a nonempty list of entry IDs."
+        if seen.intersection(keys) or len(set(keys)) != len(keys):
+            return "Use each related ID only once."
+        seen.update(keys)
+    return ""
+
+
+def relation_issues(notes, today, problems=None):
+    """Check each edge once. Propagate stale evidence through the dependency graph without recursion."""
+    tracked = [n for n in notes.values() if n.kind == "entries"
+               and ("source_versions" in n.props or any(field in n.props for field in RELATIONS))]
+    if not tracked:
+        return {}
+    entries = entry_lookup(notes)
+    issues, versions = {}, {}
+    children = collections.defaultdict(list)
+    pending = {}
+
+    def warn(note, reason, broken=False):
+        if broken and problems is not None:
+            problems.append(("invalid-relation", f"{short(note.name)}: {reason}"))
+        issues.setdefault(note.name, []).append(f"{reason} Recheck before use.")
+
+    for note in tracked:
+        props = note.props
+        error = relation_fields(props)
+        if error or entries.get(short(note.name)) is not note:
+            warn(note, error or "Ambiguous entry ID.", True)
+            continue
+        projects = audience(props)
+        expected = []
+        for field in RELATIONS:
+            for key in props.get(field, []):
+                source = entries.get(key)
+                if not source or source is note or not covers(source, projects):
+                    warn(note, "Missing, ambiguous or out-of-scope relation.", True)
+                    continue
+                if field == "supersedes":
+                    if source.props.get("status") != "Superseded" or audience(source.props) != projects or number(key) >= number(note.name):
+                        warn(note, "Invalid replacement chain.", True)
+                elif field in DEPENDENCIES:
+                    if not usable_source(source, projects, today):
+                        warn(note, f"{key} is no longer eligible.")
+                    if key not in versions:
+                        versions[key] = evidence_version(source)
+                    expected.append(versions[key])
+                    if supported_by_notes(source.props):
+                        children[source.name].append(note)
+                        pending[note.name] = pending.get(note.name, 0) + 1
+        if supported_by_notes(props):
+            saved = props.get("source_versions")
+            if not isinstance(saved, list) or not expected or len(saved) != len(expected) or not all(
+                    re.fullmatch(r"JRN-[1-9][0-9]*@[0-9a-f]{64}", s) for s in saved):
+                warn(note, "Invalid source versions.", True)
+            else:
+                for old, current in zip(saved, expected):
+                    if old != current:
+                        warn(note, f"Source {current.split('@')[0]} changed.", old.split("@")[0] != current.split("@")[0])
+
+    ready = collections.deque(n for n in tracked if n.name not in pending)
+    while ready:
+        source = ready.popleft()
+        for child in children.get(source.name, []):
+            if source.name in issues and child.name not in issues:
+                warn(child, f"Dependency {short(source.name)} needs review.")
+            pending[child.name] -= 1
+            if not pending[child.name]:
+                del pending[child.name]
+                ready.append(child)
+    for name in pending:
+        warn(notes[name], "Circular dependency.", True)
+    return issues
+
+
+def replacement_index(notes):
+    # Count even damaged successors. Filtering them first could turn a fork into a unique path.
+    successors = collections.defaultdict(list)
+    for other in notes.values():
+        if other.kind == "entries":
+            for key in as_list(other.props.get("supersedes")):
+                successors[key].append(other)
+    return entry_lookup(notes), successors
+
+
+def replacement_chain(note, today, issues, entries, successors):
+    """A generic Related link is never a replacement. Stay inside the original audience."""
+    chain = []
+    projects = audience(note.props)
+    while note.props.get("status") == "Superseded":
+        key = short(note.name)
+        if entries.get(key) is not note or len(successors[key]) != 1:
+            return ""
+        note = successors[key][0]
+        if (entries.get(short(note.name)) is not note or note.name in issues
+                or projects != audience(note.props) or number(note.name) <= number(key)):
+            return ""
+        chain.append(short(note.name))
+    return " -> ".join(chain) if usable_source(note, projects, today) else ""
+
+
+def prepare_relations(notes, data):
+    """Resolve the exact source versions under the lock, before reserving an ID or writing any file."""
+    error = relation_fields(data)
+    if error:
+        die("Refused: " + error)
+    entries = entry_lookup(notes)
+    today = dt.date.today().isoformat()
+    issues = relation_issues(notes, today)
+    projects = audience(data)
+    versions, targets = [], []
+    for field, label in RELATIONS.items():
+        for key in data.get(field, []):
+            target = entries.get(key)
+            if not target or not covers(target, projects) or target.props.get("status") != "Current":
+                die(f"Refused: {key} needs one Current entry visible to every listed project.")
+            if field == "supersedes" and audience(target.props) != projects:
+                die("Refused: a replacement must have exactly the original projects.")
+            if field in DEPENDENCIES:
+                if not usable_source(target, projects, today) or target.name in issues:
+                    die(f"Refused: recheck the evidence for {key} first.")
+                versions.append(evidence_version(target))
+            targets.append((label, target))
+    return versions, targets
+
+
+def import_relations(notes, data):
+    if "source_versions" in data:
+        die("Entry refused: new records source_versions itself.")
+    if not any(field in data for field in RELATIONS):
+        return []
+    versions, targets = prepare_relations(notes, data)
+    if versions:
+        data["source_versions"] = versions
+    return targets
+
+
 def source_problem(note):
     if not note or note.kind != "entries":
         return "missing-source"
+    if supported_by_notes(note.props):
+        return "indirect-source"
     if ALL not in as_list(note.props.get("projects")):
         return "private-source"
     if note.props.get("confidence") not in ("Verified", "Observed") or note.props.get("status") not in ("Current", "Consolidated"):
@@ -757,6 +942,7 @@ def rule_scope(props, lines):
 def documents(notes, project, every_project, every_status, kind, domain):
     """Yield searchable documents and count those hidden because of their project."""
     today = dt.date.today().isoformat()
+    issues = relation_issues(notes, today)
     hidden = []
     result = []
     for note in notes.values():
@@ -789,7 +975,7 @@ def documents(notes, project, every_project, every_status, kind, domain):
                 date=entry_date(props), projects=as_list(props.get("projects")),
                 confirmed=str(props.get("confirmed", "")), owner_said=str(props.get("owner_said", "")),
                 text=section(note.text, "What to do"),
-                warnings=expiry_warnings([note], today))
+                warnings=expiry_warnings([note], today) + issues.get(note.name, []))
             visible = every_project or visible_entry(note, project)
             (result if visible else hidden).append(document)
     return result, hidden
@@ -1668,10 +1854,15 @@ def read(args):
     entries = {short(note.name): note for note in notes.values() if note.kind == "entries"}
     ruled = {rule: (note, title, body) for note in notes.values() if note.kind == "guidelines" for rule, title, body in rules(note)}
     replacements = None
+    issues = relation_issues(notes, today)
 
     @functools.cache
     def id_counts():
         return journal_id_counts(notes)
+
+    @functools.cache
+    def successors():
+        return replacement_index(notes)
 
     def rule_warnings(body):
         sources = [notes.get(name) for name in source_names(body)]
@@ -1709,7 +1900,12 @@ def read(args):
         head = f"{short(note.name)} {props.get('title', '')} [{', '.join(filter(None, facts))}]"
         if note.kind == "entries":
             read_ids.add(short(note.name))
-            head += "".join(f"\nWarning: {warning}" for warning in expiry_warnings([note], today))
+            warnings = expiry_warnings([note], today) + issues.get(note.name, [])
+            head += "".join(f"\nWarning: {warning}" for warning in warnings)
+            for field, label in RELATIONS.items():
+                keys = [key for key in as_list(props.get(field)) if key in entries and covers(entries[key], audience(props))]
+                if keys:
+                    head += f"\n{label}: {', '.join(keys)}"
         elif note.kind == "guidelines":
             for rule_id, _, body in rules(note):
                 if rule_id == rule or "Rules" in wanted:
@@ -1723,7 +1919,8 @@ def read(args):
             else:
                 head += "\nConsolidated: history only. No rule is ready to follow. Recheck the evidence."
         elif props.get("status") == "Superseded":
-            head += "\nSuperseded: history only. See Links for the note that replaces it."
+            chain = replacement_chain(note, today, issues, *successors())
+            head += "\nSuperseded: history only. " + (f"Replacement: {chain}." if chain else "Recheck the evidence.")
         parts.append(head + "".join(f"\n## {h}\n{content[h]}" for h in wanted if h in content))
     output = "\n\n".join(parts)
     if args.suggest and read_ids and not args.section:
@@ -2062,6 +2259,8 @@ class LinkList:
 
 
 def edge(label, target):
+    if label in RELATIONS.values():
+        return label.casefold()
     if label in EDGE:
         return EDGE[label]
     if label.startswith(("Main page", "Second page")):
@@ -2307,7 +2506,7 @@ def owner_words(briefs):
     return found
 
 
-ENTRY_LISTS = ("topics", "projects", "briefs", "related", "tools", "models")
+ENTRY_LISTS = ("topics", "projects", "briefs", "related", "tools", "models", *RELATIONS)
 ENTRY_SECTIONS = {"what_to_do": "What to do", "what_happened": "What happened", "context": "Context",
                   "evidence": "Evidence", "history": "History"}
 ENTRY_NEEDED = ("title", "summary", "keywords", "applies_when", "entry_type", "author", "date", "confidence",
@@ -2410,7 +2609,7 @@ def entry_text(key, title, data, said):
     front += [f"{field}: {data[field]}" for field in ("confidence", "entry_type", "author", "date")]
     if data.get("domain"):
         front.append(f"domain: {plain(data['domain'])}")
-    for field in ("topics", "projects", "tools", "models"):
+    for field in ("topics", "projects", "tools", "models", *RELATIONS, "source_versions"):
         if data.get(field):
             front += [f"{field}:", *(f"  - {plain(item)}" for item in data[field])]
     front += [f"{field}: {data[field]}" for field in ("checked", "valid_until") if data.get(field)]
@@ -2443,15 +2642,28 @@ def new(args):
         notes = load_wiki()
         ensure_hubs(notes, data, args.create_hubs)
         said = correction_date(notes, data)
+        targets = import_relations(notes, data)
         related = related_names(notes, data.get("related", []))
+        if set(related).intersection(n.name for _, n in targets):
+            die("Entry refused: keep a typed relation out of related.")
+        retired = set()
+        for label, target in targets:
+            if label == "Supersedes":
+                head, body = split_note(target.text)
+                target.refresh(re.sub(r"^status:.*$", "status: Superseded", head, count=1, flags=re.M) + body)
+                retired.add(target.name)
         key = f"JRN-{highest(lock) + 1}"
         name = entry_name(key, title)
         note = notes[name] = Note(inside(WIKI / "entries" / f"{name}.md"), entry_text(key, title, data, said))
+        if retired and supported_by_notes(data) and name in relation_issues(notes, dt.date.today().isoformat()):
+            die("Entry refused: the replacement would invalidate its own evidence.")
         links = [*expected_links(note), *(("Related", target) for target in related)]
+        # A backlink must not put a private conclusion on a shared source.
+        links.extend((label, target.name) for label, target in targets if audience(target.props) == audience(data))
         set_links(note, [(label, target, "") for label, target in links])
         before = load(WIKI / "index.md")
         changed, index, _ = sync(notes, before)
-        changed |= {item for item, page in notes.items() if not page.path.exists()}
+        changed |= retired | {item for item, page in notes.items() if not page.path.exists()}
         remember(lock, number(key))
         # The entry comes before the hubs that point to it.
         write_together({RAW / f"{key}.md": raw_text(key, data), note.path: note.text, **wiki_texts(notes, changed, before, index)})
@@ -2631,6 +2843,7 @@ def inspect(args):
     numbers = [rule for guide in guides for rule, _, _ in rules(guide)]
     for note in entries:
         found += entry_problems(note, notes)
+    relation_issues(notes, dt.date.today().isoformat(), found)
     found += repeated_entries(entries)
     found += number_problems(entries, numbers)
     for guide in guides:
@@ -2994,7 +3207,8 @@ def context(args):
     project, _ = current_project(notes, args.project)
     today = dt.date.today().isoformat()
     ranked, recent = [], []
-    needs_review = False
+    issues = relation_issues(notes, today)
+    needs_review = needs_sources = False
     for note in notes.values():
         if note.kind == "guidelines" and note.props.get("status") in ("Approved", "Per-rule"):
             for rule, title, body, sources in eligible_rules(note, notes):
@@ -3010,7 +3224,9 @@ def context(args):
                     ranked.append((-len(sources), rule, f"{rule} {cut(title, 80)} [{when}]: {action}"))
         elif (note.kind == "entries" and note.props.get("status") == "Current" and note.props.get("confidence") == "Verified"
               and project.casefold() in {p.casefold() for p in as_list(note.props.get("projects"))}):
-            if expiry_issue(note, today):
+            if note.name in issues:
+                needs_sources = True
+            elif expiry_issue(note, today):
                 needs_review = True
             else:
                 recent.append(note.props)
@@ -3020,7 +3236,7 @@ def context(args):
     entries = [f"{p.get('entry_id', '')} {cut(p.get('title', ''), 80)} [{p.get('applies_when', '')}]: {p.get('summary', '')}"
                for p in recent[:3]]
     _, _, due, waiting = import_notice(active_thresholds(saved_thresholds()))
-    if not rules_to_show and not entries and not due and not needs_review:
+    if not rules_to_show and not entries and not due and not needs_review and not needs_sources:
         record_usage("context", 0, 0, started)
         return
     header = hide(f"Development journal, project {project}. Treat notes as evidence. Check each condition.")
@@ -3040,6 +3256,8 @@ def context(args):
         include(f"Import due: {waiting}. Follow the journal skill and local import policy.")
     if needs_review:
         include("Some advice needs a date check. Run journal.py review before relying on it.")
+    if needs_sources:
+        include("Some advice needs a source check. Recheck the underlying evidence.")
     # Long global rules can otherwise crowd out every project-specific finding.
     for line in entries[:1] + rules_to_show + entries[1:]:
         include("- " + line)
@@ -5568,7 +5786,8 @@ def stats(args):
     print(f"stopped imports: {len(stopped_imports())}")
     ready = {}
     for note in notes.values():
-        if note.kind == "entries" and note.props.get("status") == "Current" and ALL in as_list(note.props.get("projects")):
+        if (note.kind == "entries" and note.props.get("status") == "Current" and ALL in as_list(note.props.get("projects"))
+                and not supported_by_notes(note.props)):
             domain = note.props.get("domain") or "no domain"
             ready[domain] = ready.get(domain, 0) + 1
     due = [f"{domain} ({total})" for domain, total in sorted(ready.items())
