@@ -3763,6 +3763,11 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("Consolidated: history only", result.stdout)
         self.assertNotIn("follow TST-1", result.stdout)
+        direct = self.run_tool("read", "TST-1")
+        self.assertEqual(0, direct.returncode, direct.stderr)
+        self.assertIn("[Approved,", direct.stdout)
+        self.assertIn("for review only", direct.stdout)
+        self.assertNotIn("JRN-88", direct.stdout)
 
     def test_read_warns_when_an_approved_rule_loses_a_source(self):
         path = self.vault / "wiki/guidelines/Guideline — Testing.md"
