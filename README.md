@@ -187,6 +187,8 @@ The line needs the optional prompt and post-tool hooks of Claude Code or Codex, 
 
 The keeper records a reason and destination for each brief, including updates, grouped entries, deferrals and drops. Run `journal.py decisions <archived file>` to see the decisions in order. A missing record means the outcome is unknown. The archived brief and the hook's evidence check stay separate.
 
+If an old entry is marked Consolidated, use `read` to see which approved rules you can follow. Check each rule's scope. If none qualify, the entry is history only. Recheck the evidence before reusing the advice.
+
 Before editing a guideline for the first time, the curator preserves its existing approvals with `journal.py approvals "Guideline — Testing" --start`. Unchanged approved rules remain available. New or modified rules wait for your review. Existing Draft pages have no approval history to recover automatically.
 
 Run `journal.py approvals "Guideline — Testing"` to see the differences. To accept only the versions you reviewed, use their IDs and the printed code, for example `journal.py approvals "Guideline — Testing" --approve TST-1 TST-2 --confirm CODE`. If the page changed, review it again. Expired sources still suspend the rules that cite them.

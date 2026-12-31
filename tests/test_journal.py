@@ -3693,6 +3693,89 @@ class JournalTest(unittest.TestCase):
         self.assertIn("Anchor the pattern on both sides", self.run_tool("read", "TST-1").stdout)
         self.assertIn("follow TST-1 instead", self.run_tool("read", "JRN-3").stdout)
 
+    def test_read_follows_only_the_approved_version_of_a_rule(self):
+        guide = "Guideline — Testing"
+        path = self.vault / "wiki/guidelines" / (guide + ".md")
+        self.assertEqual(0, self.run_tool("approvals", guide, "--start").returncode)
+        self.assertIn("follow TST-1 instead", self.run_tool("read", "JRN-3").stdout)
+        text = path.read_text(encoding="utf-8").replace("scope: All projects", "scope: Python projects", 1)
+        path.write_text(text, encoding="utf-8")
+        before = self.tree()
+        result = self.run_tool("read", "JRN-3", "TST-1")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Consolidated: history only", result.stdout)
+        self.assertNotIn("follow TST-1", result.stdout)
+        self.assertIn("[Draft,", result.stdout)
+        self.assertIn("- Scope: Python projects", result.stdout)
+        self.assertIn("- Applies to: Text search", result.stdout)
+        self.assertIn("The wombat filter matched", self.run_tool("read", "TST-1", "--section", "Evidence").stdout)
+        self.assertEqual(before, self.tree())
+
+        code = re.search("code: ([0-9a-f]+)", self.run_tool("approvals", guide).stdout)[1]
+        approved = self.run_tool("approvals", guide, "--approve", "TST-1", "--confirm", code)
+        self.assertEqual(0, approved.returncode, approved.stderr)
+        self.assertIn("follow TST-1 instead", self.run_tool("read", "JRN-3").stdout)
+
+    def test_read_keeps_other_approved_rules_when_one_changes(self):
+        guide = "Guideline — Testing"
+        path = self.vault / "wiki/guidelines" / (guide + ".md")
+        text = path.read_text(encoding="utf-8")
+        rule = text.split("## Rules\n")[1].split("## Evidence")[0]
+        path.write_text(text.replace(rule, rule + rule.replace("TST-1 ", "TST-2 ")), encoding="utf-8")
+        self.assertEqual(0, self.run_tool("approvals", guide, "--start").returncode)
+        self.assertIn("follow TST-1, TST-2 instead", self.run_tool("read", "JRN-3").stdout)
+        text = path.read_text(encoding="utf-8").replace("Anchor the pattern", "Check the pattern", 1)
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("follow TST-2 instead", self.run_tool("read", "JRN-3", "--section", "Evidence").stdout)
+
+    def test_read_rejects_an_inactive_rule_or_a_bad_second_source(self):
+        path = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        text = path.read_text(encoding="utf-8")
+        self.assertEqual(0, self.create(title="Old advice", projects=["All projects"], valid_until="2000-01-01").returncode)
+        for old, new in (("status: Approved", "status: Draft"), ("status: Approved", "status: Superseded"),
+                         ("Prefer the anchored pattern", "Old advice (Retired 2026-12-19)"),
+                         ("- Sources: ", "- Sources: [[JRN-4 Old advice]], "),
+                         ("- Sources: ", "- Sources: [[JRN-2 Quote the walrus path]], "),
+                         ("- Sources: ", "- Sources: [[JRN-99 Missing]], ")):
+            with self.subTest(change=new):
+                path.write_text(text.replace(old, new), encoding="utf-8")
+                result = self.run_tool("read", "JRN-3")
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn("Consolidated: history only", result.stdout)
+                self.assertNotIn("follow TST-1", result.stdout)
+                self.assertNotIn("walrus", result.stdout)
+
+    def test_read_never_recommends_an_ambiguous_rule_id(self):
+        path = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        text = path.read_text(encoding="utf-8")
+        retired = "### TST-1 Old (Retired)\n- Do: Old action.\n\n"
+        path.write_text(text.replace("## Evidence", retired + "## Evidence"), encoding="utf-8")
+        result = self.run_tool("read", "JRN-3")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Consolidated: history only", result.stdout)
+        self.assertNotIn("follow TST-1", result.stdout)
+
+    def test_read_checks_the_id_inside_a_cited_entry(self):
+        path = next((self.vault / "wiki/entries").glob("JRN-3 *"))
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("entry_id: JRN-3", "entry_id: JRN-88"), encoding="utf-8")
+        result = self.run_tool("read", "JRN-3")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Consolidated: history only", result.stdout)
+        self.assertNotIn("follow TST-1", result.stdout)
+
+    def test_read_warns_when_an_approved_rule_loses_a_source(self):
+        path = self.vault / "wiki/guidelines/Guideline — Testing.md"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("- Sources: ", "- Sources: [[JRN-99 Missing]], "), encoding="utf-8")
+        for args in (("TST-1",), ("TST-1", "--section", "Rules")):
+            result = self.run_tool("read", *args)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn("for review only", result.stdout)
+            self.assertIn("Anchor the pattern", result.stdout)
+        path.write_text(text, encoding="utf-8")
+        self.assertNotIn("for review only", self.run_tool("read", "TST-1").stdout)
+
     def test_no_match_is_an_answer_and_odd_queries_do_not_crash(self):
         self.assertIn("No recorded note matches", self.run_tool("find", "terraform", "lock").stdout)
         before = self.tree()

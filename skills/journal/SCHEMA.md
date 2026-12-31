@@ -247,6 +247,8 @@ Every command runs as `python3 tools/journal.py <command>` and has `--help`. The
 
 `find` counts and hides entries from other projects. The current project comes from the Git remote or the folder name. A conflicting known Git remote disables folder-based matching. Use `--project` to select a project explicitly. `read <ID>` opens a rule or the What to do of an entry. `find` ranks waiting briefs separately with the same synonyms, coverage test and limit. Domain and rule-only searches skip unclassified briefs.
 
+When you open a Consolidated entry, `read` recommends only active Approved rules whose Sources line links to that exact entry. Each rule needs a Do line, unambiguous IDs and shared, eligible sources within their deadlines. If no rule qualifies, the entry remains available as history. Opening a rule directly shows the guideline's scope alongside the rule's own conditions. A warning identifies missing or ineligible sources without changing the saved approval.
+
 **Synonyms.** The optional `synonyms.md` holds groups of equivalent terms. One optional `Languages:` line lists the owner's preferred languages as comma-separated ISO 639 codes of two or three letters. English is always included. The keeper also uses languages of suggestions accepted in this batch. The codes from suggestions never change this setting.
 
 ```text

@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file. The format is b
 
 - The project page now includes OpenCode in both installation selectors, the agent comparison and the drawings. An interactive example shows how to continue a task in OpenCode after saving it in Codex.
 
+### Fixed
+
+- Opening a Consolidated entry with `read` now points only to approved rules with valid sources and unambiguous IDs. If none qualify, the entry appears as history only. Opening a rule directly shows the guideline's scope and warns when a source is missing or ineligible.
+
 ## [1.13.0] - 2026-12-31
 
 ### Added
