@@ -5798,15 +5798,15 @@ def advice_paragraphs(advice):
     """Keep wrapped qualifications with their instruction. Ignore examples in quotes and code fences."""
     lines, fence, conditional, blank = [], None, False, False
     for line in advice.splitlines():
-        marker = FENCE.match(line)
+        item = re.match(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])\s+(?:\[[ xX]\]\s+)?", line)
+        content = line[item.end():].strip() if item else line.strip()
+        marker = FENCE.match(content if item and fence is None else line)
         if marker:
             run, rest = marker.groups()
             if fence is None:
                 fence = run
             elif run.startswith(fence) and not rest.strip():
                 fence = None
-        item = re.match(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])\s+(?:\[[ xX]\]\s+)?", line)
-        content = line[item.end():].strip() if item else line.strip()
         # A blank before a Markdown list does not detach it from its introductory condition.
         if not fence and re.match(r"(?i)^(if|when|unless|for|in|on|examples?)\b.*:$", content):
             conditional = True
@@ -5827,8 +5827,10 @@ def advice_sentences(paragraph):
     """A dot in a filename or command does not start a new instruction."""
     start = 0
     # Keep quoted messages and dotted abbreviations such as e.g. inside their sentence.
-    for mark in re.finditer(r'`[^`]+`|"[^"]*"|“[^”]*”|[`"“]|\b(?:[a-zA-Z]\.){2,}|[.!?](?=\s|$)', paragraph):
-        if mark[0] in ('`', '"', '“'):  # An unmatched delimiter makes the rest ambiguous.
+    tokens = (r'`[^`]+`|"[^"]*"|“[^”]*”|[`"“]|'
+              r"(?<!\w)(?:'.*?'(?!\w)|‘.*?’(?!\w)|['‘])|\b(?:[a-zA-Z]\.){2,}|[.!?](?=\s|$)")
+    for mark in re.finditer(tokens, paragraph):
+        if mark[0] in ('`', '"', '“', "'", "‘"):  # An unmatched delimiter makes the rest ambiguous.
             return
         if mark[0] not in ".!?":
             continue

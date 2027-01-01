@@ -3994,6 +3994,10 @@ class JournalTest(unittest.TestCase):
             "If offline:\n\n- Disable caching.\n\n- Disable logging.",
             "Example:\n\n1. Disable caching.",
             "- If offline:\n  - Disable caching.",
+            "The log said 'Retry. Disable caching. Stop.'",
+            "The log said ‘Retry. Disable caching. Stop.’",
+            "The log said 'Retry. Disable caching.",
+            "The log said ‘Don’t quit. Disable caching. Stop.’",
             "The log said “Retry. Disable caching. Stop.”",
             'The log said "Retry. Disable caching. Stop."',
             'The log said "Retry. Disable caching.',
@@ -4001,6 +4005,10 @@ class JournalTest(unittest.TestCase):
             self.assertEqual({}, directions(advice), advice)
         self.assertEqual(directions("Enable logging."),
                          directions("If offline:\n\n- Disable caching.\n\nEnable logging."))
+        self.assertEqual(directions("Enable logging."),
+                         directions("- ```text\n  - Disable caching.\n  ```\n- Enable logging."))
+        for negative in ("Don't disable logging.", "Don’t disable logging."):
+            self.assertEqual(directions("Enable logging."), directions(negative))
         for abbreviation in ("e.g.", "i.e.", "U.S."):
             positive = directions(f"Use {abbreviation} encryption.")
             negative = directions(f"Avoid {abbreviation} compression.")
