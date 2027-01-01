@@ -5801,6 +5801,23 @@ QUESTION_CHECKS = {
 }
 
 
+DECISION_GAPS = {"needs_repeat": "decision_scope", "missing_checked": "decision_tools"}
+DECISION_CHECKS = {
+    "decision_scope": "Read the owner's original choice. Check its scope and whether a later decision replaces it.",
+    "decision_tools": "Check the scope of the owner's choice and later instructions. Verify any tool behaviour separately.",
+}
+
+DECISION_CONFLICT = ("Compare the owner's instructions, dates and conditions. Check whether a later decision "
+                     "replaces an earlier one. Test any technical claim separately.")
+DECISION_WARNINGS = {
+    "contradicts": DECISION_CONFLICT,
+    "opposite_advice": DECISION_CONFLICT,
+    "expired": "Check whether the owner renewed or replaced this choice before relying on it.",
+    "missing_evidence": "Find the owner's original instruction and the conditions it covered.",
+    "unverified": "Check the choice against the owner's instructions. Verify any technical claim separately.",
+}
+
+
 def advice_paragraphs(advice):
     """Keep wrapped qualifications with their instruction. Ignore examples in quotes and code fences."""
     lines, fence, indent, conditional, blank = [], None, 0, False, False
@@ -5911,6 +5928,8 @@ def evidence_gap(note, evidence, issues, today, actual):
         reasons.add("source_review")
     if not evidence:
         reasons.add("missing_evidence")
+    if "checked" in note.props and not valid_date(note.props["checked"]):
+        reasons.add("invalid_checked")
     if note.props.get("confidence") == "Unverified":
         reasons.add("unverified")
     if note.props.get("confidence") == "Observed" and not re.fullmatch(r"[1-9]\d{0,3}", str(note.props.get("confirmed", ""))):
@@ -5929,7 +5948,7 @@ def review_questions(notes, project, today, actual, args):
             entries[short(note.name)] = note
 
     issues = relation_issues(notes, today)
-    questions, directions = {}, {}
+    questions, decisions, directions = {}, {}, {}
     coverage = dict(visible=len(entries), eligible=0, recognized=0, instructions=0)
     for key in sorted(entries, key=number):
         note = entries[key]
@@ -5938,11 +5957,14 @@ def review_questions(notes, project, today, actual, args):
                 questions[tuple(sorted((key, target), key=number))] = "contradicts"
         body = sections(note.text)
         gap = evidence_gap(note, body.get("Evidence"), issues, today, actual)
-        if gap:
+        # Classify only the highest-priority gap. A correction can be a technical lesson.
+        props = note.props
+        if gap in DECISION_GAPS and props.get("entry_type") == "Decision" and props.get("confidence") == "Observed":
+            decisions[key,] = DECISION_GAPS[gap]
+        elif gap:
             questions[key,] = gap
         if issues.get(note.name) or expiry_issue(note, today):
             continue
-        props = note.props
         if not props.get("domain") or not props.get("applies_when"):
             continue
         coverage["eligible"] += 1
@@ -5958,22 +5980,34 @@ def review_questions(notes, project, today, actual, args):
                 sides.setdefault(direction, key)
                 if len(sides) == 2:
                     questions.setdefault(tuple(sides.values()), "opposite_advice")
-    priority = {reason: rank for rank, reason in enumerate(QUESTION_CHECKS)}
+    checks = QUESTION_CHECKS
+    if args.owner_decisions:
+        questions, checks = decisions, DECISION_CHECKS
+    priority = {reason: rank for rank, reason in enumerate(checks)}
     ordered = sorted(questions, key=lambda keys: (priority[questions[keys]], tuple(map(number, keys))))
     offset = args.offset or 0
     page = ordered if args.all else ordered[offset:offset + (args.limit or 20)]
-    shown = [dict(ids=keys, reason=questions[keys], check=QUESTION_CHECKS[questions[keys]]) for keys in page]
+    shown = []
+    for keys in page:
+        reason = questions[keys]
+        check = checks[reason]
+        if reason in DECISION_WARNINGS and any(entries[key].props.get("entry_type") == "Decision" for key in keys):
+            check = DECISION_WARNINGS[reason]
+        shown.append(dict(ids=keys, reason=reason, check=check))
     remaining = max(0, len(ordered) - offset - len(shown))
     ignored = sum(version is None for _, version in args.tool)
     if args.json:
         emit(json.dumps(dict(schema_version=1, as_of=today, ignored_tools=ignored, total=len(ordered), offset=offset,
-                             coverage=coverage, questions=shown, remaining=remaining)))
+                             coverage=coverage, decision_count=len(decisions), questions=shown, remaining=remaining)))
         return
-    lines = [f"Suggested checks on {today}: {len(shown)} of {len(ordered)}. Possible conflicts need human review.",
+    title = "Owner decisions" if args.owner_decisions else "Suggested checks"
+    lines = [f"{title} on {today}: {len(shown)} of {len(ordered)}. Possible conflicts need human review.",
              f"Recognized {coverage['instructions']} instructions in {coverage['recognized']} of "
              f"{coverage['eligible']} eligible entries ({coverage['visible']} visible)."]
     if ignored:
         lines.append(f"Skipped {ignored} unrecognized tool versions.")
+    if decisions and not args.owner_decisions:
+        lines.append(f"Owner decisions listed separately: {len(decisions)}. Use --questions --owner-decisions with the same filters.")
     for item in shown:
         lines.append(f"{', '.join(item['ids'])} [{item['reason'].replace('_', ' ')}] {item['check']}")
     if remaining:
@@ -5986,6 +6020,8 @@ def review(args):
     today = dt.date.today().isoformat()
     actual = {name.casefold(): (name, version) for name, version in args.tool if version}
     ignored = sum(version is None for _, version in args.tool)
+    if args.owner_decisions and not args.questions:
+        die("Use --owner-decisions only with --questions.")
     paging = args.limit is not None or args.offset is not None
     if (args.all or paging) and not args.questions:
         die("Use --all, --limit and --offset only with --questions.")
@@ -6947,6 +6983,7 @@ def command_parser(requested=None):
     sub.add_argument("--impact", action="store_true", help="group sources needing review by eligible shared rule")
     sub.add_argument("--applications", action="store_true", help="group reported outcomes by note and evidence date")
     sub.add_argument("--questions", action="store_true", help="suggest checks for possible conflicts and evidence gaps")
+    sub.add_argument("--owner-decisions", action="store_true", help="with --questions, list owner choices to review separately")
     sub.add_argument("--offset", type=page_number, metavar="N", help="skip N suggested checks (default: 0)")
     sub.add_argument("--limit", type=page_number, metavar="N", help="show 1 to 200 suggested checks (default: 20)")
     sub.add_argument("--all", action="store_true", help="show every suggested check in one report")

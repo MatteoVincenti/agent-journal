@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- [Review questions](README.md#choose-what-to-check-next) now count Observed owner choices separately when a repeat observation or a tool check date is all that is missing. Use `review --questions --owner-decisions` to see them. Conflicts and evidence warnings remain in the main list.
+
 ## [1.15.0] - 2027-01-01
 
 ### Added

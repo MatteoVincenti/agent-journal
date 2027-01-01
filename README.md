@@ -245,7 +245,9 @@ Ask your agent to look for conflicting advice and gaps in the evidence. For a re
 python3 /path/to/journal/tools/journal.py review --questions
 ```
 
-The first page shows up to 20 checks. Repeat with `--offset 20` to skip the first 20, or set a page size with `--limit`. Keep the same filters. If you plan to edit notes as you go, export the whole list first with `review --questions --all --json`. Each new request reads the current state of the journal.
+Suppose you asked the agent to keep generated files out of Git. Repeating a build cannot tell the agent whether that choice still applies. When the report lists owner decisions separately, run `review --questions --owner-decisions` with the same project and tool versions. Read the original choice and check whether later instructions changed its scope. Conflicts, expired advice and version differences still appear in the main report.
+
+The first page of either list shows up to 20 checks. Repeat with `--offset 20` to skip the first 20, or set a page size with `--limit`. Keep the same filters. If you plan to edit notes as you go, export the checks first with `review --questions --all --json`. If `decision_count` is positive, also export `review --questions --owner-decisions --all --json`. Each new request reads the current state of the journal.
 
 Open the listed IDs with `read`. For example, “Use the cache” and “Avoid the cache” may both be right if the notes describe different versions. Compare the conditions and decide which test, if any, would settle the question. A finding seen only once may need another run.
 
