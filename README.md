@@ -124,6 +124,7 @@ Notes of other projects stay hidden unless the agent asks for them. Deleting a p
 | Know when an answer comes from the journal | read the last line of the reply, which starts with “Journal:” |
 | See which notes help | `journal.py stats --notes` |
 | Find missing evidence, expired advice and version differences | [`journal.py review`](#review-the-evidence) |
+| Find out when advice held or failed | [`journal.py review --applications`](#review-the-evidence) |
 | Look for conflicting advice or missing checks | [`journal.py review --questions`](#choose-what-to-check-next) |
 | Trace a version change or expired source to shared rules | [`journal.py review --impact`](#which-rules-need-review) |
 | Set import and consolidation thresholds for all clients using a vault | [`journal.py thresholds`](#configure-thresholds) |
@@ -227,6 +228,10 @@ python3 /path/to/journal/tools/journal.py review --tool "Codex CLI=0.180.0"
 | Applied | Compare reports that advice held or failed. The journal counts a receipt once across the inbox, claimed batches and archives. Older briefs without an ID have separate totals. |
 | Entries and rules | Recheck expired advice, tools without a verification date and known version differences. The standard report names the rules already withheld by expiry checks. |
 | Searches | See how many first searches and retries returned nothing. Counts cover the whole vault, including with `--project`. The anonymous log cannot tie a retry to a search or a project. |
+
+To trace a result to the original brief, run `python3 /path/to/journal/tools/journal.py review --applications`. The report groups successes and failures by Current entry or eligible shared rule and evidence date, with failures first. Find the listed Brief IDs in the inbox or archives. Use `review --receipt ID` to check the quotes separately.
+
+A **candidate** is a day worth checking for a possible independent confirmation. Two reports on the same day provide at most one candidate. A failure on that day rules it out. Compare the original run with the current advice and its History before counting it. A brief may describe an older version or repeat another agent's result. The report changes no notes or approvals. See [which dates qualify](skills/journal/SCHEMA.md#reported-applications).
 
 An entry can have an optional `valid_until` date in [its frontmatter](skills/journal/SCHEMA.md#frontmatter). For example, `valid_until: 2027-03-31` includes March 31 in local time. From April 1 the briefing skips the entry and any rule that cites it. A malformed deadline also keeps the advice out of the briefing. `find` and `read` still show a warning. Use `find --all-status` to see a consolidated source. Entries without a deadline stay valid regardless of age. Existing journals need no migration.
 

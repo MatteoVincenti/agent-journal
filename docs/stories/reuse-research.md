@@ -18,6 +18,7 @@ As a developer who combined several findings to diagnose a problem, I want the n
 3. After import a fresh session can find the conclusion and read its sources. It cannot count the same evidence twice by citing the conclusion as an independent source for a rule.
 4. A source changes. The next session sees a warning on explicit lookup. The prompt hook withholds the affected advice. A replacement can lead to a current note. A generic link alone cannot establish which advice replaced it.
 5. On request I get [checks to consider](../../README.md#choose-what-to-check-next). I can compare conflicting instructions and missing evidence before deciding what to test. No check runs or changes the notes on my behalf.
+6. I can trace a reported failure by its receipt and compare it with other reports for the same day. The journal suggests dates for independent verification and leaves confidence unchanged.
 
 ## Automated checks
 
@@ -36,6 +37,10 @@ As a developer who combined several findings to diagnose a problem, I want the n
 | Subjects preserve case and only supported actions trigger a comparison. | `test_questions_only_pair_literal_subjects_and_recognized_actions` |
 | A private contradiction stays within its project and each pair appears once. | `test_questions_keep_explicit_contradictions_private_and_deduplicate` |
 | The report suggests checks without running tools or changing the vault. | `test_questions_rank_evidence_gaps_without_writing_or_executing_tools` |
+| Failures appear first. Several receipts on one day can suggest one check. | `test_applications_group_evidence_days_and_prioritize_failures` |
+| The report respects project boundaries and stays read-only across import stages. | `test_applications_scope_receipts_before_deduplication_without_writing` |
+| Conflicting receipts and invalid dates cannot supply confirmations. | `test_applications_reject_ambiguous_evidence_and_unreliable_dates` |
+| History limits suggestions and ambiguous notes stay out of the report. | `test_applications_respect_history_and_reject_other_review_modes` |
 | Pages on an unchanged journal give the same checks in the same order as one full export. | `test_questions_pages_reproduce_the_complete_export` |
 | Requests with incompatible paging options stop before reading the vault. | `test_questions_validate_page_options` |
 | The report bounds its output and rejects incompatible requests. | `test_questions_bound_output_and_reject_conflicting_options` |

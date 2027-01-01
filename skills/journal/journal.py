@@ -5478,6 +5478,101 @@ def applied_by_note(bodies):
     return counts
 
 
+def application_targets(notes, project, today):
+    """Only direct, current claims can have a new confirmation. Keep visible failures even for stale advice."""
+    ids = journal_id_counts(notes)
+    issues = relation_issues(notes, today)
+    targets = {}
+    for note in notes.values():
+        props = note.props
+        if note.kind == "guidelines" and props.get("status") in GUIDE_STATES:
+            for key, title, body, sources in eligible_rules(note, notes):
+                if ids[key] == 1 and all(unambiguous_source(source, ids) for source in sources):
+                    targets[key] = rule_status(note, key, title, body), None
+        if (note.kind != "entries" or props.get("status") != "Current"
+                or not visible_entry(note, project) or not unambiguous_source(note, ids)):
+            continue
+        after = None
+        created, checked = props.get("date"), props.get("checked", props.get("date"))
+        if (valid_date(created) and valid_date(checked) and not expiry_issue(note, today)
+                and not issues.get(note.name) and not supported_by_notes(props)):
+            history = section(note.text, "History")
+            dates = re.findall(r"(?m)^\s*[-*]?\s*([0-9]{4}-[0-9]{2}-[0-9]{2})\b", history)
+            after = max([created, checked] + [date for date in dates if valid_date(date)])
+        targets[short(note.name)] = "Current", after
+    return targets
+
+
+def application_receipts(briefs, project, today, targets):
+    """Filter projects before comparing copies. A conflicting copy disqualifies the whole receipt."""
+    receipts, excluded, conflicts = {}, 0, set()
+    for header, body in briefs:
+        if not (belongs(header, project) or belongs(header, ALL)):
+            continue
+        outcomes = {(key, result) for key, result in applied_outcomes(body) if key in targets}
+        receipt = receipt_id(body)
+        if not receipt:
+            excluded += bool(outcomes)
+            continue
+        dates = re.findall(r"^[ \t]*Date[ \t]*:[ \t]*(.*)$", body, re.I | re.M)
+        date = dates[0].strip() if len(dates) == 1 else ""
+        fingerprint = version_code(header[0] + re.sub(r"^Grounding:.*$", "", body, flags=re.M).strip())
+        grounding = grounding_result(body)
+        if receipt in receipts:
+            prior, _, previous, old = receipts[receipt]
+            if prior != fingerprint or (grounding != old and "missing" not in (grounding, old)):
+                conflicts.add(receipt)
+            outcomes |= previous
+            if grounding == "missing":
+                grounding = old
+        receipts[receipt] = fingerprint, date, outcomes, grounding
+
+    days = collections.defaultdict(dict)
+    for receipt, (_, date, outcomes, grounding) in sorted(receipts.items()):
+        if not outcomes:
+            continue
+        if receipt in conflicts or not valid_date(date) or date > today:
+            excluded += 1
+            continue
+        for key, result in outcomes:
+            day = days[key].setdefault(date, dict(date=date, held=[], failed=[], candidate=False))
+            day[result].append(receipt)
+            after = targets[key][1]
+            if (result == "held" and after and date > after and grounding in ("complete", "missing", "unquoted")):
+                day["candidate"] = True
+    return days, excluded
+
+
+def review_applications(notes, project, today, briefs):
+    targets = application_targets(notes, project, today)
+    groups, excluded = application_receipts(briefs, project, today, targets)
+    applications = []
+    for key, group in groups.items():
+        days = sorted(group.values(), key=lambda day: (not day["failed"], day["date"]))
+        for day in days:
+            if day["failed"]:
+                day["candidate"] = False
+        applications.append(dict(id=key, status=targets[key][0], days=days))
+    applications.sort(key=lambda row: (not row["days"][0]["failed"], len(row["id"]), row["id"]))
+    return dict(schema_version=1, as_of=today, excluded=excluded, applications=applications)
+
+
+def applications_text(report):
+    lines = [f"Reported applications on {report['as_of']}. Failures come first.",
+             "Check each candidate against the original brief, conditions and History before counting it.",
+             f"Reports excluded for missing, invalid or conflicting receipts or dates: {report['excluded']}."]
+    if not report["applications"]:
+        lines.append("No matching reports.")
+    for row in report["applications"]:
+        lines.append(f"{row['id']} [{row['status']}]")
+        for day in row["days"]:
+            label = " [candidate]" if day["candidate"] else ""
+            for result in ("failed", "held"):
+                if day[result]:
+                    lines.append(f"  {day['date']} {result}{label}: " + ", ".join(day[result]))
+    return "\n".join(lines)
+
+
 def brief_counts(project, selected=None):
     counts = dict(with_id=0, legacy=0, invalid_id=0, duplicates=0)
     grounding = dict(complete=0, partial=0, zero=0, missing=0, unquoted=0, invalid=0)
@@ -5866,6 +5961,15 @@ def review(args):
         die("Use --all without --limit or --offset.")
     if args.limit is not None and not 1 <= args.limit <= 200:
         die("Use --limit between 1 and 200.")
+    if args.applications:
+        if args.questions or args.impact or args.receipt or args.transcript or args.tool:
+            die("Use --applications separately from --questions, --impact, --receipt, --transcript and --tool.")
+        with locked(read_only=True):
+            notes = load_wiki(("entries", "guidelines", "projects"))
+            project, _ = current_project(notes, args.project)
+            report = review_applications(notes, project, today, review_briefs())
+        emit(json.dumps(report) if args.json else applications_text(report))
+        return
     if args.questions:
         if args.impact or args.receipt or args.transcript:
             die("Use --questions separately from --impact, --receipt and --transcript.")
@@ -6807,6 +6911,7 @@ def command_parser(requested=None):
     sub.add_argument("--all-projects", action="store_true")
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
     sub.add_argument("--impact", action="store_true", help="group sources needing review by eligible shared rule")
+    sub.add_argument("--applications", action="store_true", help="group reported outcomes by note and evidence date")
     sub.add_argument("--questions", action="store_true", help="suggest checks for possible conflicts and evidence gaps")
     sub.add_argument("--offset", type=page_number, metavar="N", help="skip N suggested checks (default: 0)")
     sub.add_argument("--limit", type=page_number, metavar="N", help="show 1 to 200 suggested checks (default: 20)")

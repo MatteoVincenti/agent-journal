@@ -22,6 +22,8 @@ What enters the journal always comes from work done in a session: a brief. You m
 
 ## Contradictions
 
+For a reported failure, use `python3 "$J" review --applications --project NAME` when you know the project. Find the original brief by its receipt. Compare the dated reports with the rule version and cited sources. Two receipts can describe the same run. Never count the report as a source or copy a private detail into a shared rule.
+
 Settle each one in this run, however few entries wait and whether or not the entry qualifies below. In a full run also look for those that nobody reported: Current entries whose Context names a rule of this domain.
 
 - Read the entry, the rule and the entries that the rule cites. Before you change anything, find out why they disagree, and write that reason in the History line. Never pick a winner by date alone.
