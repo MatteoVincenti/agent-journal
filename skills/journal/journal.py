@@ -5497,7 +5497,7 @@ def application_targets(notes, project, today):
         if (valid_date(created) and valid_date(checked) and not expiry_issue(note, today)
                 and not issues.get(note.name) and not supported_by_notes(props)):
             history = section(note.text, "History")
-            dates = re.findall(r"(?m)^\s*[-*]?\s*([0-9]{4}-[0-9]{2}-[0-9]{2})\b", history)
+            dates = re.findall(r"(?m)^[ \t]*(?:[-*][ \t]*)?([0-9]{4}-[0-9]{2}-[0-9]{2})\b", history)
             after = max([created, checked] + [date for date in dates if valid_date(date)])
         targets[short(note.name)] = "Current", after
     return targets
@@ -5517,14 +5517,13 @@ def application_receipts(briefs, project, today, targets):
         dates = re.findall(r"^[ \t]*Date[ \t]*:[ \t]*(.*)$", body, re.I | re.M)
         date = dates[0].strip() if len(dates) == 1 else ""
         fingerprint = version_code(header[0] + re.sub(r"^Grounding:.*$", "", body, flags=re.M).strip())
-        grounding = grounding_result(body)
+        grounding = "\n".join(re.findall(r"^Grounding:.*$", body, re.M))
         if receipt in receipts:
             prior, _, previous, old = receipts[receipt]
-            if prior != fingerprint or (grounding != old and "missing" not in (grounding, old)):
+            if prior != fingerprint or (grounding and old and grounding != old):
                 conflicts.add(receipt)
             outcomes |= previous
-            if grounding == "missing":
-                grounding = old
+            grounding = grounding or old
         receipts[receipt] = fingerprint, date, outcomes, grounding
 
     days = collections.defaultdict(dict)
@@ -5534,11 +5533,12 @@ def application_receipts(briefs, project, today, targets):
         if receipt in conflicts or not valid_date(date) or date > today:
             excluded += 1
             continue
+        usable = grounding_result(grounding) in ("complete", "missing", "unquoted")
         for key, result in outcomes:
             day = days[key].setdefault(date, dict(date=date, held=[], failed=[], candidate=False))
             day[result].append(receipt)
             after = targets[key][1]
-            if (result == "held" and after and date > after and grounding in ("complete", "missing", "unquoted")):
+            if result == "held" and after and date > after and usable:
                 day["candidate"] = True
     return days, excluded
 
