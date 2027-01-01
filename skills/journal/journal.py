@@ -5682,19 +5682,99 @@ QUESTION_CHECKS = {
 }
 
 
-def advice_direction(note, advice):
-    """Match only simple opposite instructions in the same recorded conditions. Preserve case in flags and paths."""
-    props = note.props
-    if not props.get("domain") or not props.get("applies_when") or len(advice) > 160:
-        return None
-    match = re.fullmatch(r"(do not |never |don't )?(use|avoid|enable|disable) ([^\n.!?]+)\.?", advice, re.I)
+def advice_paragraphs(advice):
+    """Keep wrapped qualifications with their instruction. Ignore examples in quotes and code fences."""
+    lines, fence, conditional = [], None, False
+    for line in advice.splitlines():
+        marker = FENCE.match(line)
+        if marker:
+            run, rest = marker.groups()
+            if fence is None:
+                fence = run
+            elif run.startswith(fence) and not rest.strip():
+                fence = None
+        item = re.match(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])\s+(?:\[[ xX]\]\s+)?", line)
+        if not line.strip():
+            conditional = False
+        elif not fence and re.match(r"(?i)^\s*(if|when|unless|for|in|on|example)\b.*:\s*$", line):
+            conditional = True
+        skip = marker or fence or conditional or not line.strip() or line.lstrip().startswith((">", "#"))
+        if lines and (item or skip):
+            yield " ".join(lines)
+            lines = []
+        if not skip:
+            lines.append(line[item.end():].strip() if item else line.strip())
+    if lines:
+        yield " ".join(lines)
+
+
+def advice_sentences(paragraph):
+    """A dot in a filename or command does not start a new instruction."""
+    start = 0
+    for mark in re.finditer(r"`[^`]+`|`|[.!?](?=\s|$)", paragraph):
+        if mark[0] == "`":  # An unmatched delimiter makes the rest ambiguous.
+            return
+        if mark[0].startswith("`"):
+            continue
+        if mark[0] != "?":
+            yield paragraph[start:mark.start()].strip()
+        start = mark.end()
+    yield paragraph[start:].strip()
+
+
+# Only compare a named action on the same literal subject. Retain case, flags and paths.
+ADVICE_ACTIONS = {
+    "use": ("use", True), "avoid": ("use", False), "avoid using": ("use", False),
+    "enable": ("enable", True), "disable": ("enable", False),
+    "turn on": ("enable", True), "turn off": ("enable", False),
+    "include": ("include", True), "exclude": ("include", False),
+    "keep": ("keep", True), "remove": ("keep", False), "delete": ("keep", False),
+    "allow": ("allow", True), "block": ("allow", False),
+    "run": ("run", True), "skip": ("run", False),
+}
+
+
+def advice_direction(sentence):
+    match = re.fullmatch(r"(?:you (?:must|should) )?(?:(always|never|do not|don['’]t|not) )?"
+                         r"(avoid using|turn on|turn off|[a-z]+) (.+)", sentence, re.I)
     if not match:
         return None
-    negative, verb, subject = match.groups()
+    prefix, verb, subject = match.groups()
     verb = verb.casefold()
-    scope = (str(props["domain"]), str(props["applies_when"]), tuple(sorted(as_list(props.get("tools")))))
-    action = "use" if verb in ("use", "avoid") else "enable"
-    return (scope, action, subject), (verb == action) != bool(negative)
+    if verb == "set":
+        setting = re.fullmatch(r"(\S+) to `?(true|false|on|off)`?", subject)
+        if not setting:
+            return None
+        subject, value = setting.groups()
+        action = "boolean" if value in ("true", "false") else "switch"
+        positive = value in ("true", "on")
+    elif verb in ADVICE_ACTIONS:
+        action, positive = ADVICE_ACTIONS[verb]
+    else:
+        return None
+    if re.fullmatch(r"`[^`]+`", subject):
+        subject = subject[1:-1]
+    else:
+        subject = re.sub(r"(?<!\S)`([^\s`]+)`(?!\S)", r"\1", subject)
+    task = action, subject
+    negative = (prefix or "").casefold() not in ("", "always")
+    return task, positive != negative
+
+
+def advice_directions(advice):
+    """Index complete English directives. Abstain if the entry gives both directions for one action."""
+    if len(advice) > 8192:
+        return {}
+    found = {}
+    for paragraph in advice_paragraphs(advice):
+        for sentence in advice_sentences(paragraph):
+            direct = advice_direction(sentence)
+            if not direct:
+                continue
+            task, direction = direct
+            if found.setdefault(task, direction) != direction:
+                found[task] = None
+    return {task: direction for task, direction in found.items() if direction is not None}
 
 
 def evidence_gap(note, evidence, issues, today, actual):
@@ -5723,6 +5803,7 @@ def review_questions(notes, project, today, actual, args):
 
     issues = relation_issues(notes, today)
     questions, directions = {}, {}
+    coverage = dict(visible=len(entries), eligible=0, recognized=0, instructions=0)
     for key in sorted(entries, key=number):
         note = entries[key]
         for target in as_list(note.props.get("contradicts")):
@@ -5734,15 +5815,22 @@ def review_questions(notes, project, today, actual, args):
             questions[key,] = gap
         if issues.get(note.name) or expiry_issue(note, today):
             continue
-        direct = advice_direction(note, body.get("What to do", ""))
+        props = note.props
+        if not props.get("domain") or not props.get("applies_when"):
+            continue
+        coverage["eligible"] += 1
+        direct = advice_directions(body.get("What to do", ""))
         if direct:
-            # One representative per side avoids comparing every pair in a large group.
-            task, direction = direct
-            directions.setdefault(task, {}).setdefault(direction, key)
-
-    for sides in directions.values():
-        if len(sides) == 2:
-            questions.setdefault(tuple(sides.values()), "opposite_advice")
+            coverage["recognized"] += 1
+            coverage["instructions"] += len(direct)
+            scope = (str(props["domain"]), str(props["applies_when"]), tuple(sorted(as_list(props.get("tools")))))
+            group = directions.setdefault(scope, {})
+            for task, direction in direct.items():
+                # Keep the first visible ID per side instead of comparing every pair.
+                sides = group.setdefault(task, {})
+                sides.setdefault(direction, key)
+                if len(sides) == 2:
+                    questions.setdefault(tuple(sides.values()), "opposite_advice")
     priority = {reason: rank for rank, reason in enumerate(QUESTION_CHECKS)}
     ordered = sorted(questions, key=lambda keys: (priority[questions[keys]], tuple(map(number, keys))))
     offset = args.offset or 0
@@ -5752,9 +5840,11 @@ def review_questions(notes, project, today, actual, args):
     ignored = sum(version is None for _, version in args.tool)
     if args.json:
         emit(json.dumps(dict(schema_version=1, as_of=today, ignored_tools=ignored, total=len(ordered), offset=offset,
-                             questions=shown, remaining=remaining)))
+                             coverage=coverage, questions=shown, remaining=remaining)))
         return
-    lines = [f"Suggested checks on {today}: {len(shown)} of {len(ordered)}. Possible conflicts need human review."]
+    lines = [f"Suggested checks on {today}: {len(shown)} of {len(ordered)}. Possible conflicts need human review.",
+             f"Recognized {coverage['instructions']} instructions in {coverage['recognized']} of "
+             f"{coverage['eligible']} eligible entries ({coverage['visible']} visible)."]
     if ignored:
         lines.append(f"Skipped {ignored} unrecognized tool versions.")
     for item in shown:

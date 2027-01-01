@@ -397,8 +397,10 @@ Use `--offset N` to skip N checks (default 0) and `--limit N` to show 1 to 200 (
 
 The JSON report has `schema_version: 1`, the local date `as_of`, the count of unsupported version inputs `ignored_tools`, the count `total` before paging, the requested `offset`, the page of `questions` and the count `remaining` after that page. Each question has one or two entry `ids`, a `reason` and a proposed `check`. The report orders questions by reason and then ID.
 
-- `contradicts` identifies an explicit pair. `opposite_advice` flags a representative pair of short, opposing English instructions in What to do, such as “Enable compression” and “Disable compression”. The domain, conditions, subject and recorded tools including versions must match for this comparison.
+- `contradicts` identifies an explicit pair. `opposite_advice` flags a representative pair of opposing English instructions in What to do. It recognizes directives in paragraphs and lists, including negations, use/avoid, enable/disable, turn on/off, include/exclude, keep/remove or delete, allow/block, run/skip and opposite true/false or on/off settings. Subjects retain case. The domain, conditions, subject and recorded tools including versions must match for this comparison.
 - An entry can also have one evidence gap in the report. Check the original sources, deadlines, versions, supporting evidence, verification dates or a single observation awaiting confirmation. Run the report again after addressing a gap to see whether another remains.
+
+The `coverage` object describes the entire selection. `visible` counts visible Current entries. `eligible` counts those with a domain, conditions, valid deadlines and no source warning. `recognized` counts eligible entries with at least one usable direction and `instructions` sums distinct directions per entry. The matcher skips sections over 8,192 characters, fenced code and actions with both directions in the same entry. Explicit links and evidence checks do not depend on recognition.
 
 Omitted pairs and an empty report do not establish that the advice agrees. A reader must compare the evidence.
 
