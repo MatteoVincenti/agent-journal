@@ -5779,7 +5779,7 @@ QUESTION_CHECKS = {
 
 def advice_paragraphs(advice):
     """Keep wrapped qualifications with their instruction. Ignore examples in quotes and code fences."""
-    lines, fence, conditional = [], None, False
+    lines, fence, conditional, blank = [], None, False, False
     for line in advice.splitlines():
         marker = FENCE.match(line)
         if marker:
@@ -5789,16 +5789,19 @@ def advice_paragraphs(advice):
             elif run.startswith(fence) and not rest.strip():
                 fence = None
         item = re.match(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])\s+(?:\[[ xX]\]\s+)?", line)
-        if not line.strip():
-            conditional = False
-        elif not fence and re.match(r"(?i)^\s*(if|when|unless|for|in|on|example)\b.*:\s*$", line):
+        content = line[item.end():].strip() if item else line.strip()
+        # A blank before a Markdown list does not detach it from its introductory condition.
+        if not fence and re.match(r"(?i)^(if|when|unless|for|in|on|examples?)\b.*:$", content):
             conditional = True
-        skip = marker or fence or conditional or not line.strip() or line.lstrip().startswith((">", "#"))
+        elif blank and content and not item and not line[0].isspace():
+            conditional = False
+        blank = not content
+        skip = marker or fence or conditional or blank or content.startswith((">", "#"))
         if lines and (item or skip):
             yield " ".join(lines)
             lines = []
         if not skip:
-            lines.append(line[item.end():].strip() if item else line.strip())
+            lines.append(content)
     if lines:
         yield " ".join(lines)
 
@@ -5806,10 +5809,11 @@ def advice_paragraphs(advice):
 def advice_sentences(paragraph):
     """A dot in a filename or command does not start a new instruction."""
     start = 0
-    for mark in re.finditer(r"`[^`]+`|`|[.!?](?=\s|$)", paragraph):
-        if mark[0] == "`":  # An unmatched delimiter makes the rest ambiguous.
+    # Keep quoted messages and dotted abbreviations such as e.g. inside their sentence.
+    for mark in re.finditer(r'`[^`]+`|"[^"]*"|“[^”]*”|[`"“]|\b(?:[a-zA-Z]\.){2,}|[.!?](?=\s|$)', paragraph):
+        if mark[0] in ('`', '"', '“'):  # An unmatched delimiter makes the rest ambiguous.
             return
-        if mark[0].startswith("`"):
+        if mark[0] not in ".!?":
             continue
         if mark[0] != "?":
             yield paragraph[start:mark.start()].strip()
