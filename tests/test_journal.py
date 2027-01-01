@@ -860,12 +860,24 @@ class JournalTest(unittest.TestCase):
         self.edit("JRN-1", "status: Current", "status: Superseded")
         self.assertEqual([], self.review("--applications", "--project", "my-app")["applications"])
 
+    def test_applications_compare_the_actual_quote_checks_across_copies(self):
+        first = self.application(1, "2026-12-20")
+        one = first + "Grounding: 1 of 1 quoted items found in the session\n"
+        two = first + "Grounding: 2 of 2 quoted items found in the session\n"
+        args = ("--applications", "--project", "my-app")
+        for text in (one + first, first + one):
+            self.inbox.write_text(text, encoding="utf-8")
+            self.assertTrue(self.review(*args)["applications"][0]["days"][0]["candidate"])
+        self.inbox.write_text(one + two + first + one, encoding="utf-8")
+        report = self.review(*args)
+        self.assertEqual((1, []), (report["excluded"], report["applications"]))
+
     def test_applications_respect_history_and_reject_other_review_modes(self):
         for args in (("--questions",), ("--impact",), ("--tool", "Widget=2.0"), ("--offset", "1"), ("--all",),
                      ("--receipt", "f" * 32), ("--transcript", "absent")):
             result = self.run_tool("review", "--applications", *args)
             self.assertEqual(2, result.returncode, args)
-        self.edit("JRN-1", "## History", "## History\n\n- 2026-12-22 Rechecked the advice.")
+        self.edit("JRN-1", "## History", "## History\n\n- 2026-12-22 Rechecked the advice." + "\n" * 1000 + "More.")
         self.inbox.write_text(self.application(1, "2026-12-21") + self.application(2, "2026-12-23")
                               + self.application(3, "2026-12-24", "Applied: TST-1 failed: retry"), encoding="utf-8")
         rule, entry = self.review("--applications", "--project", "my-app")["applications"]
