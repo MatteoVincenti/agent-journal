@@ -3955,6 +3955,24 @@ class JournalTest(unittest.TestCase):
         self.assertEqual([(["JRN-13"], "source_review"), (["JRN-11"], "expired")],
                          [(q["ids"], q["reason"]) for q in report["questions"]])
 
+    def test_questions_keep_conditions_quotes_and_abbreviations_together(self):
+        directions = runpy.run_path(str(TOOL))["advice_directions"]
+        for advice in (
+            "If offline:\n\n- Disable caching.\n\n- Disable logging.",
+            "Example:\n\n1. Disable caching.",
+            "- If offline:\n  - Disable caching.",
+            "The log said “Retry. Disable caching. Stop.”",
+            'The log said "Retry. Disable caching. Stop."',
+            'The log said "Retry. Disable caching.',
+        ):
+            self.assertEqual({}, directions(advice), advice)
+        self.assertEqual(directions("Enable logging."),
+                         directions("If offline:\n\n- Disable caching.\n\nEnable logging."))
+        for abbreviation in ("e.g.", "i.e.", "U.S."):
+            positive = directions(f"Use {abbreviation} encryption.")
+            negative = directions(f"Avoid {abbreviation} compression.")
+            self.assertFalse(positive.keys() & negative.keys())
+
     def test_questions_only_pair_literal_subjects_and_recognized_actions(self):
         directions = runpy.run_path(str(TOOL))["advice_directions"]
         for positive, negative in (
