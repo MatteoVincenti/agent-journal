@@ -4016,6 +4016,8 @@ class JournalTest(unittest.TestCase):
                          directions("If offline:\n\n- Disable caching.\n\nEnable logging."))
         self.assertEqual(directions("Enable logging."),
                          directions("- ```text\n  - Disable caching.\n  ```\n- Enable logging."))
+        self.assertEqual(directions("Enable logging."),
+                         directions("10. ```text\n    Disable caching.\n    ```\n11. Enable logging."))
         for negative in ("Don't disable logging.", "Don’t disable logging."):
             self.assertEqual(directions("Enable logging."), directions(negative))
         for abbreviation in ("e.g.", "i.e.", "U.S."):

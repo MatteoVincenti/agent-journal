@@ -5803,16 +5803,18 @@ QUESTION_CHECKS = {
 
 def advice_paragraphs(advice):
     """Keep wrapped qualifications with their instruction. Ignore examples in quotes and code fences."""
-    lines, fence, conditional, blank = [], None, False, False
+    lines, fence, indent, conditional, blank = [], None, 0, False, False
     for line in advice.splitlines():
         item = re.match(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])\s+(?:\[[ xX]\]\s+)?", line)
         content = line[item.end():].strip() if item else line.strip()
-        marker = FENCE.match(content if item and fence is None else line)
-        if marker:
-            run, rest = marker.groups()
-            if fence is None:
-                fence = run
-            elif run.startswith(fence) and not rest.strip():
+        # A list fence can close under the content of a multi-digit numbered item.
+        if fence is None:
+            marker = FENCE.match(content if item else line)
+            if marker:
+                fence, indent = marker[1], item.end() if item else 0
+        else:
+            marker = FENCE.match(line.removeprefix(" " * indent))
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
                 fence = None
         # A blank before a Markdown list does not detach it from its introductory condition.
         if not fence and re.match(r"(?i)^(if|when|unless|for|in|on|examples?)\b.*:$", content):
