@@ -5537,6 +5537,12 @@ def nonempty_receipt(value):
     return value
 
 
+def page_number(value):
+    if not re.fullmatch(r"[0-9]{1,9}", value):
+        raise argparse.ArgumentTypeError("use a non-negative integer of up to nine digits")
+    return int(value)
+
+
 def tool_argument(value):
     name, separator, version = value.partition("=")
     if not separator or not name.strip() or not version.strip() or "=" in version:
@@ -5739,19 +5745,22 @@ def review_questions(notes, project, today, actual, args):
             questions.setdefault(tuple(sides.values()), "opposite_advice")
     priority = {reason: rank for rank, reason in enumerate(QUESTION_CHECKS)}
     ordered = sorted(questions, key=lambda keys: (priority[questions[keys]], tuple(map(number, keys))))
-    shown = [dict(ids=keys, reason=questions[keys], check=QUESTION_CHECKS[questions[keys]]) for keys in ordered[:20]]
-    remaining = len(questions) - len(shown)
+    offset = args.offset or 0
+    page = ordered if args.all else ordered[offset:offset + (args.limit or 20)]
+    shown = [dict(ids=keys, reason=questions[keys], check=QUESTION_CHECKS[questions[keys]]) for keys in page]
+    remaining = max(0, len(ordered) - offset - len(shown))
     ignored = sum(version is None for _, version in args.tool)
     if args.json:
-        emit(json.dumps(dict(schema_version=1, as_of=today, ignored_tools=ignored, questions=shown, remaining=remaining)))
+        emit(json.dumps(dict(schema_version=1, as_of=today, ignored_tools=ignored, total=len(ordered), offset=offset,
+                             questions=shown, remaining=remaining)))
         return
-    lines = [f"Suggested checks on {today}: {len(shown)}. Possible conflicts need human review."]
+    lines = [f"Suggested checks on {today}: {len(shown)} of {len(ordered)}. Possible conflicts need human review."]
     if ignored:
         lines.append(f"Skipped {ignored} unrecognized tool versions.")
     for item in shown:
         lines.append(f"{', '.join(item['ids'])} [{item['reason'].replace('_', ' ')}] {item['check']}")
     if remaining:
-        lines.append(f"{remaining} more checks. Repeat after resolving the first ones.")
+        lines.append(f"{remaining} more checks. Repeat with --offset {offset + len(shown)} and the same filters.")
     emit("\n".join(lines))
 
 
@@ -5760,6 +5769,13 @@ def review(args):
     today = dt.date.today().isoformat()
     actual = {name.casefold(): (name, version) for name, version in args.tool if version}
     ignored = sum(version is None for _, version in args.tool)
+    paging = args.limit is not None or args.offset is not None
+    if (args.all or paging) and not args.questions:
+        die("Use --all, --limit and --offset only with --questions.")
+    if args.all and paging:
+        die("Use --all without --limit or --offset.")
+    if args.limit is not None and not 1 <= args.limit <= 200:
+        die("Use --limit between 1 and 200.")
     if args.questions:
         if args.impact or args.receipt or args.transcript:
             die("Use --questions separately from --impact, --receipt and --transcript.")
@@ -6702,6 +6718,9 @@ def command_parser(requested=None):
     sub = command("review", review, "review project evidence, expiry and anonymous vault-wide search counts without writing")
     sub.add_argument("--impact", action="store_true", help="group sources needing review by eligible shared rule")
     sub.add_argument("--questions", action="store_true", help="suggest checks for possible conflicts and evidence gaps")
+    sub.add_argument("--offset", type=page_number, metavar="N", help="skip N suggested checks (default: 0)")
+    sub.add_argument("--limit", type=page_number, metavar="N", help="show 1 to 200 suggested checks (default: 20)")
+    sub.add_argument("--all", action="store_true", help="show every suggested check in one report")
     sub.add_argument("--project", default="", help="default: the Git repository of the current folder")
     sub.add_argument("--receipt", metavar="ID", type=nonempty_receipt, help="show the quote check for one visible Brief ID")
     sub.add_argument("--transcript", type=Path, help="recheck earlier output in a local session log without editing the brief")

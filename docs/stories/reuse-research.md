@@ -33,6 +33,8 @@ As a developer who combined several findings to diagnose a problem, I want the n
 | Opposite advice in comparable conditions invites a check. Different contexts can coexist. | `test_questions_find_opposite_advice_only_in_matching_conditions` |
 | A private contradiction stays within its project and each pair appears once. | `test_questions_keep_explicit_contradictions_private_and_deduplicate` |
 | The report suggests checks without running tools or changing the vault. | `test_questions_rank_evidence_gaps_without_writing_or_executing_tools` |
+| Pages on an unchanged journal give the same checks in the same order as one full export. | `test_questions_pages_reproduce_the_complete_export` |
+| Requests with incompatible paging options stop before reading the vault. | `test_questions_validate_page_options` |
 | The report bounds its output and rejects incompatible requests. | `test_questions_bound_output_and_reject_conflicting_options` |
 
 ## Manual checks

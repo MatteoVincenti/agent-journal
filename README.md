@@ -240,6 +240,8 @@ Ask your agent to look for conflicting advice and gaps in the evidence. For a re
 python3 /path/to/journal/tools/journal.py review --questions
 ```
 
+The first page shows up to 20 checks. Repeat with `--offset 20` to skip the first 20, or set a page size with `--limit`. Keep the same filters. If you plan to edit notes as you go, export the whole list first with `review --questions --all --json`. Each new request reads the current state of the journal.
+
 Open the listed IDs with `read`. For example, “Use the cache” and “Avoid the cache” may both be right if the notes describe different versions. Compare the conditions and decide which test, if any, would settle the question. A finding seen only once may need another run.
 
 The report covers Current entries visible to this project. It checks recorded disagreements and a limited set of opposite instructions. It can miss conflicts expressed in other words. It runs no tests and edits no notes. Use [the report options](skills/journal/SCHEMA.md#review-questions) to select a project, supply known versions or read the result as JSON.

@@ -3885,6 +3885,37 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(2, report["remaining"])
         self.assertEqual([[f"JRN-{i}"] for i in range(4, 24)], [item["ids"] for item in report["questions"]])
 
+    def test_questions_pages_reproduce_the_complete_export(self):
+        path = self.note("JRN-1")
+        text = path.read_text(encoding="utf-8").replace("confidence: Verified", "confidence: Unverified")
+        for i in range(4, 53):
+            (path.parent / f"JRN-{i} Test.md").write_text(text.replace("JRN-1", f"JRN-{i}"), encoding="utf-8")
+        args = ("--questions", "--project", "my-app")
+        first = self.review(*args)
+        second = self.review(*args, "--offset", "20")
+        last = self.review(*args, "--offset", "40")
+        full = self.review(*args, "--all")
+        self.assertEqual([(0, 20, 29), (20, 20, 9), (40, 9, 0), (0, 49, 0)],
+                         [(p["offset"], len(p["questions"]), p["remaining"]) for p in (first, second, last, full)])
+        self.assertEqual(49, full["total"])
+        self.assertEqual(first["questions"] + second["questions"] + last["questions"], full["questions"])
+        self.assertEqual(full["questions"][7:10], self.review(*args, "--offset", "7", "--limit", "3")["questions"])
+        self.assertIn("--offset 10", self.run_tool("review", *args, "--offset", "7", "--limit", "3").stdout)
+        self.assertNotIn("--offset", self.run_tool("review", *args, "--all").stdout)
+        past = self.review(*args, "--offset", "50", "--limit", "200")
+        self.assertEqual(([], 0), (past["questions"], past["remaining"]))
+        self.assertNotIn("total", self.review("--project", "my-app"))
+
+    def test_questions_validate_page_options(self):
+        for args in (("--all",), ("--impact", "--limit", "1"), ("--offset", "0"),
+                     ("--questions", "--all", "--offset", "0"), ("--questions", "--all", "--limit", "1"),
+                     ("--questions", "--offset", "-1"), ("--questions", "--offset", "private-value"),
+                     ("--questions", "--limit", "0"), ("--questions", "--limit", "201")):
+            result = self.run_tool("review", *args)
+            self.assertEqual(2, result.returncode, args)
+            self.assertNotIn("private-value", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
     def test_supersedes_follows_only_an_explicit_chain(self):
         for title, extra in (("Choose the linter version", dict(supersedes=["JRN-1"])),
                              ("Retry the linter", dict(related=["JRN-1"])),
