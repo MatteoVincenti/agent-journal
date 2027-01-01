@@ -425,6 +425,19 @@ test("the arrows of the keyboard choose the agent", async ({ page }) => {
   await expect(page.locator("#cmd-first")).toContainText("--symlink");
 });
 
+async function checkAnswer(page, id, section, phrases) {
+  const row = page.locator(`#faq #${id}`);
+  await row.locator("summary").click();
+  const summary = await (await page.request.get("./llms.txt")).text();
+  for (const phrase of phrases) {
+    await expect(row.getByText(phrase)).toBeVisible();
+    expect(summary).toContain(phrase);
+  }
+  const link = await row.getByRole("link").getAttribute("href");
+  expect(link).toContain(`/README.md#${section}`);
+  expect(summary).toContain(link);
+}
+
 test("a visitor can check the sources of a conclusion and review conflicting notes", async ({ page }) => {
   await page.goto("./");
   const ask = page.locator("#ask");
@@ -432,19 +445,20 @@ test("a visitor can check the sources of a conclusion and review conflicting not
   await expect(ask.getByText("review --questions", { exact: true })).toBeVisible();
   await ask.getByRole("button", { name: "Find advice" }).click();
   await expect(ask.getByText("If a conclusion depends")).toBeVisible();
-  const summary = await (await page.request.get("./llms.txt")).text();
-  for (const [id, evidence, section] of [
-    ["research", "both source IDs and their versions", "reuse-a-conclusion"],
-    ["review-questions", "checks for missing evidence", "choose-what-to-check-next"],
-  ]) {
-    const row = page.locator(`#faq #${id}`);
-    await row.locator("summary").click();
-    await expect(row.getByText(evidence)).toBeVisible();
-    const link = await row.getByRole("link").getAttribute("href");
-    expect(link).toContain(`/README.md#${section}`);
-    expect(summary).toContain(link);
-    expect(summary).toContain(evidence);
-  }
+  await checkAnswer(page, "research", "reuse-a-conclusion", ["both source IDs and their versions"]);
+  await checkAnswer(page, "review-questions", "choose-what-to-check-next", [
+    "checks for missing evidence", "matching conditions", "opposing English instructions", "20 checks by default", "--offset 20", "--limit 5", "--all --json",
+  ]);
+});
+
+test("a visitor can trace a reported failure to the original brief", async ({ page }) => {
+  await page.goto("./");
+  const ask = page.locator("#ask");
+  await ask.getByRole("button", { name: "Recheck after an upgrade" }).click();
+  await expect(ask.getByText("review --applications", { exact: true })).toBeVisible();
+  await checkAnswer(page, "review-applications", "review-the-evidence", [
+    "review --applications", "failures first", "suggested dates", "receipt IDs", "never changes a note or approves a rule",
+  ]);
 });
 
 test("the page names the release, the limits and the ways to contribute", async ({ page }) => {
@@ -457,7 +471,7 @@ test("the page names the release, the limits and the ways to contribute", async 
   await expect(page.locator("#contribute").getByRole("link", { name: "Matteo Vincenti" })).toHaveAttribute("href", PROFILE);
   await expect(page.locator("#limits").getByRole("listitem")).toHaveCount(5);
   await expect(page.getByText("The benefit for your work has not been measured.")).toBeVisible();
-  await expect(page.locator("#faq").getByRole("heading", { level: 3 })).toHaveCount(12);
+  await expect(page.locator("#faq").getByRole("heading", { level: 3 })).toHaveCount(13);
   const ways = { "Report a problem": "/issues/new/choose", "Fix something small": "/blob/main/CONTRIBUTING.md", "Change something large": "/issues", "Report a vulnerability": "/blob/main/SECURITY.md" };
   for (const [name, path] of Object.entries(ways)) await expect(page.locator("#contribute").getByRole("link", { name })).toHaveAttribute("href", CODE + path);
 });
