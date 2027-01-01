@@ -23,7 +23,7 @@ As a developer who already uses coding agents and knows how to install a skill, 
 7. See the files that make up the journal, then choose a question and see what reaches a session from a `CLAUDE.md` written by hand and from the journal.
 8. Open the five things to ask of the journal, one at a time, each with its command or the message of the agent.
 9. Choose one agent or “All four” in the opening or the installation section. Run the command and paste the prompt with the chosen answers. “All four” lists three agents in the installer command because OpenCode reads the shared skill directly. For OpenCode alone, clone the release with Git and use the guide in that copy. Decide whether to enable the plugin.
-10. Read the five limits and the answers to twelve common questions. Check what happens when a source changes and how to review opposing advice. From the comparison, follow the link to see which OpenCode versions were tested and which tool results can support a quote.
+10. Read the five limits and the answers to thirteen common questions. Check what happens when a source changes, how to see more than 20 suggested checks and how to trace a reported failure to a brief. From the comparison, follow the link to see which OpenCode versions were tested and which tool results can support a quote.
 11. Find the release with its date, and where to start with a bug, a small fix, a large change or a vulnerability.
 
 The page has no testimonials, no usage figures and no benefit that the project has not measured.
@@ -76,8 +76,9 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | The link to the Python check opens the fold that holds it. | `the link to the Python check opens the part that holds it` |
 | The OpenCode link in the opening leads to the Git instructions for this release. | `the opening links OpenCode users to a tagged installation` |
 | The OpenCode answer names the tested clients, the limit on quote checks and the setup guide for this release. | `the OpenCode link opens the answer with the setup guide for this release` |
-| The examples and answers explain source changes and conflicting advice. Both guides appear in the page and in `llms.txt`. | `a visitor can check the sources of a conclusion and review conflicting notes` |
-| The release, five limits, twelve questions and four ways to contribute are readable and their links are right. | `the page names the release, the limits and the ways to contribute` |
+| The examples and answers explain source changes and possible conflicts. The page and `llms.txt` show how to read another page of checks or export the whole list. | `a visitor can check the sources of a conclusion and review conflicting notes` |
+| The page and `llms.txt` show how to check the original briefs behind reported successes and failures. The report changes no notes or approvals. | `a visitor can trace a reported failure to the original brief` |
+| The release, five limits, thirteen questions and four ways to contribute are readable and their links are right. | `the page names the release, the limits and the ways to contribute` |
 | One button at the end of the page stops all motion, in every section. | `one button at the end of the page stops everything that moves and starts it again` |
 | The page remembers the pause at the next visit. | `a paused page is still paused at the next visit` |
 | With reduced motion every drawing is still and the approval works. | `nothing moves when the device asks for less motion` |
