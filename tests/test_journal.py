@@ -3816,6 +3816,73 @@ class JournalTest(unittest.TestCase):
         report = self.review("--questions", "--project", "my-app")
         self.assertEqual([["JRN-4"], ["JRN-5"]], [q["ids"] for q in report["questions"] if q["reason"] == "source_review"])
 
+    def test_questions_compare_instructions_in_lists_and_paragraphs(self):
+        for i, advice in enumerate((
+            "Record the name of the build machine, the workspace and the revision before testing. "
+            "Always turn on compression. Check that the artifacts can be read in a fresh checkout.\n"
+            "1. Keep `out/Report.json`.\n2. Run `finch --Strict`.",
+            "- Disable compression.\n- Delete out/Report.json.",
+            "The installer already checks this. Don’t run `finch --Strict`.",
+            "You must not remove `out/Report.json`.",
+            "Remove out/report.json. Skip finch --strict.",
+            "Never disable compression. Use a disposable workspace.",
+        )):
+            added = self.create(title=f"Build instructions {i}", what_to_do=advice)
+            self.assertEqual(0, added.returncode, added.stderr)
+        args = ("--questions", "--project", "zebra-tool")
+        report = self.review(*args)
+        self.assertEqual([["JRN-4", "JRN-5"], ["JRN-4", "JRN-6"]], [q["ids"] for q in report["questions"]])
+        self.assertEqual({"opposite_advice"}, {q["reason"] for q in report["questions"]})
+        self.assertEqual(dict(visible=6, eligible=6, recognized=6, instructions=11), report["coverage"])
+        self.assertEqual(report["coverage"], self.review(*args, "--limit", "1")["coverage"])
+        self.assertIn("Recognized 11 instructions in 6 of 6", self.run_tool("review", *args).stdout)
+        for output in (json.dumps(report), self.run_tool("review", *args).stdout):
+            for private in ("compression", "Report.json", "finch", "Strict"):
+                self.assertNotIn(private, output)
+
+    def test_questions_skip_examples_ambiguous_advice_and_ineligible_sources(self):
+        self.assertEqual(0, self.create(title="Enable caching", what_to_do="Enable caching.").returncode)
+        for i, advice in enumerate((
+            "If the disk is full, disable caching. Disable caching when offline.",
+            "Disable caching? Read the documentation.",
+            "The log said `Retry. Disable caching. Stop.`",
+            "> Disable caching.\n\n```text\nDisable caching.\n```",
+            "Disable caching. Enable caching.",
+            "Disable caching\nwhen disk space is low.",
+        )):
+            added = self.create(title=f"Cache test {i}", what_to_do=advice)
+            self.assertEqual(0, added.returncode, added.stderr)
+        self.assertEqual(0, self.create(title="Old check", valid_until="2001-01-01", what_to_do="Disable caching.").returncode)
+        self.assertEqual(0, self.create(title="Dependency").returncode)
+        self.assertEqual(0, self.create(title="Dependent", depends_on=["JRN-12"], what_to_do="Disable caching.").returncode)
+        self.edit("JRN-12", "## Evidence\n", "## Evidence\nA later run failed.\n")
+        report = self.review("--questions", "--project", "zebra-tool")
+        self.assertEqual([(["JRN-13"], "source_review"), (["JRN-11"], "expired")],
+                         [(q["ids"], q["reason"]) for q in report["questions"]])
+
+    def test_questions_only_pair_literal_subjects_and_recognized_actions(self):
+        directions = runpy.run_path(str(TOOL))["advice_directions"]
+        for positive, negative in (
+            ("Always use `--Fast` in CI.", "Avoid using --Fast in CI."),
+            ("Turn on logging.", "You should turn off logging."),
+            ("Include `/tmp/Test.txt`.", "Exclude /tmp/Test.txt."),
+            ("Allow downloads.", "Block downloads."),
+            ("Run finch.", "Skip finch."),
+            ("Keep the lockfile.", "Remove the lockfile."),
+            ("Set `build.cache` to `true`.", "Set build.cache to false."),
+            ("Set LOG to on.", "Set LOG to off."),
+            ("+ Never disable logging.", "* [ ] Don't enable logging."),
+        ):
+            with self.subTest(positive=positive):
+                (task, direction), = directions(positive).items()
+                self.assertEqual({task: not direction}, directions(negative))
+                self.assertEqual({}, directions(f"{positive}\n{negative}"))
+        self.assertNotEqual(directions("Use --Fast."), directions("Use --fast."))
+        self.assertNotEqual(directions("Use `App/A.json`."), directions("Use `App/a.json`."))
+        for advice in ("Use X?", "They said to use X.", "Do not forget to use X.", "If offline:\n- Use X.",
+                       "Use X.\n\n" + "a" * 8192):
+            self.assertEqual({}, directions(advice), advice)
+
     def test_questions_find_opposite_advice_only_in_matching_conditions(self):
         for i, changes in enumerate((
             {}, {"what_to_do": "Avoid the cache."}, {"what_to_do": "Use the cache."},

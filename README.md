@@ -244,7 +244,7 @@ The first page shows up to 20 checks. Repeat with `--offset 20` to skip the firs
 
 Open the listed IDs with `read`. For example, “Use the cache” and “Avoid the cache” may both be right if the notes describe different versions. Compare the conditions and decide which test, if any, would settle the question. A finding seen only once may need another run.
 
-The report covers Current entries visible to this project. It checks recorded disagreements and a limited set of opposite instructions. It can miss conflicts expressed in other words. It runs no tests and edits no notes. Use [the report options](skills/journal/SCHEMA.md#review-questions) to select a project, supply known versions or read the result as JSON.
+The report covers Current entries visible to this project. It lists recorded disagreements. It also looks for opposing English instructions in paragraphs and lists, such as “Keep `out/Report.json`” and “Delete `out/Report.json`”. The counts at the top show how much advice it recognized. It can miss conflicts expressed in other words. It runs no tests and edits no notes. Use [the report options](skills/journal/SCHEMA.md#review-questions) to select a project, supply known versions or read the result as JSON.
 
 ### Which rules need review?
 

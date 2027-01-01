@@ -31,6 +31,9 @@ As a developer who combined several findings to diagnose a problem, I want the n
 | The prompt hook drops stale research from its suggestions. | `test_stale_research_leaves_prompt_cache` |
 | Only explicit replacements identify the successor. | `test_supersedes_follows_only_an_explicit_chain` |
 | Opposite advice in comparable conditions invites a check. Different contexts can coexist. | `test_questions_find_opposite_advice_only_in_matching_conditions` |
+| Lists and longer paragraphs can reveal opposing instructions. Coverage is independent of page size. | `test_questions_compare_instructions_in_lists_and_paragraphs` |
+| Fenced examples, ambiguous directions and stale sources stay out of automatic comparisons. | `test_questions_skip_examples_ambiguous_advice_and_ineligible_sources` |
+| Subjects preserve case and only supported actions trigger a comparison. | `test_questions_only_pair_literal_subjects_and_recognized_actions` |
 | A private contradiction stays within its project and each pair appears once. | `test_questions_keep_explicit_contradictions_private_and_deduplicate` |
 | The report suggests checks without running tools or changing the vault. | `test_questions_rank_evidence_gaps_without_writing_or_executing_tools` |
 | Pages on an unchanged journal give the same checks in the same order as one full export. | `test_questions_pages_reproduce_the_complete_export` |
