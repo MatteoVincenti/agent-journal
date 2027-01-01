@@ -447,7 +447,10 @@ test("a visitor can check the sources of a conclusion and review conflicting not
   await expect(ask.getByText("If a conclusion depends")).toBeVisible();
   await checkAnswer(page, "research", "reuse-a-conclusion", ["both source IDs and their versions"]);
   await checkAnswer(page, "review-questions", "choose-what-to-check-next", [
-    "checks for missing evidence", "matching conditions", "opposing English instructions", "20 checks by default", "--offset 20", "--limit 5", "--all --json",
+    "checks for missing evidence", "matching conditions", "opposing English instructions",
+    "Decision marked Observed", "counts it separately", "Conflicts stay in the main report",
+    "review --questions --owner-decisions", "later decision",
+    "20 checks by default", "--offset 20", "--limit 5", "--all --json",
   ]);
 });
 
