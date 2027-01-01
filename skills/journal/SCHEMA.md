@@ -401,11 +401,15 @@ Only direct entries with valid dates, no expiry or source warning and a success 
 
 ### Review questions
 
-`review --questions [--project NAME] [--tool NAME=VERSION] [--json]` suggests checks for visible Current entries. Use one known version per tool. Run separately from `--impact`, `--receipt` or `--transcript`. It changes no files and runs no tools.
+`review --questions [--owner-decisions] [--project NAME] [--tool NAME=VERSION] [--json]` suggests checks for visible Current entries. Use one known version per tool. Run separately from `--impact`, `--receipt` or `--transcript`. It changes no files and runs no tools.
+
+An Observed entry of type `Decision` records a choice of the owner. If its highest priority gap is `needs_repeat` or `missing_checked`, the main report counts the choice separately. Use `--questions --owner-decisions` with the same filters to read these choices. The reasons are `decision_scope` and `decision_tools` respectively. Compare the original instruction with later choices and verify any technical claim separately. The author and `owner_said` do not determine the entry type.
+
+Conflicts involving a decision still appear in the main report. An entry can appear there in a pair and separately for its own gap. Source warnings, deadline issues, version differences, missing evidence, invalid check dates and Unverified entries stay in the main report. A Verified entry with tools and no check date still needs a dated check.
 
 Use `--offset N` to skip N checks (default 0) and `--limit N` to show 1 to 200 (default 20). Use `--all` alone in place of both options for a complete report. All three options require `--questions`. Keep the same filters between pages and start over after edits.
 
-The JSON report has `schema_version: 1`, the local date `as_of`, the count of unsupported version inputs `ignored_tools`, the count `total` before paging, the requested `offset`, the page of `questions` and the count `remaining` after that page. Each question has one or two entry `ids`, a `reason` and a proposed `check`. The report orders questions by reason and then ID.
+The JSON report has `schema_version: 1`, the local date `as_of`, the count of unsupported version inputs `ignored_tools`, the count `total` before paging, the requested `offset`, the page of `questions` and the count `remaining` after that page. Each question has one or two entry `ids`, a `reason` and a proposed `check`. The report orders questions by reason and then ID. `decision_count` counts choices in the separate list before paging. `total`, `offset`, `questions` and `remaining` refer to the selected list.
 
 - `contradicts` identifies an explicit pair. `opposite_advice` flags a representative pair of opposing English instructions in What to do. It recognizes directives in paragraphs and lists, including negations, use/avoid, enable/disable, turn on/off, include/exclude, keep/remove or delete, allow/block, run/skip and opposite true/false or on/off settings. Subjects retain case. The domain, conditions, subject and recorded tools including versions must match for this comparison.
 - An entry can also have one evidence gap in the report. Check the original sources, deadlines, versions, supporting evidence, verification dates or a single observation awaiting confirmation. Run the report again after addressing a gap to see whether another remains.

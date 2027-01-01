@@ -4080,16 +4080,79 @@ class JournalTest(unittest.TestCase):
         self.assertNotIn("JRN-4", json.dumps(self.review(*args)))
         self.assertNotIn("contradicts", json.dumps(self.review(*args)))
 
+    def review_snapshot(self):
+        return {p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None) for p in self.vault.rglob("*")}
+
+    def test_questions_separate_owner_decisions_by_type(self):
+        for i, fields in enumerate(({}, dict(tools=["Widget 1.0"]), dict(projects=["my-app"]),
+                                    dict(entry_type="Lesson"), dict(entry_type="Experiment", tools=["Widget 1.0"]))):
+            draft = dict(entry_type="Decision", confidence="Observed", title=f"Private choice {i}")
+            self.assertEqual(0, self.create(**{**draft, **fields}).returncode)
+        self.edit("JRN-7", "status: Current", "status: Current\nowner_said: 2026-12-19")
+        args = ("--questions", "--project", "zebra-tool")
+        separate = (*args, "--owner-decisions")
+        (self.vault / "tools/.journal.lock").unlink()
+        before = self.review_snapshot()
+        main = self.review(*args, "--all")
+        self.assertEqual(2, main["decision_count"])
+        self.assertEqual([(["JRN-8"], "missing_checked"), (["JRN-7"], "needs_repeat")],
+                         [(q["ids"], q["reason"]) for q in main["questions"]])
+        choices = self.review(*separate, "--all")
+        self.assertEqual(main["coverage"], choices["coverage"])
+        self.assertEqual(2, choices["total"])
+        self.assertEqual([(["JRN-4"], "decision_scope"), (["JRN-5"], "decision_tools")],
+                         [(q["ids"], q["reason"]) for q in choices["questions"]])
+        first = self.review(*separate, "--limit", "1")
+        self.assertEqual(1, first["remaining"])
+        self.assertEqual(choices["questions"], first["questions"] + self.review(*separate, "--offset", "1")["questions"])
+        text = self.run_tool("review", *args).stdout
+        self.assertIn("--owner-decisions", text)
+        self.assertNotIn("JRN-4", text)
+        listing = self.run_tool("review", *separate).stdout
+        self.assertIn("Owner decisions", listing)
+        self.assertIn("JRN-4", listing)
+        for output in (text, listing, json.dumps([main, choices])):
+            self.assertNotIn("JRN-6", output)
+            self.assertNotIn("Private choice", output)
+        self.assertEqual(2, self.run_tool("review", "--owner-decisions").returncode)
+        self.assertEqual(before, self.review_snapshot())
+        self.assertFalse((self.vault / "tools/.journal.lock").exists())
+
+    def test_questions_keep_owner_decision_warnings(self):
+        for i, fields in enumerate((dict(what_to_do="Use the cache."), dict(what_to_do="Avoid the cache."),
+                                    dict(contradicts=["JRN-4"]), dict(tools=["Widget 1.0"]),
+                                    {}, dict(confidence="Unverified"),
+                                    dict(tools=["Other 2.0"]), {}, dict(depends_on=["JRN-8"]),
+                                    dict(tools=["Other 2.0"], confidence="Verified"), {})):
+            draft = dict(entry_type="Decision", confidence="Observed", title=f"Choice {i}")
+            made = self.create(**{**draft, **fields})
+            self.assertEqual(0, made.returncode, made.stderr)
+        self.edit("JRN-8", "status: Current", "status: Current\nvalid_until: 2001-01-01")
+        self.edit("JRN-10", "status: Current", "status: Current\nchecked: bad")
+        self.edit("JRN-11", "A run of Choice 7.", "")
+        self.edit("JRN-14", "status: Current", "status: Current\nchecked: bad")
+        args = ("--questions", "--project", "zebra-tool", "--tool", "Widget=2.0")
+        report = self.review(*args)
+        self.assertEqual(3, report["decision_count"])
+        self.assertEqual({("JRN-4", "JRN-5"): "opposite_advice", ("JRN-4", "JRN-6"): "contradicts",
+                          ("JRN-7",): "version_mismatch", ("JRN-8",): "expired", ("JRN-9",): "unverified",
+                          ("JRN-10",): "invalid_checked", ("JRN-11",): "missing_evidence",
+                          ("JRN-12",): "source_review", ("JRN-13",): "missing_checked",
+                          ("JRN-14",): "invalid_checked"},
+                         {tuple(q["ids"]): q["reason"] for q in report["questions"]})
+        for item in report["questions"]:
+            if item["reason"] in ("opposite_advice", "contradicts", "missing_evidence", "unverified", "expired"):
+                self.assertIn("owner", item["check"])
+        self.assertEqual([["JRN-4"], ["JRN-5"], ["JRN-6"]],
+                         [q["ids"] for q in self.review(*args, "--owner-decisions")["questions"]])
+
     def test_questions_rank_evidence_gaps_without_writing_or_executing_tools(self):
         for i, fields in enumerate((dict(confidence="Observed"), dict(confidence="Unverified"),
                                     dict(tools=["Widget 1.0"]), dict(valid_until="2001-01-01"))):
             self.assertEqual(0, self.create(title=f"Test {i}", **fields).returncode)
         (self.vault / "tools/.journal.lock").unlink()
 
-        def snapshot():
-            return {p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None) for p in self.vault.rglob("*")}
-
-        before = snapshot()
+        before = self.review_snapshot()
         args = ("--questions", "--project", "zebra-tool", "--tool", "Widget=2.0", "--tool", "Other=nightly",
                 "--tool", f"touch {self.home}/executed=1.0")
         report = self.review(*args)
@@ -4098,7 +4161,7 @@ class JournalTest(unittest.TestCase):
         self.assertEqual(0, report["remaining"])
         self.assertEqual([("JRN-7", "expired"), ("JRN-6", "version_mismatch"), ("JRN-5", "unverified"),
                           ("JRN-4", "needs_repeat")], [(q["ids"][0], q["reason"]) for q in report["questions"]])
-        self.assertEqual(before, snapshot())
+        self.assertEqual(before, self.review_snapshot())
         self.assertFalse((self.home / "executed").exists())
         self.assertNotIn("questions", self.review("--project", "zebra-tool"))
         self.assertEqual("missing_checked", self.review(*args[:3])["questions"][2]["reason"])

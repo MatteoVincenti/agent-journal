@@ -17,7 +17,7 @@ As a developer who combined several findings to diagnose a problem, I want the n
 2. With my agreement the agent records a [Research brief](../../README.md#reuse-a-conclusion). I get a receipt. A source from another private project cannot supply evidence. If a source changes before import, the keeper sets the brief aside for review.
 3. After import a fresh session can find the conclusion and read its sources. It cannot count the same evidence twice by citing the conclusion as an independent source for a rule.
 4. A source changes. The next session sees a warning on explicit lookup. The prompt hook withholds the affected advice. A replacement can lead to a current note. A generic link alone cannot establish which advice replaced it.
-5. On request I get [checks to consider](../../README.md#choose-what-to-check-next). I can compare conflicting instructions and missing evidence before deciding what to test. No check runs or changes the notes on my behalf.
+5. On request I get [checks to consider](../../README.md#choose-what-to-check-next). I can compare conflicting instructions and missing evidence before deciding what to test. I can review the scope of an owner decision separately. If two choices conflict or the recorded tool version changes, I still see the warning in the main report. No check runs or changes the notes on my behalf.
 6. I can trace a reported failure by its receipt and compare it with other reports for the same day. The journal suggests dates for independent verification and leaves confidence unchanged.
 
 ## Automated checks
@@ -36,6 +36,8 @@ As a developer who combined several findings to diagnose a problem, I want the n
 | Fenced examples, ambiguous directions and stale sources stay out of automatic comparisons. | `test_questions_skip_examples_ambiguous_advice_and_ineligible_sources` |
 | Subjects preserve case and only supported actions trigger a comparison. | `test_questions_only_pair_literal_subjects_and_recognized_actions` |
 | A private contradiction stays within its project and each pair appears once. | `test_questions_keep_explicit_contradictions_private_and_deduplicate` |
+| I can page through observed owner choices separately, without exposing another project's entries or changing the journal. | `test_questions_separate_owner_decisions_by_type` |
+| Conflicts, missing evidence and warnings about dates, sources or versions stay visible. | `test_questions_keep_owner_decision_warnings` |
 | The report suggests checks without running tools or changing the vault. | `test_questions_rank_evidence_gaps_without_writing_or_executing_tools` |
 | Failures appear first. Several receipts on one day can suggest one check. | `test_applications_group_evidence_days_and_prioritize_failures` |
 | The report respects project boundaries and stays read-only across import stages. | `test_applications_scope_receipts_before_deduplication_without_writing` |
