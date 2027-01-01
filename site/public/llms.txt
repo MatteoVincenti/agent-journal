@@ -46,7 +46,7 @@ One note says a preview stays out of date after a rebuild. Another shows that th
 
 ### What if two notes disagree?
 
-Ask your agent to run review --questions. It lists recorded disagreements and suggests checks for missing evidence. When notes describe matching conditions, it can flag opposing English instructions such as “Keep out/Report.json” and “Delete out/Report.json” even in longer Markdown notes. You decide what to test. The read-only report shows up to 20 checks by default. Add --offset 20 for the next page, --limit 5 for a shorter list or --all --json for a complete export. Keep the report private. [See what the report covers](https://github.com/MatteoVincenti/agent-journal/blob/v1.15.0/README.md#choose-what-to-check-next).
+Ask your agent to run review --questions. It lists recorded disagreements and suggests checks for missing evidence. Under matching conditions it can flag opposing English instructions such as “Keep out/Report.json” and “Delete out/Report.json”. If a Decision marked Observed would prompt only a repeat test or a request for a test date, the report counts it separately. Conflicts stay in the main report. Run review --questions --owner-decisions to list those choices. Check where each applied and whether a later decision replaced it. The read-only report shows up to 20 checks by default. Add --offset 20 for the next page, --limit 5 for a shorter list or --all --json to export all checks in that view. Keep the report private. [See what the report covers](https://github.com/MatteoVincenti/agent-journal/blob/v1.15.0/README.md#choose-what-to-check-next).
 
 ### How can I tell whether advice worked in this project?
 
