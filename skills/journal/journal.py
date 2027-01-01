@@ -5503,11 +5503,28 @@ def application_targets(notes, project, today):
     return targets
 
 
-def application_receipts(briefs, project, today, targets):
+def review_scope(notes, project, requested):
+    """Match brief headers to one project only. Never widen a search to a name shared by two hubs."""
+    owners = collections.defaultdict(set)
+    for page in notes.values():
+        if page.kind == "projects":
+            name = page.name.removeprefix("Project — ").casefold()
+            for alias in [name, *as_list(page.props.get("aliases")), *as_list(page.props.get("repos"))]:
+                owners[alias.casefold()].add(name)
+    canonical = project.casefold()
+    if any(len(owners.get(value.casefold(), ())) > 1 for value in (requested, project)):
+        die("Ambiguous project name. Use a unique project name or correct the project aliases.")
+    scope = {canonical, ALL.casefold()}
+    if canonical != ALL.casefold():
+        scope.update(alias for alias, names in owners.items() if names == {canonical})
+    return scope
+
+
+def application_receipts(briefs, scope, today, targets):
     """Filter projects before comparing copies. A conflicting copy disqualifies the whole receipt."""
     receipts, excluded, conflicts = {}, 0, set()
     for header, body in briefs:
-        if not (belongs(header, project) or belongs(header, ALL)):
+        if (header[3] or "").casefold() not in scope:
             continue
         outcomes = {(key, result) for key, result in applied_outcomes(body) if key in targets}
         receipt = receipt_id(body)
@@ -5543,9 +5560,9 @@ def application_receipts(briefs, project, today, targets):
     return days, excluded
 
 
-def review_applications(notes, project, today, briefs):
+def review_applications(notes, project, scope, today, briefs):
     targets = application_targets(notes, project, today)
-    groups, excluded = application_receipts(briefs, project, today, targets)
+    groups, excluded = application_receipts(briefs, scope, today, targets)
     applications = []
     for key, group in groups.items():
         days = sorted(group.values(), key=lambda day: (not day["failed"], day["date"]))
@@ -5573,13 +5590,13 @@ def applications_text(report):
     return "\n".join(lines)
 
 
-def brief_counts(project, selected=None):
+def brief_counts(scope, selected=None):
     counts = dict(with_id=0, legacy=0, invalid_id=0, duplicates=0)
     grounding = dict(complete=0, partial=0, zero=0, missing=0, unquoted=0, invalid=0)
     applied, legacy_applied = dict(held=0, failed=0), dict(held=0, failed=0)
     receipts = {}
     for header, body in review_briefs():
-        if not (belongs(header, project) or belongs(header, ALL)):
+        if (header[3] or "").casefold() not in scope:
             continue
         if selected and selected not in body:
             continue
@@ -5971,7 +5988,8 @@ def review(args):
         with locked(read_only=True):
             notes = load_wiki(("entries", "guidelines", "projects"))
             project, _ = current_project(notes, args.project)
-            report = review_applications(notes, project, today, review_briefs())
+            scope = review_scope(notes, project, args.project)
+            report = review_applications(notes, project, scope, today, review_briefs())
         emit(json.dumps(report) if args.json else applications_text(report))
         return
     if args.questions:
@@ -6000,9 +6018,10 @@ def review(args):
     notes = load_wiki()
     project, _ = current_project(notes, args.project)
     with locked(read_only=True):  # A claim or archive must not move a batch between the two directory scans.
-        briefs = brief_counts(project, args.receipt)
+        scope = review_scope(notes, project, args.project) if args.receipt else {project.casefold(), ALL.casefold()}
+        briefs = brief_counts(scope, args.receipt)
         if args.transcript:
-            bodies = [b for h, b in review_briefs() if (belongs(h, project) or belongs(h, ALL))
+            bodies = [b for h, b in review_briefs() if (h[3] or "").casefold() in scope
                       and receipt_id(b) == args.receipt]
             if len(bodies) != 1 or not args.transcript.is_file():
                 die("A replay needs one visible brief and a local transcript file.")

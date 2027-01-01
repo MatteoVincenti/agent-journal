@@ -872,6 +872,27 @@ class JournalTest(unittest.TestCase):
         report = self.review(*args)
         self.assertEqual((1, []), (report["excluded"], report["applications"]))
 
+    def test_applications_only_follow_unambiguous_project_aliases(self):
+        def alias(name):
+            path = self.vault / f"wiki/projects/Project — {name}.md"
+            text = re.sub(r"(?m)^aliases:.*\n(  - .*\n)*", "", path.read_text(encoding="utf-8"))
+            path.write_text(text.replace("---\n", "---\naliases:\n  - local-app\n", 1), encoding="utf-8")
+
+        alias("my-app")
+        self.inbox.write_text(self.application(1, "2026-12-20", "Applied: JRN-1 failed: retry", "local-app"),
+                              encoding="utf-8")
+        receipt = f"{1:032x}"
+        for name in ("local-app", "my-app"):
+            report = self.review("--applications", "--project", name)
+            self.assertEqual([receipt], report["applications"][0]["days"][0]["failed"])
+            self.assertEqual(receipt, self.review("--receipt", receipt, "--project", name)["id"])
+        self.assertEqual([], self.review("--applications", "--project", "other-app")["applications"])
+        alias("other-app")
+        for name in ("my-app", "other-app"):
+            self.assertEqual([], self.review("--applications", "--project", name)["applications"])
+            self.assertEqual(2, self.run_tool("review", "--receipt", receipt, "--project", name).returncode)
+        self.assertEqual(2, self.run_tool("review", "--applications", "--project", "local-app").returncode)
+
     def test_applications_respect_history_and_reject_other_review_modes(self):
         for args in (("--questions",), ("--impact",), ("--tool", "Widget=2.0"), ("--offset", "1"), ("--all",),
                      ("--receipt", "f" * 32), ("--transcript", "absent")):
