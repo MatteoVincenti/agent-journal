@@ -781,6 +781,101 @@ class JournalTest(unittest.TestCase):
         self.assertNotIn("TST-1", shown)
         self.assertEqual(original, source.read_bytes())
 
+    @staticmethod
+    def application(n, day, lines="Applied: JRN-1 held", project="my-app"):
+        return (f"## Brief 2026-12-24T11:00Z Codex {project}\n{BODY}\n{lines}\n"
+                f"Brief ID: {n:032x}\nSuggested type: Lesson\nDate: {day}\n")
+
+    def test_applications_group_evidence_days_and_prioritize_failures(self):
+        make = self.application
+        self.edit("JRN-1", "type: entry", "type: entry\nchecked: 2026-12-19\nconfirmed: 1")
+        self.inbox.write_text(make(1, "2026-12-19") + make(2, "2026-12-20") + make(3, "2026-12-20")
+                              + make(4, "2026-12-21") + make(5, "2026-12-21", "Applied: JRN-1 failed: private reason")
+                              + make(6, "2026-12-22", "Applied: TST-1 failed: check again\nApplied: JRN-3 held")
+                              + make(7, "2026-12-23", "Applied: JRN-1 held\nApplied: JRN-1 held", "All projects"),
+                              encoding="utf-8")
+        args = ("--applications", "--project", "my-app")
+        report = self.review(*args)
+        entry, rule = report["applications"]
+        self.assertEqual(("JRN-1", "Current", "TST-1", "Approved"),
+                         (entry["id"], entry["status"], rule["id"], rule["status"]))
+        self.assertEqual([("2026-12-21", False), ("2026-12-19", False), ("2026-12-20", True), ("2026-12-23", True)],
+                         [(day["date"], day["candidate"]) for day in entry["days"]])
+        self.assertEqual([f"{5:032x}"], entry["days"][0]["failed"])
+        self.assertEqual([f"{2:032x}", f"{3:032x}"], entry["days"][2]["held"])
+        self.assertEqual([f"{7:032x}"], entry["days"][3]["held"])
+        self.assertFalse(rule["days"][0]["candidate"])
+        text = self.run_tool("review", *args).stdout
+        self.assertIn(f"2026-12-21 failed: {5:032x}", text)
+        self.assertIn("2026-12-20 held [candidate]", text)
+        for output in (text, json.dumps(report)):
+            for secret in ("private reason", "check again", "JRN-3", "quokka", "my-app"):
+                self.assertNotIn(secret, output)
+        self.assertNotIn("applications", self.review("--project", "my-app"))
+
+    def test_applications_scope_receipts_before_deduplication_without_writing(self):
+        make = self.application
+        brief = make(9, "2026-12-20")
+        self.inbox.write_text(brief + make(9, "2026-12-19", "Applied: JRN-1 failed: hidden", "other-app")
+                              + make(10, "2026-12-20", "Applied: JRN-2 held\nApplied: JRN-789 held"), encoding="utf-8")
+        args = ("--applications", "--project", "my-app")
+        report = self.review(*args)
+        self.assertEqual(0, report["excluded"])
+        self.assertEqual([f"{9:032x}"], report["applications"][0]["days"][0]["held"])
+        claimed = self.run_tool("claim", "--force").stdout.split("claimed ", 1)[1].strip()
+        self.assertEqual(report, self.review(*args))
+        self.assertEqual(0, self.run_tool("archive", claimed).returncode)
+        self.inbox.write_text(brief, encoding="utf-8")
+        (self.vault / "tools/.journal.lock").unlink()
+
+        def snapshot():
+            return {p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None) for p in self.vault.rglob("*")}
+
+        before = snapshot()
+        self.assertEqual(report, self.review(*args))
+        for output in (self.run_tool("review", *args).stdout, json.dumps(report)):
+            for secret in ("JRN-2", "JRN-789", f"{10:032x}", "other-app", "hidden"):
+                self.assertNotIn(secret, output)
+        self.assertEqual(before, snapshot())
+        self.assertEqual([], self.review("--applications", "--project", "other-app")["applications"])
+
+    def test_applications_reject_ambiguous_evidence_and_unreliable_dates(self):
+        make = self.application
+        day = "2026-12-20"
+        first = make(1, day)
+        self.inbox.write_text(first + make(1, "2026-12-21") + first
+                              + make(2, day) + make(2, day, "Applied: JRN-1 failed: retry") + make(2, day)
+                              + make(3, "9999-12-31") + make(4, "2026-02-29") + make(5, day) + "Date: secret\n"
+                              + make(6, day).replace("Brief ID:", "Invalid:")
+                              + make(7, day).replace("Brief ID:", "Brief ID: invalid")
+                              + make(8, day) + make(8, day, "No outcome")
+                              + make(9, day) + "Grounding: 0 of 2 quoted items found in the session\n", encoding="utf-8")
+        report = self.review("--applications", "--project", "my-app")
+        self.assertEqual(8, report["excluded"])
+        row, = report["applications"]
+        self.assertEqual([dict(date=day, held=[f"{9:032x}"], failed=[], candidate=False)], row["days"])
+        self.edit("JRN-1", "type: entry", "type: entry\nvalid_until: 2001-01-01")
+        self.inbox.write_text(first, encoding="utf-8")
+        self.assertFalse(self.review("--applications", "--project", "my-app")["applications"][0]["days"][0]["candidate"])
+        self.edit("JRN-1", "status: Current", "status: Superseded")
+        self.assertEqual([], self.review("--applications", "--project", "my-app")["applications"])
+
+    def test_applications_respect_history_and_reject_other_review_modes(self):
+        for args in (("--questions",), ("--impact",), ("--tool", "Widget=2.0"), ("--offset", "1"), ("--all",),
+                     ("--receipt", "f" * 32), ("--transcript", "absent")):
+            result = self.run_tool("review", "--applications", *args)
+            self.assertEqual(2, result.returncode, args)
+        self.edit("JRN-1", "## History", "## History\n\n- 2026-12-22 Rechecked the advice.")
+        self.inbox.write_text(self.application(1, "2026-12-21") + self.application(2, "2026-12-23")
+                              + self.application(3, "2026-12-24", "Applied: TST-1 failed: retry"), encoding="utf-8")
+        rule, entry = self.review("--applications", "--project", "my-app")["applications"]
+        self.assertEqual("TST-1", rule["id"])
+        self.assertEqual([False, True], [day["candidate"] for day in entry["days"]])
+        path = self.note("JRN-1")
+        shutil.copy(path, path.parent / "JRN-1 Duplicate.md")
+        self.edit("JRN-3", "All projects", "other-app")
+        self.assertEqual([], self.review("--applications", "--project", "my-app")["applications"])
+
     def test_review_counts_one_receipt_through_claim_archive_and_duplicate_copies(self):
         def brief(n, mark="", project="my-app", applied=""):
             text = f"## Brief 2026-12-19T13:45Z Claude {project}\n{BODY}\n{applied}"

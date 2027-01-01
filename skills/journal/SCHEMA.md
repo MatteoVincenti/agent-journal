@@ -389,6 +389,16 @@ The frontmatter holds the project, the times, the last `author`, all `clients` t
 
 **Note use.** The local file `tools/note-use.tsv` (mode `0600`) holds one row for each note that reaches an agent: the date, `suggested` or `opened`, and the ID. The prompt hook writes `suggested` when it sends an ID, so a repeat in the same session leaves no row. `read` writes `opened` for each entry or rule it prints. `read --uncounted` leaves no row. Use it during an import. `stats --notes` adds the `Applied:` results of the briefs, counting each receipt once. It combines all projects in the counts and names only the notes visible in the current project unless `--all-projects` is given. `--log off` creates `tools/note-use.off`, which stops the recording in every client. `--log on` removes it. A confirmed `purge` deletes the rows of the entries it removes. The log is safe to delete.
 
+### Reported applications
+
+`review --applications [--project NAME] [--json]` reads `Applied:` outcomes from briefs in the selected project and All projects. Use it separately from other review modes and tool versions. It includes only unambiguous visible Current entries and eligible shared rules with unambiguous sources. Run `check` to investigate broken references.
+
+The JSON report has `schema_version: 1`, the local date `as_of`, `excluded` and `applications`. Each row has an `id`, a `status` and `days`. Each day has the evidence `date`, lists of `held` and `failed` Brief IDs and a Boolean `candidate`. Rows and days with failures come first. Treat the IDs as private.
+
+The inbox, claimed batches and archives can contain copies. A receipt counts once per outcome. The tool tolerates a quote check added to one copy. It excludes conflicting copies, missing or malformed IDs and missing, duplicate, invalid or future evidence dates. `excluded` counts these receipts once, or each affected brief when it has no usable ID. The ordinary review still counts legacy outcomes separately.
+
+Only direct entries with valid dates, no expiry or source warning and a success after the entry date, last check and dated History lines can have a candidate. Partial, zero or invalid quote checks cannot supply that success. A missing check or an unquoted brief leaves the evidence unchecked. A failure that day disqualifies the day. A candidate cannot prove independence, identify the advice version in use or establish that a brief was accepted. Check each original run and its conditions before changing a note. Never infer a new `confirmed` count from the report.
+
 ### Review questions
 
 `review --questions [--project NAME] [--tool NAME=VERSION] [--json]` suggests checks for visible Current entries. Use one known version per tool. Run separately from `--impact`, `--receipt` or `--transcript`. It changes no files and runs no tools.

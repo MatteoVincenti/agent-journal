@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - [Review questions](README.md#choose-what-to-check-next) can be read one page at a time or exported in full with `review --questions --all --json`.
 - The same report can now flag opposing English instructions inside longer paragraphs and Markdown lists. It shows how many entries it could compare.
+- [`review --applications`](README.md#review-the-evidence) groups reported successes and failures by note and evidence date. It links each outcome to its receipt and flags possible confirmations for manual review.
 
 ## [1.14.0] - 2026-12-31
 

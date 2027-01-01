@@ -9,6 +9,12 @@ When the briefing asks for a date check or you see a warning, run `python3 "$J" 
 - Report a verified result through a brief with `Applied:` and evidence. The keeper updates Current entries. For a suspended rule, pass its domain, `review`, rule ID and source IDs to the curator as in [Import](import.md#import). Group requests for the same domain. If the domain is missing, identify it from the guideline before routing the review.
 - `review --json` exposes the same counts and IDs for scripts. A missing hook result leaves the quotes unchecked. A zero result means the hook checked quotes and found none. Even a complete match proves only that the strings appeared in tool output. Never change confidence, `confirmed`, `checked` or `valid_until` on that basis.
 
+## Trace a reported outcome
+
+When asked which advice worked or failed, run `python3 "$J" review --applications` from the project folder. Use `--project NAME` for another selected project. Start with failures. Find each Brief ID in the original inbox, claimed batch or archive. Check the version of the advice, the conditions, the evidence date and the outcome against History. A receipt or a matching quote alone cannot show an independent run. Check whether a brief was dropped or deferred.
+
+Treat candidates as dates to investigate. Explain any missing or conflicting evidence. A review alone changes nothing. During an import, follow [the keeper procedure](keeper.md#steps) for the claimed briefs. A curator can use the same report to inspect a rule's failures without counting related reports as independent sources.
+
 ## Save a conclusion
 
 When combining notes reveals something a later session would otherwise have to reconstruct, check whether a note already gives that conclusion under the same conditions. If it does, skip the duplicate. Otherwise show the owner the inference, when it applies and the source IDs. Wait for a yes as in [Close a session](../SKILL.md#close-a-session).
