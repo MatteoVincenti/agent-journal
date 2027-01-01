@@ -23,10 +23,10 @@ If you already have a journal, follow [Update an existing journal](#update-an-ex
 
 **For OpenCode**, [clone the release](skills/journal/SETUP.md#step-2-get-the-files) and ask the agent to follow `skills/journal/SETUP.md` in that copy. The shared skill works on its own. Enable the [optional plugin](skills/journal/SETUP.md#opencode) for automatic suggestions, quote checks, notices about shared work and a reminder during long sessions. We tested OpenCode CLI 2.7.0 and 1.19.6 on Linux with a simulated model provider.
 
-For a **first installation with Claude Code, Codex or GitHub Copilot CLI**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.15.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
+For a **first installation with Claude Code, Codex or GitHub Copilot CLI**, choose a tag from [Releases](https://github.com/MatteoVincenti/agent-journal/releases). The command below installs `v1.16.0`. You need macOS or Linux, Git, Python 3.9 or later with SQLite FTS5, and Node.js with `npx` for this command.
 
 ```bash
-npx skills add MatteoVincenti/agent-journal@v1.15.0 --skill journal -g -a claude-code -a codex -a github-copilot
+npx skills add MatteoVincenti/agent-journal@v1.16.0 --skill journal -g -a claude-code -a codex -a github-copilot
 ```
 
 This installs the skill in `~/.agents/skills/journal` and links it for Claude Code. GitHub Copilot CLI reads the same folder as Codex. The agent then sets up the vault, copies `journal.py` to its `tools/` folder and creates the keeper and curator profiles for your chosen clients. The clients use the script in the vault. They run independently of the source repository.
@@ -63,7 +63,7 @@ Report the installed version, the active thresholds and the result of the check 
 
 If an update appears incomplete, use the [diagnostic checklist](skills/journal/SETUP.md#diagnose-an-incomplete-update). Check the shared files, the vault script and the selected clients separately. A configured hook still needs a client check. If Claude Code points to a different copy, confirm the destination before changing either copy.
 
-**Upgrading to 1.15.0** requires no note migration or forced import. The OpenCode plugin is optional. Existing hook commands stay the same.
+**Upgrading to 1.16.0** requires no note migration or forced import. The OpenCode plugin is optional. Existing hook commands stay the same.
 
 If you are coming from a version before 1.12.0, the vault gets a `work/` folder when you open the first [piece of work](#continue-work-in-another-agent). The prompt and post-tool hooks also carry its notices. Since 1.11.2 the skill opens the procedure of each rare case from `references/`. Since 1.11.0 the first search of the day asks GitHub for the latest release. You can [turn it off](#hear-about-a-new-release). If you previously edited thresholds in `journal.py`, the [update procedure](skills/journal/SETUP.md#update-it) moves those choices into a separate file once. Future updates leave that file alone. Existing environment overrides still work. To receive the new instructions on short questions, corrections, the “Journal:” line, new releases and shared work, also replace the journal section in your global instruction files. Setup prints `EXISTS` for a file that already has the section and leaves it alone.
 
@@ -78,7 +78,7 @@ env -u JOURNAL_VAULT python3 "$J" check
 env -u JOURNAL_VAULT python3 "$J" vocabulary --coverage
 ```
 
-Both version checks should print `journal.py 1.15.0`. Confirm the saved and effective thresholds for this vault. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
+Both version checks should print `journal.py 1.16.0`. Confirm the saved and effective thresholds for this vault. The vault check should end with `all checks passed.` The last command shows how many eligible entries and rules still need [search vocabulary](#how-older-knowledge-gets-vocabulary) in each language. See the [changelog](CHANGELOG.md) for all changes.
 
 ### Hear about a new release
 

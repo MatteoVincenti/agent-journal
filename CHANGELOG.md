@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.16.0] - 2027-01-01
+
 ### Changed
 
 - [Review questions](README.md#choose-what-to-check-next) now count Observed owner choices separately when a repeat observation or a tool check date is all that is missing. Use `review --questions --owner-decisions` to see them. Conflicts and evidence warnings remain in the main list.
@@ -360,7 +362,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.15.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.16.0...HEAD
+[1.16.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.13.1...v1.14.0
 [1.13.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.13.0...v1.13.1
