@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- [Review questions](README.md#choose-what-to-check-next) can be read one page at a time or exported in full with `review --questions --all --json`.
+
 ## [1.14.0] - 2026-12-31
 
 ### Added

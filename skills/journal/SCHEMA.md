@@ -393,7 +393,9 @@ The frontmatter holds the project, the times, the last `author`, all `clients` t
 
 `review --questions [--project NAME] [--tool NAME=VERSION] [--json]` suggests checks for visible Current entries. Use one known version per tool. Run separately from `--impact`, `--receipt` or `--transcript`. It changes no files and runs no tools.
 
-The JSON report has `schema_version: 1`, the local date `as_of`, the count of unsupported version inputs `ignored_tools`, up to 20 `questions` and the count `remaining`. Each question has one or two entry `ids`, a `reason` and a proposed `check`. The report orders questions by reason and then ID.
+Use `--offset N` to skip N checks (default 0) and `--limit N` to show 1 to 200 (default 20). Use `--all` alone in place of both options for a complete report. All three options require `--questions`. Keep the same filters between pages and start over after edits.
+
+The JSON report has `schema_version: 1`, the local date `as_of`, the count of unsupported version inputs `ignored_tools`, the count `total` before paging, the requested `offset`, the page of `questions` and the count `remaining` after that page. Each question has one or two entry `ids`, a `reason` and a proposed `check`. The report orders questions by reason and then ID.
 
 - `contradicts` identifies an explicit pair. `opposite_advice` flags a representative pair of short, opposing English instructions in What to do, such as “Enable compression” and “Disable compression”. The domain, conditions, subject and recorded tools including versions must match for this comparison.
 - An entry can also have one evidence gap in the report. Check the original sources, deadlines, versions, supporting evidence, verification dates or a single observation awaiting confirmation. Run the report again after addressing a gap to see whether another remains.
