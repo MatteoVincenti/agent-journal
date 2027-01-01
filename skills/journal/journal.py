@@ -451,7 +451,7 @@ def emit(text, limit=None):
 
 # ---------- projects ----------
 
-def current_project(notes, given="", *, prompt=False):
+def current_project(notes, given="", *, prompt=False, strict=False):
     """Match --project, the Git remote or the folder name to a project page. Returns the name and whether it was matched."""
     pages = [note for note in notes.values() if note.kind == "projects"]
 
@@ -462,8 +462,15 @@ def current_project(notes, given="", *, prompt=False):
         names = [title(note), *as_list(note.props.get("aliases")), *as_list(note.props.get("repos"))]
         return {value.casefold() for value in names}
 
+    def resolve(value):
+        matches = (page for page in pages if value.casefold() in known(page))
+        first = next(matches, None)
+        if strict and next(matches, None) is not None:
+            die("Ambiguous project name. Use a unique project name or correct the project aliases.")
+        return title(first) if first else None
+
     if given:
-        return next((title(page) for page in pages if given.casefold() in known(page)), given), True
+        return resolve(given) or given, True
     try:
         here = Path.cwd()
     except FileNotFoundError:
@@ -495,9 +502,9 @@ def current_project(notes, given="", *, prompt=False):
             return remote_name, False
         return (title(candidates[0]), True) if candidates else (repo, False)
     for value in folders:
-        for page in pages:
-            if value.casefold() in known(page):
-                return title(page), True
+        name = resolve(value)
+        if name:
+            return name, True
     return folders[0], False
 
 
@@ -5989,7 +5996,7 @@ def review(args):
             die("Use --applications separately from --questions, --impact, --receipt, --transcript and --tool.")
         with locked(read_only=True):
             notes = load_wiki(("entries", "guidelines", "projects"))
-            project, _ = current_project(notes, args.project)
+            project, _ = current_project(notes, args.project, strict=True)
             scope = review_scope(notes, project, args.project)
             report = review_applications(notes, project, scope, today, review_briefs())
         emit(json.dumps(report) if args.json else applications_text(report))
@@ -6001,7 +6008,7 @@ def review(args):
             die("Use one version per tool in --questions. Run separate reviews for different environments.")
         with locked(read_only=True):
             notes = load_wiki(("entries", "guidelines", "projects"))
-            project, _ = current_project(notes, args.project)
+            project, _ = current_project(notes, args.project, strict=True)
         review_questions(notes, project, today, actual, args)
         return
     if args.impact:
@@ -6011,14 +6018,14 @@ def review(args):
             die("Use one version per tool in --impact. Run separate reviews for different environments.")
         with locked(read_only=True):
             notes = load_wiki(("entries", "guidelines", "projects"))
-            project, _ = current_project(notes, args.project)
+            project, _ = current_project(notes, args.project, strict=True)
             report = review_impact(notes, project, today, actual, ignored)
         emit(json.dumps(report, ensure_ascii=False) if args.json else impact_text(report))
         return
     if args.transcript and not args.receipt:
         die("Use --transcript with --receipt ID and the original local transcript.")
     notes = load_wiki()
-    project, _ = current_project(notes, args.project)
+    project, _ = current_project(notes, args.project, strict=True)
     with locked(read_only=True):  # A claim or archive must not move a batch between the two directory scans.
         scope = review_scope(notes, project, args.project) if args.receipt else {project.casefold(), ALL.casefold()}
         briefs = brief_counts(scope, args.receipt)
