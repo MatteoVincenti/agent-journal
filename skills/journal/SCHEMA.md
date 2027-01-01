@@ -391,7 +391,7 @@ The frontmatter holds the project, the times, the last `author`, all `clients` t
 
 ### Reported applications
 
-`review --applications [--project NAME] [--json]` reads `Applied:` outcomes from briefs in the selected project and All projects. This report and `--receipt` recognize unambiguous aliases on project hubs. The ordinary totals still use the recorded project name. Use this report separately from other review modes and tool versions. It includes only unambiguous visible Current entries and eligible shared rules with unambiguous sources. Run `check` to investigate broken references.
+`review --applications [--project NAME] [--json]` reads `Applied:` outcomes from briefs in the selected project and All projects. Review stops if the selected folder name or explicit project name matches multiple hubs. This report and `--receipt` recognize unambiguous aliases on project hubs. The ordinary totals still use the recorded project name. Use this report separately from other review modes and tool versions. It includes only unambiguous visible Current entries and eligible shared rules with unambiguous sources. Run `check` to investigate broken references.
 
 The JSON report has `schema_version: 1`, the local date `as_of`, `excluded` and `applications`. Each row has an `id`, a `status` and `days`. Each day has the evidence `date`, lists of `held` and `failed` Brief IDs and a Boolean `candidate`. Rows and days with failures come first. Treat the IDs as private.
 

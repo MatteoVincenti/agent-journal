@@ -892,6 +892,15 @@ class JournalTest(unittest.TestCase):
             self.assertEqual([], self.review("--applications", "--project", name)["applications"])
             self.assertEqual(2, self.run_tool("review", "--receipt", receipt, "--project", name).returncode)
         self.assertEqual(2, self.run_tool("review", "--applications", "--project", "local-app").returncode)
+        folder = self.home / "local-app"
+        folder.mkdir(exist_ok=True)
+        self.inbox.write_text(self.application(2, "2026-12-20") + self.application(3, "2026-12-20", "Applied: JRN-2 held",
+                                                                                "other-app"), encoding="utf-8")
+        for options in (("--applications",), ("--receipt", f"{2:032x}"), ("--questions",)):
+            result = self.run_tool("review", *options, cwd=folder)
+            self.assertEqual(2, result.returncode, options)
+            self.assertIn("Ambiguous project", result.stderr)
+            self.assertEqual("", result.stdout)
 
     def test_applications_respect_history_and_reject_other_review_modes(self):
         for args in (("--questions",), ("--impact",), ("--tool", "Widget=2.0"), ("--offset", "1"), ("--all",),
