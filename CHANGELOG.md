@@ -4,9 +4,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.17.1] - 2027-01-02
+
 ### Fixed
 
-- The prompt hook retries a slow Git lookup once within the existing time limit. If project detection still times out, the hook skips suggestions and keeps them available for the next question.
+- The prompt hook can retry a slow Git lookup once within its one-second limit. If project detection still times out, the hook skips suggestions for that question. You can ask again.
 - The [project page](https://matteovincenti.github.io/agent-journal/) warns before the installer replaces local skill files. Copy feedback follows the current command. Installation instructions and examples stay readable if the script fails to load.
 
 ## [1.17.0] - 2027-01-02
@@ -373,7 +375,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.17.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.17.1...HEAD
+[1.17.1]: https://github.com/MatteoVincenti/agent-journal/compare/v1.17.0...v1.17.1
 [1.17.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.14.0...v1.15.0
