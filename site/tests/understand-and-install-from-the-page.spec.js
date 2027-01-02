@@ -738,6 +738,7 @@ test("the address that people share leads to the page and its image", async ({ p
     };
   });
   expect(head.address).toBe(head.home);
+  await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute("content", /Four agents/);
   expect(head.texts.filter((text) => !text)).toEqual([]);
   const author = { "@id": "https://www.matteovincenti.com/#person" };
   expect(head.nodes).toHaveLength(4);
