@@ -515,6 +515,36 @@ test("nothing moves when the device asks for less motion", async ({ page }) => {
   await expect(page.getByText("Opens the rule: poll the port, then start the tests.")).toBeVisible();
 });
 
+test("a failed script request leaves the complete static page", async ({ page }) => {
+  await page.route("**/page.js", (route) => route.abort());
+  await page.goto("./");
+  await expect(page.getByRole("radio", { name: "All four" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /copy|approve|pause/i })).toHaveCount(0);
+  await expect(page.locator("#cmd-first")).toContainText("-a claude-code -a codex -a github-copilot");
+  await expect(page.locator("#install").getByRole("link", { name: "OpenCode setup" })).toBeVisible();
+  await expect(page.locator("#agents .ledger:visible")).toHaveCount(4);
+  const panes = page.locator(".pane");
+  await expect(page.locator(".pane:visible")).toHaveCount(2);
+  const [first, second] = await panes.evaluateAll((items) => items.map((item) => item.getBoundingClientRect()));
+  expect(first.bottom).toBeLessThanOrEqual(second.top);
+});
+
+test("install controls start even without the :has selector", async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const prototype of [Document.prototype, Element.prototype]) {
+      const query = prototype.querySelectorAll;
+      prototype.querySelectorAll = function (selector) {
+        if (selector.includes(":has(")) throw new DOMException("Unsupported selector", "SyntaxError");
+        return query.call(this, selector);
+      };
+    }
+  });
+  await page.goto("./");
+  await page.locator(".begin").getByRole("radio", { name: "OpenCode" }).check();
+  await expect(page.locator("#cmd-first")).toContainText("git clone");
+  await expect(page.locator("#cmd-install")).toContainText("git clone");
+});
+
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
@@ -738,6 +768,7 @@ test("the icon can be seen in a light and in a dark tab and has a size for the h
 test("a missing address shows the page of the project", async ({ page, baseURL }) => {
   const answer = await page.goto("missing/page");
   expect(answer.status()).toBe(404);
+  await expect(page.getByRole("link", { name: "Skip to the content" })).toHaveAttribute("href", "#main");
   await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(252, 252, 252)");
   await page.getByRole("link", { name: "Open the first page" }).click();

@@ -38,6 +38,11 @@ ul, ol { list-style: none; padding: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 ::selection { background: var(--ink); color: var(--ground); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.col h3 button:focus-visible { outline-color: currentColor; }
+/* Move the ring to the whole row or card only if its selector works. */
+@supports selector(:has(*)) {
+  .tree dt button:focus-visible, .js .agent-card h3 button:focus-visible, .tries input:focus-visible, .js .col h3 button:focus-visible { outline: 0; }
+}
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: fixed; left: 16px; top: 12px; transform: translateY(calc(-100% - 16px)); z-index: 30; background: var(--ink); color: var(--paper); padding: 10px 16px; }
 .skip:focus { transform: none; }
@@ -227,7 +232,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tree > div::before { content: ""; position: absolute; inset: 0 -12px 0 -10px; z-index: -1; transition: background .2s; }
 .tree dt { font-family: var(--mono); font-size: .9375rem; color: var(--ink); line-height: 1.6; }
 .tree dt button { font: inherit; text-align: left; } .js .tree > div { cursor: pointer; }
-.tree dt button:focus-visible { outline: 0; } .tree > div:has(button:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.tree > div:has(button:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
 .tree > div { scroll-margin-block: calc(var(--bar) + 12px) 12px; } .tree dd { margin: 0; font-size: 1.0625rem; color: var(--quiet); }
 .tree > .on::before { background: var(--soft); } @media (hover: hover) { .tree > div:hover::before { background: var(--soft); } }
 /* One mark for what can be picked, here and in the abilities: a round one, yellow for the one that is shown, because only one can be */
@@ -448,7 +453,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .js .agent-card h3 button::after { content: ""; position: absolute; inset: 0; }
 .js .agent-card.on .face { z-index: 1; border-color: var(--ink); color: var(--ink); box-shadow: inset 0 -.375rem var(--yellow); }
 @media (hover: hover) { .js .agent-card:not(.on) .face:hover { color: var(--ink); background: var(--soft); } }
-.js .agent-card h3 button:focus-visible { outline: 0; }
 .js .agent-card .face:has(button:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; z-index: 2; }
 .js .agent-card .ledger { grid-area: 5 / 1 / 6 / -1; margin: 1.25rem 0 0; visibility: hidden; min-width: 0; }
 .js .agent-card.on .ledger { visibility: visible; }
@@ -467,8 +471,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* A question to try next to the file */
 .tries { border: 0; padding: 0; margin-top: var(--s4); display: grid; } .tries legend { padding: 0; color: var(--quiet); margin-bottom: 8px; font-size: 1.0625rem; }
 .tries label { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 8px 0; border-top: 1px solid var(--edge); color: var(--ink); cursor: pointer; font-size: 1.0625rem; } .tries label:last-child { border-bottom: 1px solid var(--edge); }
-.tries input { appearance: none; flex: none; width: 12px; height: 12px; margin: 0 0 0 3px; border: 1px solid var(--ink); border-radius: 50%; background: var(--paper); cursor: pointer; } .tries input:checked { background: var(--yellow); }
-.tries input:focus-visible { outline: 0; } .tries label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; } @media (hover: hover) { .tries label:hover { background: var(--soft); } }
+.tries input { appearance: none; flex: none; width: 12px; height: 12px; margin: 0 0 0 3px; border: 1px solid var(--ink); border-radius: 50%; background: var(--paper); cursor: pointer; } .tries input:checked { border-width: 3px; background: var(--yellow); }
+.tries label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; } @media (hover: hover) { .tries label:hover { background: var(--soft); } }
 .trial { margin-top: var(--s4); } .trial .tries { margin: 0; padding: 0 16px 8px; } .trial .tries legend { padding-top: 16px; } .trial .tries label:last-child { border-bottom: 0; } .trial .small { max-width: none; margin: 0; font-size: 1rem; padding: 10px 16px; background: var(--bar-ground); border-top: 1px solid var(--edge); }
 .gets { display: grid; align-content: center; gap: 14px; padding: 16px; border-top: 1px solid var(--edge); } .gets p { margin: 0; font-size: 1.0625rem; } .gets b { display: block; font-weight: 400; color: var(--quiet); font-size: 1rem; } .gets span { color: var(--ink); font-weight: 500; }
 .gets [role=status] { min-height: 4.9em; }
@@ -504,9 +508,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .small-plant [data-tag="4"] { transform: translate(-30%, 14px); } .small-plant [data-tag="4"]::after { left: 30%; top: -15px; height: 15px; }
   .small-plant [data-tag="5"] { transform: translate(-45%, 90px); } .small-plant [data-tag="5"]::after { left: 45%; top: -91px; height: 91px; }
 }
-/* A tablet has the width for the whole plant, a phone has not. */
-@media (max-width: 43.75em) { .stage:not(.short) { display: none; } }
-@media (min-width: 43.8em) { .stage.short { display: none; } }
+/* Switch the two drawings at the same width, even between whole pixels. */
+.stage.short { display: none; }
+@media (max-width: 43.75em) { .stage:not(.short) { display: none; } .stage.short { display: block; } }
 @container ask (min-width: 54.875rem) {
   .cols { display: grid; grid-template-columns: repeat(5, 1fr); border-block: 1px solid var(--edge); position: relative; padding-bottom: var(--more, 232px); }
   .col { --low: 24px; position: static; padding: 28px 18px var(--low) var(--in); border-top: 0; border-left: 1px solid var(--edge); display: flex; flex-direction: column; }
@@ -535,6 +539,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
    button loses the number, and last the button goes into the menu as well. */
 @container top (max-width: 60rem) {
   .top > nav { display: none; } .menu { display: block; }
+  /* Without a focusout handler, the open menu must not cover the links after it. */
+  html:not(.js) .menu[open] { display: contents; }
+  html:not(.js) .menu[open] summary { margin-left: auto; }
+  html:not(.js) .menu nav { position: static; flex: 1 0 100%; order: 1; padding: 0; max-height: none; }
+  html:not(.js) .menu nav a { white-space: normal; overflow-wrap: anywhere; }
   .menu summary { list-style: none; cursor: pointer; padding: 0 4px; min-height: 44px; display: flex; align-items: center; color: var(--ink); text-decoration: underline; text-decoration-color: var(--dash); text-underline-offset: .28em; } .menu summary::-webkit-details-marker { display: none; }
   .menu nav { max-height: calc(100dvh - var(--bar)); overflow: auto; overscroll-behavior: contain; position: absolute; inset: 100% 0 auto; margin: 0; display: grid; gap: 0; background: var(--ground); border-bottom: 1px solid var(--ink); padding: 0 calc(var(--m) + var(--in)); font-size: 1.0625rem; }
   .menu nav a { padding: 14px 0; border-top: 1px solid var(--edge); }
@@ -553,7 +562,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .js .col.on { background: var(--night); } .js .col.on .more { color: var(--text); }
 .js .col.on h3 { color: var(--paper); }
 .js .col.on .f { stroke: #55585f; } .js .col.on .h { stroke: #a3a7b0; }
-.js .col h3 button:focus-visible { outline: 0; } .js .col:has(h3 button:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; z-index: 1; }
+.js .col:has(h3 button:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; z-index: 1; }
 .js .col.peek:not(.on) { background: var(--soft); }
 
 /* Small machines: closed at rest, at work when lit */
@@ -683,6 +692,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .js .deck { padding: 0; display: block; } .js .kit { display: none; } .js .agent-card :is(.face, .ledger) { position: static; visibility: visible; } .js .agent-card .face { display: flex; width: auto; height: auto; border: 0; background: none; transform: none !important; } .js .agent-card .mark { width: 44px; height: 44px; opacity: 1; } .js .agent-card h3 { position: static; }
 }
 @media (forced-colors: active) and (prefers-color-scheme: dark) { .name img { background: #fcfcfc; box-shadow: 0 0 0 5px #fcfcfc; forced-color-adjust: none; } }
-@media (forced-colors: active) { h1 { line-height: 1.25; } .tries input { appearance: auto; } .track, .track::after, .face-of, .sq, .mk { forced-color-adjust: none; } .js .agent-card.on .face, .tabs [aria-selected="true"], .picker input:checked + span, .pick[aria-pressed="true"] { outline: 3px solid Highlight; outline-offset: -3px; } .js .cols .col.on > .art::after { display: none; } .rig .tag::before { background: CanvasText; forced-color-adjust: none; } .stage .tag::after { background: #17181c; box-shadow: 0 0 0 1px #fff; forced-color-adjust: none; } .stage[data-now="1"] [data-tag="1"], .stage[data-now="2"] [data-tag="2"], .stage[data-now="3"] [data-tag="3"], .stage[data-now="4"] [data-tag="4"], .stage[data-now="5"] [data-tag="5"] { outline: 3px solid Highlight; } .top nav a[aria-current] { text-decoration: underline; } .js .tree > div::after, .js .col h3::before { forced-color-adjust: none; } .js .col.on, .tree > .on { outline: 3px solid Highlight; outline-offset: -3px; } .join li a > * { mix-blend-mode: normal !important; } .join li a::before { display: none; } .solid, .approve, .cmd, .get { border: 1px solid ButtonText; } .raw { forced-color-adjust: none; background: var(--paper); } }
+@media (forced-colors: active) {
+  /* Underline the selection and reserve the outline for keyboard focus. */
+  .picker input:checked + span, .tabs [aria-selected="true"], .pick[aria-pressed="true"], .js .agent-card.on h3 button, .js .col.on h3 button, .tree > .on dt button { text-decoration: underline 2px; text-underline-offset: .2em; }
+  h1 { line-height: 1.25; } .tries input { appearance: auto; } .track, .track::after, .face-of, .sq, .mk { forced-color-adjust: none; } .js .cols .col.on > .art::after { display: none; } .rig .tag::before { background: CanvasText; forced-color-adjust: none; } .stage .tag::after { background: #17181c; box-shadow: 0 0 0 1px #fff; forced-color-adjust: none; } .stage[data-now="1"] [data-tag="1"], .stage[data-now="2"] [data-tag="2"], .stage[data-now="3"] [data-tag="3"], .stage[data-now="4"] [data-tag="4"], .stage[data-now="5"] [data-tag="5"] { outline: 3px solid Highlight; } .top nav a[aria-current] { text-decoration: underline; } .js .tree > div::after, .js .col h3::before { forced-color-adjust: none; } .join li a > * { mix-blend-mode: normal !important; } .join li a::before { display: none; } .solid, .approve, .cmd, .get { border: 1px solid ButtonText; } .raw { forced-color-adjust: none; background: var(--paper); } }
+/* The native menu stays open after a link. Let it scroll away with the header. */
+html:not(.js) { scroll-padding-top: 0; }
+html:not(.js) .top { position: relative; }
 /* Without the script nothing can be approved or copied, so the buttons leave and the text stays */
 html:not(.js) :is(.gate, .needs, .pause, .cmd .solid) { display: none; }

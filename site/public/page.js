@@ -327,8 +327,10 @@ function type(win) {
   win.offsetWidth;
   win.classList.add("out");
 }
-for (const win of $$(".win:has(.typed)")) {
-  const typed = $(".typed", win), words = typed.textContent.match(/\S+\s*/g).map((text) => Object.assign(document.createElement("i"), { textContent: text }));
+for (const win of $$(".win")) {
+  const typed = $(".typed", win);
+  if (!typed) continue;
+  const words = typed.textContent.match(/\S+\s*/g).map((text) => Object.assign(document.createElement("i"), { textContent: text }));
   typed.replaceChildren(...words);
   /* The answer of a command is plain text: each line gets its own element. */
   if (typed.closest("code")) for (const node of [...typed.parentNode.childNodes]) if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) {
@@ -568,11 +570,8 @@ cols.forEach((col) => {
 });
 /* The first one lights by itself when it comes into view, unless the visitor has already chosen another. On a small screen the
    columns are stacked and the first one is open from the start: opened later, it would push away the section that a link leads to. */
-room();
 document.fonts.ready.then(room);
 addEventListener("resize", room);
-light(stacked() ? cols[0] : null);
-$(".col.on")?.classList.remove("run");
 new IntersectionObserver(([entry], self) => {
   if (!entry.isIntersecting) return;
   light($(".col.on") ?? cols[0]);
@@ -756,7 +755,6 @@ for (const el of choices) el.addEventListener("change", () => {
 });
 const chooseOpenCode = () => adapt(choices.find((el) => el.value === "opencode"));
 for (const link of $$('a[href="#install-opencode"]')) link.addEventListener("click", chooseOpenCode);
-if (location.hash === "#install-opencode") chooseOpenCode();
 addEventListener("hashchange", () => { if (location.hash === "#install-opencode") chooseOpenCode(); });
 /* Keep a manual copy selected, including when a phone changes orientation. */
 addEventListener("resize", () => {
@@ -798,6 +796,12 @@ $$("[data-copy]").forEach((el) => {
     for (const event of ["copy", "click"]) addEventListener(event, reset, true);
   });
 });
+/* Show the controls after wiring them, then measure the enhanced layout. */
+root.classList.add("js");
+room();
+light(stacked() ? cols[0] : null);
+$(".col.on")?.classList.remove("run");
+if (location.hash === "#install-opencode") chooseOpenCode();
 /* Each place takes its first picture, then the one in view starts. */
 for (const index of places.keys()) picture(index, STARTS);
 enter(0);

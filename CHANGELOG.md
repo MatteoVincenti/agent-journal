@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- The [project page](https://matteovincenti.github.io/agent-journal/) keeps installation instructions and examples readable if the script fails to load.
+
 ## [1.17.0] - 2027-01-02
 
 ### Changed
