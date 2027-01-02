@@ -3149,7 +3149,7 @@ class JournalTest(unittest.TestCase):
             item.unlink()
             self.assertEqual(set(), ids())
 
-    def test_prompt_rechecks_dates_and_limits_project_discovery(self):
+    def test_prompt_rechecks_dates_and_honours_disabled_cache_for_shared_advice(self):
         with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
             j = runpy.run_path(str(TOOL))
         get = j["prompt_documents"]
@@ -3160,17 +3160,101 @@ class JournalTest(unittest.TestCase):
         today = dt.date.today().isoformat()
         source = next((self.vault / "wiki/entries").glob("JRN-3 *"))
         source.write_text(source.read_text().replace("type: entry", f"type: entry\nvalid_until: {today}"))
-        timeout = subprocess.TimeoutExpired("git", 0.5)
-        with unittest.mock.patch.object(subprocess, "run", side_effect=timeout) as git:
+        with unittest.mock.patch.dict(get.__globals__, current_project=lambda *a, **k: ("All projects", False)):
             self.assertEqual({"TST-1"}, {d["id"] for d in get()})
-            self.assertLess(git.call_args.kwargs["timeout"], 3)
-            self.assertEqual(1, git.call_count)
             with unittest.mock.patch.object(dt, "date", Tomorrow):
                 self.assertEqual([], get())
-        j["PROMPT_CACHE"].unlink()
-        with unittest.mock.patch.dict(os.environ, JOURNAL_PROMPT_CACHE="off"):
-            self.assertIn("TST-1", {d["id"] for d in get()})
+            j["PROMPT_CACHE"].unlink()
+            with unittest.mock.patch.dict(os.environ, JOURNAL_PROMPT_CACHE="off"):
+                self.assertEqual({"TST-1"}, {d["id"] for d in get()})
         self.assertFalse(j["PROMPT_CACHE"].exists())
+
+    def test_prompt_retries_only_the_timed_out_git_lookup_within_one_second(self):
+        with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
+            j = runpy.run_path(str(TOOL))
+        page = self.vault / "wiki/projects/Project — my-app.md"
+        page.write_text(page.read_text().replace("type: project", "type: project\nrepos:\n  - one/my-app"))
+        timeout = subprocess.TimeoutExpired("git", 0.5)
+        remote = subprocess.CompletedProcess("git", 0, "https://example.test/one/my-app.git")
+        missing = subprocess.CompletedProcess("git", 2, "")
+        top = subprocess.CompletedProcess("git", 0, "/work/other-app")
+        with unittest.mock.patch.object(subprocess, "run", side_effect=[timeout, remote]) as git:
+            self.assertEqual({"JRN-1", "TST-1"}, {d["id"] for d in j["prompt_documents"]()})
+            self.assertEqual(["remote", "remote"], [call.args[0][1] for call in git.call_args_list])
+
+        clock = unittest.mock.Mock(return_value=0)
+        def lookup(command, **kwargs):
+            elapsed, result = next(steps)
+            clock.return_value += elapsed
+            if result is timeout:
+                raise timeout
+            return result
+        steps = iter(((0.25, missing), (0.5, timeout), (0, top)))
+        with unittest.mock.patch.object(time, "monotonic", clock), \
+                unittest.mock.patch.object(subprocess, "run", side_effect=lookup) as git:
+            self.assertEqual({"JRN-2", "TST-1"}, {d["id"] for d in j["prompt_documents"]()})
+            self.assertEqual([("remote", 0.5), ("rev-parse", 0.5), ("rev-parse", 0.25)],
+                             [(call.args[0][1], call.kwargs["timeout"]) for call in git.call_args_list])
+        snapshot = j["PROMPT_CACHE"].read_bytes()
+        with unittest.mock.patch.object(subprocess, "run", side_effect=[timeout, missing, timeout]) as git:
+            with self.assertRaises(j["PromptDeadline"]):
+                j["prompt_documents"]()
+            self.assertEqual(3, git.call_count)
+            self.assertEqual(snapshot, j["PROMPT_CACHE"].read_bytes())
+
+        steps = iter(((1, timeout),))
+        with unittest.mock.patch.object(time, "monotonic", clock), \
+                unittest.mock.patch.object(subprocess, "run", side_effect=lookup) as git:
+            with self.assertRaises(j["PromptDeadline"]):
+                j["current_project"]({}, prompt=True)
+            self.assertEqual(1, git.call_count)
+
+        steps = iter(((0.5, timeout), (0.51, remote)))
+        with unittest.mock.patch.object(time, "monotonic", clock), \
+                unittest.mock.patch.object(subprocess, "run", side_effect=lookup):
+            with self.assertRaises(j["PromptDeadline"]):
+                j["prompt_documents"]()
+
+        with unittest.mock.patch.dict(j["prompt_documents"].__globals__, prompt_stamp=unittest.mock.Mock(side_effect=OSError)), \
+                unittest.mock.patch.object(subprocess, "run", side_effect=[timeout, remote]) as git:
+            self.assertEqual({"JRN-1", "TST-1"}, {d["id"] for d in j["prompt_documents"]()})
+            self.assertEqual(2, git.call_count)
+
+    def test_prompt_git_timeout_leaves_the_same_question_available_in_the_session(self):
+        with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
+            j = runpy.run_path(str(TOOL))
+        event = json.dumps(dict(prompt="wombat filter", session_id="git-timeout"))
+        def submit():
+            with unittest.mock.patch("sys.stdin", io.StringIO(event)), contextlib.redirect_stdout(io.StringIO()) as output:
+                j["hook"](argparse.Namespace(event="prompt", client="codex", chars=480))
+                return output.getvalue()
+        timeout = subprocess.TimeoutExpired("git", 0.5)
+        with tempfile.TemporaryDirectory(dir=self.home) as directory, \
+                unittest.mock.patch.object(tempfile, "gettempdir", return_value=directory):
+            with unittest.mock.patch.object(subprocess, "run", side_effect=timeout) as git:
+                self.assertEqual("", submit())
+                self.assertEqual(2, git.call_count)
+                self.assertFalse(j["PROMPT_CACHE"].exists())
+                self.assertFalse(list(Path(directory).glob("journal-seen-*")))
+            self.assertIn("prompt_budget: 1", self.run_tool("stats").stdout)
+            with unittest.mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess("git", 1, "")):
+                self.assertIn("TST-1", submit())
+                self.assertEqual("", submit())
+
+    def test_project_discovery_keeps_missing_git_and_manual_timeouts_distinct(self):
+        with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
+            j = runpy.run_path(str(TOOL))
+        pages = j["load_wiki"](("projects",))
+        with unittest.mock.patch.object(Path, "cwd", return_value=self.home / "my-app"):
+            with unittest.mock.patch.object(subprocess, "run", side_effect=FileNotFoundError) as git:
+                self.assertEqual(("All projects", False), j["current_project"](pages, prompt=True))
+                self.assertEqual(1, git.call_count)
+            with unittest.mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess("git", 1, "")) as git:
+                self.assertEqual(("my-app", True), j["current_project"](pages, prompt=True))
+                self.assertEqual(2, git.call_count)
+            with unittest.mock.patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 5)) as git:
+                self.assertEqual(("my-app", True), j["current_project"](pages))
+                self.assertEqual([5], [call.kwargs["timeout"] for call in git.call_args_list])
 
     def test_prompt_snapshot_skips_unsafe_files_and_ignores_queries(self):
         with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
