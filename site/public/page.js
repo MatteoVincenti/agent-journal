@@ -245,6 +245,10 @@ function look() {
 }
 
 const live = $("#said");
+let activeCopy;
+function clearChangedCopy() {
+  if (activeCopy && activeCopy.source.textContent !== activeCopy.value) activeCopy.reset();
+}
 
 /* ---- Time ---- */
 /* The drawing is worked out again only while something moves. */
@@ -508,6 +512,7 @@ form.addEventListener("click", ({ target }) => {
   else if (turned) wants[turned.dataset.set] = !wants[turned.dataset.set];
   else return;
   fill();
+  clearChangedCopy();
   live.textContent = $(".set", prompt)?.textContent ?? "The prompt has no added answers.";
 });
 fill();
@@ -745,6 +750,7 @@ function adapt({ value }) {
   $("#q-hook").closest(".opt").hidden = git || value.includes("copilot");
   update.textContent = git ? gitUpdate : updateText;
   fill();
+  clearChangedCopy();
 }
 for (const el of choices) el.addEventListener("change", () => {
   /* Switching both pickers can change the height of the opening above the one in Install. */
@@ -764,27 +770,35 @@ addEventListener("resize", () => {
 
 /* ---- Copy. If the browser refuses, the command next to the button is selected and the button names the keys until the next action. ---- */
 const mac = /Mac/.test(navigator.platform);
-/* The button whose message is shown: the end of an earlier copy leaves the message of a later one in place. */
-let newest = null;
+let lastMessage = "";
 const KEYS = matchMedia("(pointer: coarse)").matches ? "Selected" : `Press ${mac ? "⌘C" : "Ctrl+C"}`;
 $$("[data-copy]").forEach((el) => {
   const source = document.getElementById(el.dataset.copy), box = source.closest(".cmd"), touch = KEYS === "Selected" ? " Touch and hold it, then choose Copy." : "";
   const now = $(".now", el), text = now.textContent, why = Object.assign(document.createElement("p"), { className: "why", textContent: `Not copied: the browser refused. The text is selected.${touch}` });
-  let timer;
-  const reset = () => {
-    clearTimeout(timer);
-    for (const event of ["copy", "click"]) removeEventListener(event, reset, true);
-    el.classList.remove("done", "refused");
-    why.remove();
-    if (newest === el) live.textContent = "";
-  };
   el.addEventListener("click", async () => {
+    activeCopy?.reset();
+    /* A retry on the same button counts as a new request, even with identical text. */
+    const request = { source, value: source.textContent, reset };
+    activeCopy = request;
+    const message = document.createTextNode("");
+    let timer;
+    function reset() {
+      clearTimeout(timer);
+      for (const event of ["copy", "click"]) removeEventListener(event, reset, true);
+      el.classList.remove("done", "refused");
+      why.remove();
+      message.remove(); // Leave any newer announcement in the shared status region.
+      activeCopy = null;
+    }
     let copied = true;
-    newest = el;
-    reset();
-    try { await navigator.clipboard.writeText(source.textContent); } catch { copied = false; }
+    try { await navigator.clipboard.writeText(request.value); } catch { copied = false; }
+    if (activeCopy !== request) return;
     now.textContent = copied ? text : KEYS;
-    live.textContent = copied ? "Copied to the clipboard" : `The browser refused to copy. The text is selected, so you can copy it yourself.`;
+    message.data = copied ? "Copied to the clipboard" : "The browser refused to copy. The text is selected, so you can copy it yourself.";
+    /* VoiceOver skips identical announcements. */
+    if (message.data === lastMessage) message.data += "\u00a0";
+    lastMessage = message.data;
+    live.replaceChildren(message);
     el.classList.add("done");
     if (copied) { timer = setTimeout(reset, 2600); return; }
     el.classList.add("refused");

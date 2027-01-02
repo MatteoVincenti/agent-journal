@@ -82,6 +82,11 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | One button at the end of the page stops all motion, in every section. | `one button at the end of the page stops everything that moves and starts it again` |
 | The page remembers the pause at the next visit. | `a paused page is still paused at the next visit` |
 | With reduced motion every drawing is still and the approval works. | `nothing moves when the device asks for less motion` |
+| A change of agent clears the previous copy message. | `choosing OpenCode clears the confirmation for the previous command` |
+| A change of answers clears the message for the old prompt. | `changing an answer clears the confirmation and announces the revised prompt` |
+| A late clipboard response cannot select text for another agent. | `a late refusal cannot select the new command after a keyboard change` |
+| Switching away and back does not revive an old confirmation. | `a late result cannot confirm a command after switching away and back` |
+| A retry takes precedence over an earlier clipboard request. | `a late refusal cannot replace a successful retry on the same button` |
 | Exactly one drawing appears on either side of the breakpoint, including with larger text. | `exactly one drawing appears as the opening changes size` |
 | With no script the open menu leaves the next link and the destination visible. | `the phone menu leaves its destination in sight` |
 | In forced colours a visitor can see which agent is selected and where the keyboard focus is. | `forced colours show both the choice of agent and keyboard focus` |
