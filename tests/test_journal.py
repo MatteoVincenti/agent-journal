@@ -2089,6 +2089,34 @@ class JournalTest(unittest.TestCase):
     def ask(self, question, **env):
         return self.hook("prompt", text=json.dumps({"prompt": question}), **env).stdout
 
+    @unittest.mock.patch.dict(os.environ, JOURNAL_PROMPT_CACHE="on")
+    def test_examples_prepare_question_once_per_language_and_effective_text(self):
+        self.label_entry()
+        self.label_entry(title="Check the Finch print head")
+        self.assertEqual(0, self.save_examples().returncode)
+        other = {code: {**terms, "names": [*terms["names"], "finchlite"]} for code, terms in LABELS.items()}
+        self.assertEqual(0, self.save_examples("JRN-5", other, None).returncode)
+        wanted = "Finch printed the parcel stickers blank, there is no text"
+        different = "Finch: how do I add a logo to the shipping labels?"
+        self.assertIn("JRN-4", self.ask(wanted))
+        self.assertEqual("", self.ask(different))
+
+        with unittest.mock.patch.dict(os.environ, JOURNAL_VAULT=str(self.vault)):
+            j = runpy.run_path(str(TOOL))
+        search = j["prompt_search"]
+        args = argparse.Namespace(client="codex", chars=480)
+        norm = unittest.mock.Mock(wraps=j["feature_norm"])
+        with unittest.mock.patch.dict(search.__globals__, feature_norm=norm):
+            for question, expected in ((wanted, ["JRN-4"]), (different, []), (wanted, ["JRN-4"])):
+                norm.reset_mock()
+                self.assertEqual(expected, list(search(args, {"prompt": question})[1]))
+                self.assertEqual(len(LABELS), norm.call_count)
+
+            # Only the second note treats Finchlite as an alias. Removing the names leaves two distinct texts.
+            norm.reset_mock()
+            search(args, {"prompt": "Finch and Finchlite printed the stickers blank"})
+            self.assertEqual(2 * len(LABELS), norm.call_count)
+
     def test_examples_find_a_new_wording_in_both_hooks_and_leave_nearby_tasks_alone(self):
         path = self.label_entry()
         listed = json.loads(self.run_tool("vocabulary", "JRN-4").stdout)

@@ -22,4 +22,4 @@ python3 -m unittest discover -s tests -v \
   -k test_configured_hooks_reject_a_remote_fragment
 ```
 
-Check that all 20 tests ran. They cover first use, task selection, separated clues, indirect descriptions, examples and their fitted weights, silent prompts, deadlines and [approval through vocabulary review](../../../../docs/stories/approve-a-rule.md). Run the [full suite](../../../../DEVELOPMENT.md#run-the-full-suite) before opening a pull request.
+Check that all 21 tests ran. They cover first use, task selection, separated clues, indirect descriptions, examples and their fitted weights, silent prompts, deadlines and [approval through vocabulary review](../../../../docs/stories/approve-a-rule.md). Run the [full suite](../../../../DEVELOPMENT.md#run-the-full-suite) before opening a pull request.
