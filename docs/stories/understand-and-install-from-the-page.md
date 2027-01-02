@@ -82,6 +82,14 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | One button at the end of the page stops all motion, in every section. | `one button at the end of the page stops everything that moves and starts it again` |
 | The page remembers the pause at the next visit. | `a paused page is still paused at the next visit` |
 | With reduced motion every drawing is still and the approval works. | `nothing moves when the device asks for less motion` |
+| Exactly one drawing appears on either side of the breakpoint, including with larger text. | `exactly one drawing appears as the opening changes size` |
+| With no script the open menu leaves the next link and the destination visible. | `the phone menu leaves its destination in sight` |
+| In forced colours a visitor can see which agent is selected and where the keyboard focus is. | `forced colours show both the choice of agent and keyboard focus` |
+| Keyboard focus remains visible on a selected tab or answer in forced colours. | `forced colours distinguish a selected tab or answer from focus` |
+| A visitor can identify the selected question without colour. | `the selected question changes shape as well as colour` |
+| Browsers without the relational selector still show keyboard focus. | `controls keep their focus ring without :has()` |
+| A failed script download leaves both examples and all four agent cards readable. | `a failed script request leaves the complete static page` |
+| Choosing an agent still works when the browser lacks the relational selector. | `install controls start even without the :has selector` |
 | Without JavaScript the installer command, setup prompt, OpenCode card and setup link remain available. Controls that require scripts disappear. | `the page is complete without JavaScript` |
 | From 240 to 7680 pixels nothing leaves the window, no text covers another and no label is cut. | `the page fits every width without scrolling sideways` |
 | On a 4K or 5K screen the page fills the same share of the window as at 2560 by 1440. | `the page grows on a screen larger than 2560 by 1440` |

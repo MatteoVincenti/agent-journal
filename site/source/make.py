@@ -5,9 +5,7 @@ python3 site/source/make.py --check   change nothing, and fail if a file is out 
 """
 
 import argparse
-import base64
 import datetime as dt
-import hashlib
 import json
 import re
 import sys
@@ -81,12 +79,10 @@ def command(line):
     return first + " ".join(spans)
 
 
-def policy(source):
-    """Allow only the files of the page and its one inline script. No request can leave for another site."""
-    inline = re.search(r"<script>(.*?)</script>", source, re.S)[1]
-    digest = base64.b64encode(hashlib.sha256(inline.encode()).digest()).decode()
+def policy():
+    """Load executable scripts only from the site."""
     files = "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:"
-    return f"default-src 'none'; script-src 'self' 'sha256-{digest}'; {files}; base-uri 'none'; form-action 'none'"
+    return f"default-src 'none'; script-src 'self'; {files}; base-uri 'none'; form-action 'none'"
 
 
 def about(source):
@@ -202,7 +198,7 @@ def pieces(known, source):
         "site": SITE,
         "author": AUTHOR_PROFILE,
         "home": urlsplit(SITE).path,
-        "csp": policy(source),
+        "csp": policy(),
         "data": data(source, known),
     }
     parts.update({name: drawing(name) for name in FRAMES})
