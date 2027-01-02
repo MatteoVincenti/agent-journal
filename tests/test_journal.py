@@ -2095,8 +2095,10 @@ class JournalTest(unittest.TestCase):
         self.label_entry(title="Check the Finch print head")
         self.assertEqual(0, self.save_examples().returncode)
         other = {code: {**terms, "names": [*terms["names"], "finchlite"]} for code, terms in LABELS.items()}
+        # A new roll points to JRN-4. Identical examples would leave the two notes tied.
+        other["en"]["others"] = [*other["en"]["others"], "the labels come out blank after fitting a new roll"]
         self.assertEqual(0, self.save_examples("JRN-5", other, None).returncode)
-        wanted = "Finch printed the parcel stickers blank, there is no text"
+        wanted = "Finch printed the parcel stickers blank after changing the roll, there is no text"
         different = "Finch: how do I add a logo to the shipping labels?"
         self.assertIn("JRN-4", self.ask(wanted))
         self.assertEqual("", self.ask(different))
