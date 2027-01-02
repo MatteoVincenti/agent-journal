@@ -2117,6 +2117,91 @@ class JournalTest(unittest.TestCase):
             if file.is_file():
                 self.assertNotIn(b"since this morning", file.read_bytes())
 
+    BLANK_STICKERS = "my parcel stickers come out blank, nothing on them"
+
+    def test_missing_tool_is_conditional_once_in_both_hooks(self):
+        self.label_entry(projects=["my-app"])
+        self.assertEqual(0, self.save_examples().returncode)
+        folder = self.home / "my-app"
+        folder.mkdir(exist_ok=True)
+        (self.vault / "tools/.prompt-weights").unlink()
+        for client, question in (("codex", self.BLANK_STICKERS), ("claude", "le etichette dei pacchi escono bianche, senza testo")):
+            with self.subTest(client=client):
+                event = dict(prompt=question, cwd=str(folder), session_id=f"missing-{client}")
+                shown = self.configured_hook(client, "UserPromptSubmit", event)
+                self.assertIn("JRN-4", shown)
+                self.assertIn("if using finch", shown.lower())
+                event["prompt"] = "Finch: " + question
+                self.assertEqual("", self.configured_hook(client, "UserPromptSubmit", event))
+                event["session_id"] = f"named-{client}"
+                direct = self.configured_hook(client, "UserPromptSubmit", event)
+                self.assertIn("JRN-4", direct)
+                self.assertNotIn("if using", direct.lower())
+
+    def test_missing_tool_needs_a_named_and_recognized_project_even_with_a_warm_cache(self):
+        self.label_entry()
+        self.assertEqual(0, self.save_examples().returncode)
+        self.assertEqual("", self.submit(self.BLANK_STICKERS), "shared advice alone")
+        self.edit("JRN-4", "projects:\n  - All projects", "projects:\n  - All projects\n  - my-app")
+        for project in ("other-app", "unknown-app"):
+            self.assertEqual("", self.submit(self.BLANK_STICKERS, project), project)
+        self.assertIn("JRN-4", self.submit(self.BLANK_STICKERS))
+        page = self.vault / "wiki/projects/Project — my-app.md"
+        page.rename(page.with_suffix(".bak"))
+        self.assertEqual("", self.submit(self.BLANK_STICKERS), "the same folder now has no project page")
+        page.with_suffix(".bak").rename(page)
+        other = self.vault / "wiki/projects/Project — other-app.md"
+        text = re.sub(r"(?m)^aliases:.*\n(  - .*\n)*", "", other.read_text(encoding="utf-8"))
+        other.write_text(text.replace("---\n", "---\naliases:\n  - my-app\n", 1), encoding="utf-8")
+        self.assertEqual("", self.submit(self.BLANK_STICKERS), "two projects now recognize the same folder")
+        # A previously widened correction cannot treat All projects as the current project.
+        self.edit("JRN-4", "confidence: Verified", f"confidence: Observed\nowner_said: {self.said()}")
+        self.assertEqual("", self.submit("Finch: " + self.BLANK_STICKERS))
+
+    def test_missing_tool_does_not_expose_a_secret_in_a_manually_edited_label(self):
+        self.label_entry(projects=["my-app"])
+        self.edit("JRN-4", "Finch", "AKIA" + "0" * 16)
+        self.assertEqual(0, self.save_examples().returncode)
+        self.assertEqual("", self.submit(self.BLANK_STICKERS))
+
+    def test_missing_tool_rejects_another_task_another_tool_and_competing_examples(self):
+        self.label_entry(projects=["my-app"])
+        self.assertEqual(0, self.save_examples().returncode)
+        for question in ("can I print a logo on my parcel stickers?", "Rook prints my parcel stickers blank, nothing on them"):
+            self.assertEqual("", self.submit(question), question)
+        self.label_entry(title="Clean the Rook print head", applies_when="Rook prints labels", keywords="Rook, print head",
+                         tools=["Rook Basic 2", "Rook Plus 2"], projects=["my-app"])
+        self.assertEqual("", self.submit("with rook " + self.BLANK_STICKERS))
+        self.assertEqual("", self.submit("rook-printer: " + self.BLANK_STICKERS))
+        saved = self.save_examples("JRN-5", {"en": {**LABELS["en"], "names": []}}, None)
+        self.assertEqual(0, saved.returncode, saved.stderr)
+        self.assertEqual("", self.submit(self.BLANK_STICKERS), "two equally strong reviews")
+        for name, item in (("Finch", "JRN-4"), ("Rook", "JRN-5")):
+            self.assertEqual([item], re.findall(r"JRN-\d+", self.submit(f"with {name} " + self.BLANK_STICKERS)))
+
+    def test_missing_tool_needs_verified_current_advice_and_a_current_review(self):
+        self.label_entry(projects=["my-app"])
+        self.assertEqual(0, self.save_examples().returncode)
+        for old, new in (("confidence: Verified", f"confidence: Observed\nowner_said: {self.said()}"),
+                         ("status: Current", "status: Superseded"), ("Turn the roll over.", "Clean the print head.")):
+            self.edit("JRN-4", old, new)
+            self.assertEqual("", self.submit(self.BLANK_STICKERS), new)
+            self.edit("JRN-4", new, old)
+        self.assertIn("JRN-4", self.submit(self.BLANK_STICKERS))
+
+    def test_missing_tool_cannot_be_borrowed_from_another_entry(self):
+        self.label_entry(projects=["my-app"], tools=[])
+        self.label_entry(title="Clear the Finch queue", keywords="Finch, queue")
+        self.assertEqual(0, self.save_examples().returncode)
+        self.assertEqual("", self.submit(self.BLANK_STICKERS))
+        self.assertIn("JRN-4", self.submit("Finch: " + self.BLANK_STICKERS))
+
+    def test_missing_tool_never_displaces_an_ordinary_match(self):
+        self.label_entry(projects=["my-app"])
+        self.assertEqual(0, self.save_examples().returncode)
+        self.assertEqual(0, self.create(title="Fix blank parcel stickers", keywords="blank, parcel, stickers", projects=["my-app"]).returncode)
+        self.assertEqual(["JRN-5"], re.findall(r"JRN-\d+", self.submit(self.BLANK_STICKERS)))
+
     def test_saving_examples_names_the_words_that_work_against_the_advice(self):
         """The subject of the advice can sit only in the nearby requests. The classifier then reads it as a reason to stay silent."""
         self.label_entry()

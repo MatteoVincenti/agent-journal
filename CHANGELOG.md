@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- When a question omits a tool name, the [prompt hook](README.md#how-examples-recognise-your-own-wording) can suggest one verified entry for the current project. A conditional label tells the agent which tool to check.
+
 ## [1.16.0] - 2027-01-01
 
 ### Changed

@@ -465,7 +465,9 @@ def current_project(notes, given="", *, prompt=False, strict=False):
     def resolve(value):
         matches = (page for page in pages if value.casefold() in known(page))
         first = next(matches, None)
-        if strict and next(matches, None) is not None:
+        if (strict or prompt) and next(matches, None) is not None:
+            if prompt:
+                return ALL
             die("Ambiguous project name. Use a unique project name or correct the project aliases.")
         return title(first) if first else None
 
@@ -4219,22 +4221,56 @@ def example_score(model, parts):
 
 
 def example_candidates(eligible, examples, everyday, prompt, visible_tools):
-    """List the reviews this question can match, after the tool check. Never let a name stand for the problem."""
+    """Separate ordinary candidates from project entries whose tool may have been omitted."""
     reviews = collections.defaultdict(list)
     for (item, revision, code), value in examples.items():
         if code in everyday:
             reviews[item, revision].append((value, everyday[code]))
     question = " ".join(folded(prompt).split())
-    found = []
+    found, local = [], []
+    names = set(visible_tools)
     for doc in eligible:
         rows = reviews and reviews.get((doc["id"], vocabulary_revision(doc)))
+        # A family mentioned in a title can identify a tool even before that entry has examples.
+        required = required_tools(doc, visible_tools if rows else ())
+        names.update(required)
         if not rows:
             continue
-        required = required_tools(doc, visible_tools)
         aliases = {name for value, _ in rows for name in json.loads(value)["names"]} if required else set()
+        names.update(aliases)
         if not required or any(mentions_tool(question, name, compounds=visible_tools) for name in required | aliases):
             found.append((doc, bool(required), rows))
-    return found
+        elif (doc.get("project_match") and required_tools(doc, ())
+              and not any(SECRETS.search(tool) for tool in doc["tools"])):
+            local.append((doc, required, rows))
+    if local and any(mentions_tool(question, name, compounds=visible_tools) for name in names):
+        local = []
+    return found, local
+
+
+def review_score(row, model, prompt):
+    review = json.loads(row[0])
+    return example_score(model, example_features(prompt, (*review["names"], *review["tools"])))
+
+
+def project_example_match(candidates, models, prompt):
+    """Offer one conditional hint. A project can use more than one tool for the same task."""
+    winner = None
+    words = set(re.findall(r"\w+", prompt))
+    content = {folded(word) for word in words} - PROMPT_STOP
+    capitals = {folded(word) for word in words if any(c.isupper() for c in word)} - PROMPT_STOP
+    for doc, required, rows in candidates:
+        if not any(review_score(row, models[row], prompt) >= OPEN_SCORE for row in rows):
+            continue
+        if winner:
+            return []
+        # An unfamiliar name can be a different tool, even if it is absent from the journal.
+        vocabulary = " ".join([doc["title"], doc["when"], *(s for row in rows for s in json.loads(row[0])["asks"])])
+        known = set(re.findall(r"\w+", folded(vocabulary)))
+        if not capitals <= known or len(content & known) < 2:
+            return []
+        winner = dict(doc, inferred_tools=sorted(required))
+    return [winner] if winner else []
 
 
 def example_match(candidates, models, prompt):
@@ -4242,8 +4278,7 @@ def example_match(candidates, models, prompt):
     best = {}
     for doc, scoped, rows in candidates:
         for row in rows:
-            review = json.loads(row[0])
-            score = example_score(models[row], example_features(prompt, (*review["names"], *review["tools"])))
+            score = review_score(row, models[row], prompt)
             if score >= (SCOPED_SCORE if scoped else OPEN_SCORE) and score > best.get(scoped, (-math.inf, None))[0]:
                 best[scoped] = score, doc
     return [best[scoped][1] for scoped in (True, False) if scoped in best][:1]
@@ -4615,6 +4650,8 @@ def prompt_matches(docs, terms, known, prompt="", operations=None, cues=None):
 def prompt_hint(doc, remaining, limit):
     """Keep the ID, a readable title and the condition together, including any ellipses."""
     prefix = f"\n- {doc['id']} " + ("" if prompt_eligible(doc) else "(owner said, not verified) ")
+    if doc.get("inferred_tools"):
+        prefix += "(if using " + hide(" or ".join(doc["inferred_tools"])) + ") "
     room = remaining - len(prefix) - len(" []")
     title = cut(hide(doc["title"]), limit)
     scope = cut(hide(doc["when"]), limit)
@@ -4736,28 +4773,38 @@ def prompt_snapshot(stamp, docs=None):
 
 def prompt_documents():
     """Resolve the current project on every invocation. Never cache questions or matches."""
-    def collect(project):
+    def collect(resolved):
+        project, matched = resolved
         notes = load_wiki(("entries", "guidelines"), [])
         docs, _ = documents(notes, project, False, False, "", "")
-        # A correction stays in the project that it names. Another eligible entry can also cover all projects.
-        return [d for d in docs if prompt_eligible(d) or (owner_correction(d) and project.casefold() in map(str.casefold, d["projects"]))]
+        visible = []
+        for doc in docs:
+            local = project.casefold() != ALL.casefold() and project.casefold() in map(str.casefold, doc["projects"])
+            if prompt_eligible(doc):
+                # Visibility through All projects alone says nothing about the tools used here.
+                if local and matched and doc["kind"] == "entry":
+                    doc["project_match"] = True
+            elif not (local and owner_correction(doc)):
+                continue
+            visible.append(doc)
+        return visible
 
     def scope():
-        return current_project(load_wiki(("projects",), []), prompt=True)[0]
+        return current_project(load_wiki(("projects",), []), prompt=True)
 
     if prompt_cache_off():
         return collect(scope())
     with contextlib.suppress(OSError):
         with locked(read_only=True, blocking=False):
-            project = scope()
-            stamp = prompt_stamp(project)
+            resolved = scope()
+            stamp = prompt_stamp(resolved)
             with contextlib.suppress(OSError, ValueError):
                 cached = prompt_snapshot(stamp)
                 if cached is not None:
                     return cached
-            docs = collect(project)
+            docs = collect(resolved)
             with contextlib.suppress(OSError):
-                if stamp == prompt_stamp(project):
+                if stamp == prompt_stamp(resolved):
                     prompt_snapshot(stamp, docs)
             return docs
     return collect(scope())
@@ -4887,20 +4934,25 @@ def prompt_budget():
         signal.signal(signal.SIGALRM, previous)
 
 
-def matches_from_examples(docs, vocabulary, prompt):
-    """Compare the question with whole example requests. Return the match and the advice left for the other ways."""
+def matches_from_examples(docs, vocabulary, prompt, infer):
+    """Score ordinary matches first. Missing project models must never suppress an explicit match."""
     examples, everyday = example_lines(vocabulary)
     if not examples:
-        return [], docs
+        return [], docs, []
     tools = tool_names(tool for doc in docs for tool in doc["tools"])
-    candidates = example_candidates(docs, examples, everyday, prompt, tools)
+    candidates, local = example_candidates(docs, examples, everyday, prompt, tools)
     needed = {row: None for *_, rows in candidates for row in rows}
-    models = prompt_models(needed, vocabulary) if needed else {}
-    # The best answer is unknown until every model is ready. Until then stay silent: each question prepares more of them.
-    matches = example_match(candidates, models, prompt) if models.keys() == needed.keys() else []
+    # Use one training budget, with ordinary candidates first in the insertion order.
+    possible = {row: None for *_, rows in local for row in rows} if infer else {}
+    models = prompt_models(needed | possible, vocabulary) if needed or possible else {}
+    matches, conditional = [], []
+    if needed.keys() <= models.keys():
+        matches = example_match(candidates, models, prompt)
+        if not matches and possible and possible.keys() <= models.keys():
+            conditional = project_example_match(local, models, prompt)
     # Examples describe the whole task, so a shared word cannot reopen what they rejected.
     reviewed = {doc["id"] for doc, *_ in candidates}
-    return matches, [doc for doc in docs if doc["id"] not in reviewed]
+    return matches, [doc for doc in docs if doc["id"] not in reviewed], conditional
 
 
 def matches_from_expressions(docs, cues, extra, operations, prompt):
@@ -4932,22 +4984,24 @@ def prompt_search(args, event):
                 query.combination(value) for choices in extra.values() for value in choices):
             return None
 
-    def search(docs):
-        matches, docs = matches_from_examples(docs, vocabulary, prompt)
-        if matches:
-            return matches
-        operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
-        if terms:
-            return prompt_matches(docs, terms, known, prompt, operations, cues)
-        return matches_from_expressions(docs, cues, extra, operations, prompt)
+    def search(docs, infer=False):
+        matches, docs, conditional = matches_from_examples(docs, vocabulary, prompt, infer)
+        if not matches:
+            operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
+            if terms:
+                matches = prompt_matches(docs, terms, known, prompt, operations, cues)
+            else:
+                matches = matches_from_expressions(docs, cues, extra, operations, prompt)
+        return matches, conditional
 
     docs = prompt_documents()
     verified = [doc for doc in docs if prompt_eligible(doc)]
-    matches = search(verified)
+    matches, conditional = search(verified, infer=len(terms) >= 2)
     if not matches and len(verified) < len(docs):
         # Verified advice competes again, so a correction appears only when it is the best answer.
-        matches = [doc for doc in search(docs)[:1] if not prompt_eligible(doc)]
-    return prompt_lines(matches, args.chars) if matches or terms else None
+        reviewed, _ = search(docs)
+        matches = [doc for doc in reviewed[:1] if not prompt_eligible(doc)]
+    return prompt_lines(matches or conditional, args.chars) if matches or terms else None
 
 
 def prompt_lines(matches, chars):
