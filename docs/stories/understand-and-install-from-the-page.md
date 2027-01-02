@@ -82,6 +82,7 @@ Run the [browser tests](../../DEVELOPMENT.md#test-the-project-page).
 | One button at the end of the page stops all motion, in every section. | `one button at the end of the page stops everything that moves and starts it again` |
 | The page remembers the pause at the next visit. | `a paused page is still paused at the next visit` |
 | With reduced motion every drawing is still and the approval works. | `nothing moves when the device asks for less motion` |
+| Both installer commands warn about local edits before the visitor can copy either command. | `the overwrite warning precedes both installer commands and opens the update steps` |
 | A change of agent clears the previous copy message. | `choosing OpenCode clears the confirmation for the previous command` |
 | A change of answers clears the message for the old prompt. | `changing an answer clears the confirmation and announces the revised prompt` |
 | A late clipboard response cannot select text for another agent. | `a late refusal cannot select the new command after a keyboard change` |

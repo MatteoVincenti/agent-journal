@@ -545,6 +545,28 @@ test("install controls start even without the :has selector", async ({ page }) =
   await expect(page.locator("#cmd-install")).toContainText("git clone");
 });
 
+test("the overwrite warning precedes both installer commands and opens the update steps", async ({ page }) => {
+  await page.goto("./");
+  for (const [section, command] of [[".start", "#cmd-first"], ["#install", "#cmd-install"]]) {
+    const warning = page.locator(section).locator(".update-note");
+    await expect(warning).toContainText("npx replaces the skill folder");
+    expect((await warning.boundingBox()).y).toBeLessThan((await page.locator(command).boundingBox()).y);
+    await warning.getByRole("link").click();
+    await expect(page.locator("#cmd-again")).toBeVisible();
+    await page.locator("#update").click();
+  }
+  await page.evaluate(() => { scrollTo(0, 0); });
+  const picker = page.locator(".begin .picker");
+  const top = () => picker.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  const initial = await top();
+  await picker.getByRole("radio", { name: "OpenCode" }).check();
+  await expect(page.locator(".update-note [data-npx]:visible")).toHaveCount(0);
+  await expect(page.locator(".update-note [data-git]:visible")).toHaveCount(2);
+  expect(Math.abs(await top() - initial)).toBeLessThan(2);
+  await picker.getByRole("radio", { name: "Codex" }).check();
+  await expect(page.locator(".update-note [data-npx]:visible")).toHaveCount(2);
+});
+
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
@@ -739,6 +761,8 @@ test("the address that people share leads to the page and its image", async ({ p
     expect(await sitemap.text()).toContain(`<loc>${head.home}</loc><lastmod>${dateModified}</lastmod>`);
   }
   const summary = await (await page.request.get("./llms.txt")).text();
+  const beforeCommand = summary.split("```bash")[0];
+  for (const text of ["SQLite FTS5", "Node.js", "replaces the whole folder", "#update-it"]) expect(beforeCommand).toContain(text);
   expect(summary).toMatch(/^# Agent journal\n/);
   expect(summary).toContain(`[Matteo Vincenti](${PROFILE})`);
 });
