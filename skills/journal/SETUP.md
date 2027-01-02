@@ -65,7 +65,7 @@ For OpenCode alone, use the Git command below. Set `SRC` to the clone’s `skill
 
 If you used `npx skills add`, set `SRC` to the absolute path of `~/.agents/skills/journal`. The installer replaces the distributed files in this folder on each update. Steps 4 and 5 put the vault path back into the skill and the two procedures. Keep notes and journal settings in the vault.
 
-For Git, run `git clone --depth 1 --branch v1.16.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
+For Git, run `git clone --depth 1 --branch v1.17.0 https://github.com/MatteoVincenti/agent-journal` in a new temporary folder. Use the guide and files from the same [published tag](https://github.com/MatteoVincenti/agent-journal/releases). Set `SRC` to the folder containing that guide and `VAULT` to the answer to question 1. Write both paths in full because `~` does not expand inside quotes. An agent's shell may forget variables between calls, so put these lines before every block below.
 
 ```bash
 SRC="/absolute/path/of/the/folder/with/this/guide"
@@ -299,7 +299,7 @@ A client that reads `~/.agents/skills` finds the skill without more work. For on
 
 OpenCode CLI 2.7.0 and 1.19.6 [find the shared skill](https://opencode.ai/docs/skills/#discovery) in `~/.agents/skills/journal`. Follow the [procedure for another client](#another-client) for the keeper and curator. Show the owner `$VAULT/setup/instructions.md` and ask before adding its section once to `~/.config/opencode/AGENTS.md`. Creating that file can [replace the fallback to Claude's global instructions](https://opencode.ai/docs/instructions/#claudemd-fallback). Review any instructions the owner wants to keep.
 
-The optional [plugin](opencode.js) can put note IDs, titles, conditions and changes to shared work in requests to the configured model. It checks quotes after a successful `add` through `shell` in OpenCode 2 or `bash` in OpenCode 1. When the current context reaches 40 messages (`JOURNAL_RETRO_LINES`) with no successful `add` visible, the plugin can send one reminder with the next model request. It does not start another turn. The owner still approves each brief.
+The optional [plugin](opencode.js) can put note IDs, titles, tool names, conditions and changes to shared work in requests to the configured model. It checks quotes after a successful `add` through `shell` in OpenCode 2 or `bash` in OpenCode 1. When the current context reaches 40 messages (`JOURNAL_RETRO_LINES`) with no successful `add` visible, the plugin can send one reminder with the next model request. It does not start another turn. The owner still approves each brief.
 
 1. Use the [source files from step 2](#step-2-get-the-files). Confirm that the vault script comes from the same revision, allowing for reviewed edits the owner approved. Run `python3 "$VAULT/tools/journal.py" hook --help` and look for `opencode` among the client choices. If it is missing, leave the plugin disabled and [update the script](#update-it) with the owner's approval.
 2. Check the path in the installed skill's `J=` line. The plugin uses that absolute script path unless OpenCode inherits `JOURNAL_VAULT`, which must name the intended vault by its absolute path.

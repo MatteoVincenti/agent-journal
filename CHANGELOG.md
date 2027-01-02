@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.17.0] - 2027-01-02
+
 ### Changed
 
 - When a question omits a tool name, the [prompt hook](README.md#how-examples-recognise-your-own-wording) can suggest one verified entry for the current project. A conditional label tells the agent which tool to check.
@@ -366,7 +368,8 @@ This test build ran on the development branch without a published tag. Version 1
 - The setup guide, with the steps to update and to remove everything.
 - A comparison of [Obsidian and Notion](docs/references/obsidian-or-notion.md) for the notes of an agent.
 
-[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.16.0...HEAD
+[Unreleased]: https://github.com/MatteoVincenti/agent-journal/compare/v1.17.0...HEAD
+[1.17.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/MatteoVincenti/agent-journal/compare/v1.13.1...v1.14.0
