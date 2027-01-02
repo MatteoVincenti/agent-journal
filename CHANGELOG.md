@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- The prompt hook retries a slow Git lookup once within the existing time limit. If project detection still times out, the hook skips suggestions and keeps them available for the next question.
 - The [project page](https://matteovincenti.github.io/agent-journal/) warns before the installer replaces local skill files. Copy feedback follows the current command. Installation instructions and examples stay readable if the script fails to load.
 
 ## [1.17.0] - 2027-01-02

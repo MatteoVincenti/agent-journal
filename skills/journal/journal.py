@@ -478,9 +478,31 @@ def current_project(notes, given="", *, prompt=False, strict=False):
     except FileNotFoundError:
         return ALL, False  # The folder was deleted while the session was open.
 
+    # Share the original two half-second windows across both lookups and one retry.
+    deadline = time.monotonic() + 1.0 if prompt else None
+    retried = False
+
     def git(*command):
-        return subprocess.run(("git", *command), capture_output=True, text=True,
-                              timeout=0.5 if prompt else 5).stdout.strip()
+        nonlocal retried
+        while True:
+            timeout = 5
+            if prompt:
+                timeout = min(0.5, deadline - time.monotonic())
+                if timeout <= 0:
+                    raise PromptDeadline
+            try:
+                result = subprocess.run(("git", *command), capture_output=True, text=True, timeout=timeout)
+                # Process startup can take time outside subprocess.run's timeout.
+                if prompt and time.monotonic() >= deadline:
+                    raise PromptDeadline
+                return result.stdout.strip()
+            except subprocess.TimeoutExpired as exc:
+                if not prompt:
+                    raise
+                if retried:
+                    # Shared advice can displace a better local match if Git was just slow.
+                    raise PromptDeadline from exc
+                retried = True
 
     try:
         remote = git("remote", "get-url", "origin")
@@ -493,7 +515,7 @@ def current_project(notes, given="", *, prompt=False, strict=False):
         top = git("rev-parse", "--show-toplevel")
     except (OSError, subprocess.TimeoutExpired):
         if prompt:
-            return ALL, False  # Never guess a private project after a timeout.
+            return ALL, False  # Git is unavailable. Never guess a private project.
         match, top = None, ""
     folders = [Path(top).name] if top else [folder.name for folder in (here, *here.parents)]
     if match:
@@ -4794,6 +4816,7 @@ def prompt_documents():
 
     if prompt_cache_off():
         return collect(scope())
+    resolved = None
     with contextlib.suppress(OSError):
         with locked(read_only=True, blocking=False):
             resolved = scope()
@@ -4807,7 +4830,8 @@ def prompt_documents():
                 if stamp == prompt_stamp(resolved):
                     prompt_snapshot(stamp, docs)
             return docs
-    return collect(scope())
+    # A cache failure must not restart Git discovery or grant another retry.
+    return collect(resolved if resolved is not None else scope())
 
 
 class WeightStore:
