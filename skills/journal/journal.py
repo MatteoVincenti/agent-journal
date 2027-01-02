@@ -4097,9 +4097,16 @@ def related_match(pending, tokens, prompt, visible_tools, operations):
 
 def example_features(text, names=()):
     """Hash parts of words, so inflections and compounds share evidence in any language. Leave out the tool's names."""
-    text = folded(text)
+    return word_parts(without_tool_names(folded(text), names))
+
+
+def without_tool_names(text, names):
     for name in sorted(names, key=len, reverse=True):
         text = text.replace(name, " ")
+    return text
+
+
+def word_parts(text):
     parts = set()
     for word in re.split(r"[\W_]+", "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c)
                                             and not unicodedata.category(c).startswith("M"))):
@@ -4236,10 +4243,27 @@ def outweighed_words(value, background):
             if sum(table.get(part, 0.0) for part in example_features(word)) < 0]
 
 
-def example_score(model, parts):
-    """Score a question. A long message is divided by less than its full length, so it does not hide a clear clue."""
-    total = sum(model.table.get(part, 0.0) for part in parts)
-    return model.bias + total / math.sqrt(model.typical * feature_norm(parts, model.language))
+class ExampleQuery:
+    """Reuse work within one prompt, including the second pass with owner corrections."""
+
+    def __init__(self, prompt):
+        self.prompt = prompt
+        self.text = folded(prompt)
+        self.scores = {}
+        # Different tools often leave exactly the same question. Bound the number of long variants retained.
+        self.parts = functools.lru_cache(maxsize=16)(word_parts)
+        self.norm = functools.lru_cache(maxsize=32)(feature_norm)
+
+    def score(self, row, model):
+        if row not in self.scores:
+            review = json.loads(row[0])
+            text = without_tool_names(self.text, (*review["names"], *review["tools"]))
+            parts = self.parts(text)
+            total = sum(model.table.get(part, 0.0) for part in parts)
+            # Scale by less than the full question length so long messages do not hide a clear clue.
+            length = math.sqrt(model.typical * self.norm(parts, model.language))
+            self.scores[row] = model.bias + total / length
+        return self.scores[row]
 
 
 def example_candidates(eligible, examples, everyday, prompt, visible_tools):
@@ -4270,19 +4294,14 @@ def example_candidates(eligible, examples, everyday, prompt, visible_tools):
     return found, local
 
 
-def review_score(row, model, prompt):
-    review = json.loads(row[0])
-    return example_score(model, example_features(prompt, (*review["names"], *review["tools"])))
-
-
-def project_example_match(candidates, models, prompt):
+def project_example_match(candidates, models, query):
     """Offer one conditional hint. A project can use more than one tool for the same task."""
     winner = None
-    words = set(re.findall(r"\w+", prompt))
+    words = set(re.findall(r"\w+", query.prompt))
     content = {folded(word) for word in words} - PROMPT_STOP
     capitals = {folded(word) for word in words if any(c.isupper() for c in word)} - PROMPT_STOP
     for doc, required, rows in candidates:
-        if not any(review_score(row, models[row], prompt) >= OPEN_SCORE for row in rows):
+        if not any(query.score(row, models[row]) >= OPEN_SCORE for row in rows):
             continue
         if winner:
             return []
@@ -4295,12 +4314,12 @@ def project_example_match(candidates, models, prompt):
     return [winner] if winner else []
 
 
-def example_match(candidates, models, prompt):
+def example_match(candidates, models, query):
     """Return the best review above its limit. Advice about a named tool comes before advice without one."""
     best = {}
     for doc, scoped, rows in candidates:
         for row in rows:
-            score = review_score(row, models[row], prompt)
+            score = query.score(row, models[row])
             if score >= (SCOPED_SCORE if scoped else OPEN_SCORE) and score > best.get(scoped, (-math.inf, None))[0]:
                 best[scoped] = score, doc
     return [best[scoped][1] for scoped in (True, False) if scoped in best][:1]
@@ -4842,6 +4861,7 @@ class WeightStore:
 
     def __init__(self):
         self.languages, self.models, self.data = {}, {}, b""
+        self.loaded_languages = {}
         if PROMPT_WEIGHTS.parent.resolve() != PROMPT_WEIGHTS.parent:
             return
         with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
@@ -4873,8 +4893,10 @@ class WeightStore:
         if saved is None:
             return None
         bias, typical, language, *place = saved
-        rare, *common = self.languages[language]
-        return FittedReview(bias, typical, self.table(*place, "f"), Language(rare, self.table(*common, "d")))
+        if language not in self.loaded_languages:
+            rare, *common = self.languages[language]
+            self.loaded_languages[language] = Language(rare, self.table(*common, "d"))
+        return FittedReview(bias, typical, self.table(*place, "f"), self.loaded_languages[language])
 
     @staticmethod
     def save(models):
@@ -4958,22 +4980,22 @@ def prompt_budget():
         signal.signal(signal.SIGALRM, previous)
 
 
-def matches_from_examples(docs, vocabulary, prompt, infer):
+def matches_from_examples(docs, vocabulary, query, infer):
     """Score ordinary matches first. Missing project models must never suppress an explicit match."""
     examples, everyday = example_lines(vocabulary)
     if not examples:
         return [], docs, []
     tools = tool_names(tool for doc in docs for tool in doc["tools"])
-    candidates, local = example_candidates(docs, examples, everyday, prompt, tools)
+    candidates, local = example_candidates(docs, examples, everyday, query.prompt, tools)
     needed = {row: None for *_, rows in candidates for row in rows}
     # Use one training budget, with ordinary candidates first in the insertion order.
     possible = {row: None for *_, rows in local for row in rows} if infer else {}
     models = prompt_models(needed | possible, vocabulary) if needed or possible else {}
     matches, conditional = [], []
     if needed.keys() <= models.keys():
-        matches = example_match(candidates, models, prompt)
+        matches = example_match(candidates, models, query)
         if not matches and possible and possible.keys() <= models.keys():
-            conditional = project_example_match(local, models, prompt)
+            conditional = project_example_match(local, models, query)
     # Examples describe the whole task, so a shared word cannot reopen what they rejected.
     reviewed = {doc["id"] for doc, *_ in candidates}
     return matches, [doc for doc in docs if doc["id"] not in reviewed], conditional
@@ -5008,8 +5030,10 @@ def prompt_search(args, event):
                 query.combination(value) for choices in extra.values() for value in choices):
             return None
 
+    examples = ExampleQuery(prompt)
+
     def search(docs, infer=False):
-        matches, docs, conditional = matches_from_examples(docs, vocabulary, prompt, infer)
+        matches, docs, conditional = matches_from_examples(docs, vocabulary, examples, infer)
         if not matches:
             operations = {m[1]: m[2] for line in vocabulary if (m := OPERATION.match(line))}
             if terms:

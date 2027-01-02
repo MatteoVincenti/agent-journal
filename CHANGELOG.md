@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The prompt hook reuses calculations across notes in the same search. It keeps the same time limits and discards the question after the search.
+
 ## [1.17.1] - 2027-01-02
 
 ### Fixed
