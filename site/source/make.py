@@ -148,6 +148,7 @@ def summary(source, fact):
         return unescape(re.sub(r"<[^>]+>", "", text))
 
     tag = f"https://raw.githubusercontent.com/MatteoVincenti/agent-journal/v{fact['version']}"
+    setup = f"https://github.com/MatteoVincenti/agent-journal/blob/v{fact['version']}/skills/journal/SETUP.md"
     limits = [plain(item).strip() for item in re.findall(r'<li data-try="\w+">\{\{[\w-]+\}\}<p>(.*?)</p></li>', source)]
     asked = re.search(r'<section class="faq".*?</section>', source, re.S)[0].replace("{{version}}", fact["version"])
     asked = re.sub(r'<a href="(.*?)">(.*?)</a>', r"[\2](\1)", asked)
@@ -156,13 +157,17 @@ def summary(source, fact):
 
 > {unescape(about(source))}
 
-Release {fact["version"]}, {fact["date"]}. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti]({AUTHOR_PROFILE}).
+Release {fact["version"]}, {fact["date"]}. MIT license. Runs on macOS and Linux. Requires Git and Python 3.9 or later with SQLite FTS5. No server and no database to run. Made by [Matteo Vincenti]({AUTHOR_PROFILE}).
 
 ## Install
 
-For OpenCode, [clone the release](https://github.com/MatteoVincenti/agent-journal/blob/v{fact['version']}/skills/journal/SETUP.md#step-2-get-the-files) and follow [OpenCode setup](https://github.com/MatteoVincenti/agent-journal/blob/v{fact['version']}/skills/journal/SETUP.md#opencode).
+For OpenCode alone, [clone the release]({setup}#step-2-get-the-files) and follow [OpenCode setup]({setup}#opencode). This route does not need Node.js.
 
-For Claude Code, Codex or GitHub Copilot CLI, run this command, then give the prompt to the agent.
+For Claude Code, Codex or GitHub Copilot CLI, install Node.js for npx. OpenCode can also read the shared skill.
+
+If you already have the journal, follow the [update guide]({setup}#update-it). The installer replaces the whole folder `~/.agents/skills/journal`. Save any local edits and extra files elsewhere first.
+
+For a new installation, run this command, then give the prompt to the agent.
 
 ```bash
 {plain(fact["install"])}

@@ -105,11 +105,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .begin .read a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -6px -10px; }
 .begin .read a:focus-visible { outline-offset: 0; }
 .begin .cmd code.one { grid-area: 2 / 2 / 3 / 4; padding: 4px 0 0 2ch; margin-right: -12px; } .begin .cmd .why { grid-column: 1 / -1; margin: 12px -16px -24px -24px; padding-inline: 24px; }
-.trust { margin-top: 16px; font-size: 1rem; color: var(--quiet); } .trust a { display: inline-block; }
+.trust, .update-note { font-size: 1rem; color: var(--quiet); } .trust { margin-top: 16px; } .start .update-note { margin-bottom: 12px; } .trust a { display: inline-block; }
 /* All the agents, or one of them. Every copy of the command follows. */
 .picker { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; margin: 0; padding: 0; border: 0; background: var(--bar-ground); }
 .picker label { position: relative; cursor: pointer; }
 [data-git][hidden], [data-npx][hidden], .opt[hidden] { display: none !important; }
+/* Keep the picker in place when the installation method changes. */
+.update-note { display: grid; }
+.update-note > span { grid-area: 1 / 1; }
+.update-note > span[hidden] { display: block !important; visibility: hidden; }
 @container box (min-width: 15.01rem) {
   .picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .picker label:first-of-type { grid-column: 1 / -1; }
@@ -648,7 +652,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @media (max-width: 43.75em) {
   .pair article + article { margin-top: var(--s5); }
   .thread > li { grid-template-columns: 48px minmax(0, 1fr); gap: 0 12px; } .thread .piece { width: 48px; } .thread > li::before { left: 24px; } .note dl > div, .plan > div { grid-template-columns: minmax(0, 1fr); }
-  .hero .panel { padding-top: 32px; } .pitch { gap: 32px; } .lead { font-size: 1.125rem; line-height: 1.5; margin-top: 20px; }
+  .hero .panel { padding-top: 24px; } .pitch { gap: 20px; } .lead { font-size: 1.125rem; line-height: 1.5; margin-top: 20px; }
   .small-plant .tag { font-size: .8125rem; padding: 4px 8px; } :is(.sheet, .rig, .beside) .w { visibility: hidden; } .ring .w { font-size: 28.5px; } .ring .middle .w { font-size: 36px; }
   .scene .floor { font-size: 36px; } .cmd code { padding: 14px; font-size: min(clamp(.8125rem, 3.55vw, .875rem), 5.7vw); } .cmd code.one { padding: 14px 6px 14px calc(14px + 1ch); } .cmd .one { text-indent: -1ch; } .cmd .one span { text-indent: 0; }
   .gate { column-gap: 14px; } .gate .approve { padding-inline: 20px; }

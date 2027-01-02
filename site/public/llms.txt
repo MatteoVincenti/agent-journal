@@ -2,13 +2,17 @@
 
 > Claude Code, Codex, GitHub Copilot CLI and OpenCode share a memory in plain Markdown with Agent journal. You decide what to record and which rules to approve.
 
-Release 1.17.0, 2 January 2027. MIT license. Runs on macOS and Linux with Git and Python 3.9 or later. No server and no database to run. Made by [Matteo Vincenti](https://www.matteovincenti.com/en/profile).
+Release 1.17.0, 2 January 2027. MIT license. Runs on macOS and Linux. Requires Git and Python 3.9 or later with SQLite FTS5. No server and no database to run. Made by [Matteo Vincenti](https://www.matteovincenti.com/en/profile).
 
 ## Install
 
-For OpenCode, [clone the release](https://github.com/MatteoVincenti/agent-journal/blob/v1.17.0/skills/journal/SETUP.md#step-2-get-the-files) and follow [OpenCode setup](https://github.com/MatteoVincenti/agent-journal/blob/v1.17.0/skills/journal/SETUP.md#opencode).
+For OpenCode alone, [clone the release](https://github.com/MatteoVincenti/agent-journal/blob/v1.17.0/skills/journal/SETUP.md#step-2-get-the-files) and follow [OpenCode setup](https://github.com/MatteoVincenti/agent-journal/blob/v1.17.0/skills/journal/SETUP.md#opencode). This route does not need Node.js.
 
-For Claude Code, Codex or GitHub Copilot CLI, run this command, then give the prompt to the agent.
+For Claude Code, Codex or GitHub Copilot CLI, install Node.js for npx. OpenCode can also read the shared skill.
+
+If you already have the journal, follow the [update guide](https://github.com/MatteoVincenti/agent-journal/blob/v1.17.0/skills/journal/SETUP.md#update-it). The installer replaces the whole folder `~/.agents/skills/journal`. Save any local edits and extra files elsewhere first.
+
+For a new installation, run this command, then give the prompt to the agent.
 
 ```bash
 npx skills add MatteoVincenti/agent-journal@v1.17.0 --skill journal -g -a claude-code -a codex -a github-copilot

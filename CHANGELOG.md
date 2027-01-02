@@ -6,7 +6,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
-- The [project page](https://matteovincenti.github.io/agent-journal/) keeps installation instructions and examples readable if the script fails to load. Copy feedback follows the current command.
+- The [project page](https://matteovincenti.github.io/agent-journal/) warns before the installer replaces local skill files. Copy feedback follows the current command. Installation instructions and examples stay readable if the script fails to load.
 
 ## [1.17.0] - 2027-01-02
 
